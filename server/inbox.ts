@@ -1,4 +1,4 @@
-import { CANCELED, DISMISSED, START_FAILED, draftsReviews, isMine, explainedReason, unexplained, type PrOutcome, latestRound, modeFor, moveRun, noCheckoutReason, plan, renderPrompt, providerFor, reopen, reopenable, requeue, runId, setRun, startable, type Config, type InboxView, type Pr, type Run, type State } from "../shared/inbox";
+import { CANCELED, DISMISSED, START_FAILED, draftsReviews, isMine, explainedReason, unexplained, type PrOutcome, latestRound, modeFor, moveRun, noCheckoutReason, plan, renderPrompt, providerFor, reopen, reopenable, requeue, runId, setRun, startable, superseded, type Config, type InboxView, type Pr, type Run, type State } from "../shared/inbox";
 import { askedAgain, type ReviewRequest } from "../shared/rereview";
 import type { Verdict } from "../shared/review";
 
@@ -6,6 +6,14 @@ import type { Verdict } from "../shared/review";
 const REOPEN_CHECKS = 10;
 /** At most this many "why did it leave?" PR reads per poll; older runs catch up over later polls. */
 const EXPLAIN_CHECKS = 10;
+/** At most this many superseded workspaces archived per poll; a backlog clears over later polls. */
+const ARCHIVE_CHECKS = 10;
+
+/**
+ * Who started a turn, as FSH hosts stamp it since fullstackhouse/paseo#271. Mirrors the host's
+ * `AgentTurnOrigin`; absent on other hosts and on turns a provider started itself.
+ */
+export type TurnOrigin = { kind: "human" } | { kind: "agent"; agentId?: string } | { kind: "plugin"; pluginId: string } | { kind: "system" };
 const SETTLED: ReadonlySet<Run["state"]> = new Set(["done", "stale", "failed"]);
 
 export interface StartRequest {
@@ -38,6 +46,8 @@ export interface InboxDeps {
   archive?: (workspaceId: string) => Promise<void>;
   /** A workspace's state bucket (`running`, `needs_input`, …), or null once it is gone. */
   workspaceStatus?: (workspaceId: string) => Promise<string | null>;
+  /** Whether a workspace shows in the sidebar (not background). Runs from before `takenOver` existed only have this. */
+  workspaceShown?: (workspaceId: string) => Promise<boolean>;
   /** The PR's review requests (GitHub timeline), for reopening a settled run when the human is asked again. */
   requests?: (pr: Pr) => Promise<ReviewRequest[]>;
   /** The signed-in GitHub login. */
@@ -161,6 +171,7 @@ export class Inbox {
     this.lastPollAt = this.now();
     this.errors = errors;
     await this.dispatch(config);
+    await this.archiveSuperseded();
   }
 
   /**
@@ -262,14 +273,40 @@ export class Inbox {
   }
 
   /**
-   * A turn after the run's own: the human took over (a message, an ask's Send, "Ask about this"),
-   * so its workspace leaves the background and shows in the sidebar.
+   * A turn the human started after the run's own (a message, an ask's Send, "Ask about this"): they
+   * took over, so its workspace leaves the background and shows in the sidebar. Turns anyone else
+   * starts don't count: a background subagent's hand-back, another agent's message, a plugin's nudge.
    */
-  turnStarted(agentId: string): void {
+  turnStarted(agentId: string, origin?: TurnOrigin): void {
+    if (origin?.kind !== "human") return;
     const run = this.runForAgent(agentId);
     if (!run?.workspaceId || run.state === "running") return;
     const { workspaceId } = run;
+    if (!run.takenOver) this.commit(patchRun(this.state, run.id, { takenOver: true }));
     void this.deps.reveal?.(workspaceId).catch((error) => console.error("reveal failed", workspaceId, error));
+  }
+
+  /**
+   * Archives the workspaces of runs a newer run replaced (`superseded`), unless an agent there still
+   * works or waits on a prompt, or the workspace shows in the sidebar: what the human can see, they
+   * archive themselves. A workspace already gone counts as archived.
+   */
+  private async archiveSuperseded(): Promise<void> {
+    if (!this.deps.archive || !this.deps.workspaceStatus) return;
+    for (const run of superseded(this.state.runs).slice(0, ARCHIVE_CHECKS)) {
+      const workspaceId = run.workspaceId!;
+      const status = await this.deps.workspaceStatus(workspaceId).catch(() => undefined);
+      if (status === undefined || status === "running" || status === "needs_input") continue;
+      if (status !== null && (await this.deps.workspaceShown?.(workspaceId).catch(() => true))) continue;
+      if (status !== null) {
+        const archived = await this.deps.archive(workspaceId).then(() => true, (error) => (console.error("archive failed", workspaceId, error), false));
+        if (!archived) continue;
+      }
+      // Every run in that workspace: a re-review round may share it.
+      for (const other of this.state.runs.filter((candidate) => candidate.workspaceId === workspaceId)) {
+        this.commit(patchRun(this.state, other.id, { workspaceArchived: true }));
+      }
+    }
   }
 
   agentGone(agentId: string): void {
@@ -396,6 +433,12 @@ export class Inbox {
     this.deps.save(next);
   }
 }
+
+/** Bookkeeping that isn't news about the run, so `updatedAt` (which orders runs) stays. */
+const patchRun = (state: State, id: string, patch: Pick<Run, "takenOver" | "workspaceArchived">): State => ({
+  ...state,
+  runs: state.runs.map((run) => (run.id === id ? { ...run, ...patch } : run)),
+});
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const safe = <T>(read: () => T): T | null => {

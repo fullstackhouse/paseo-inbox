@@ -104,6 +104,10 @@ export const RunSchema = z.object({
   updatedAt: z.string(),
   /** A second (third…) run at the same head, after the review was requested again. */
   round: z.number().int().min(2).optional(),
+  /** The human started a turn in the run's chat, so its workspace is theirs: never archived for being superseded. */
+  takenOver: z.boolean().optional(),
+  /** Its workspace was archived (or found gone) because a newer run of the same PR and rule replaced it. */
+  workspaceArchived: z.boolean().optional(),
 });
 export type Run = z.infer<typeof RunSchema>;
 
@@ -233,6 +237,27 @@ export interface PlanInput {
  * The next state after a poll: items refreshed, older versions of open runs marked stale, and new
  * runs added (queued, manual, skipped, or no-checkout). Never starts anything; `startable` picks what to start.
  */
+/**
+ * Runs whose workspace a newer run of the same PR and rule has replaced: each push starts a new
+ * run in a new worktree, so without this they pile up (one per push). Kept: the newest run's, a
+ * running one's, and any the human took over. The saved draft lives in plugin data, not the workspace.
+ */
+export function superseded(runs: readonly Run[]): Run[] {
+  const started = (run: Run) => run.createdAt ?? run.updatedAt;
+  const newest = new Map<string, Run>();
+  for (const run of runs) {
+    if (!run.workspaceId) continue;
+    const key = `${run.itemKey}\u0000${run.rule}`;
+    const current = newest.get(key);
+    if (!current || started(run) > started(current)) newest.set(key, run);
+  }
+  return runs.filter((run) => {
+    if (!run.workspaceId || run.workspaceArchived || run.takenOver || run.state === "running") return false;
+    const latest = newest.get(`${run.itemKey}\u0000${run.rule}`)!;
+    return latest.workspaceId !== run.workspaceId && started(latest) > started(run);
+  });
+}
+
 export function plan({ config, results, state, now }: PlanInput): State {
   const items: Record<string, Item> = { ...state.items };
   let runs = [...state.runs];

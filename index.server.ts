@@ -12,7 +12,7 @@ import { compareCommits, completeCompare, ghWithInput, GithubMembership, GithubS
 import { CompareCache, filesAt, reanchorRun, recapRun, sinceRun } from "./server/rereview";
 import { priorSection, reviewRecap } from "./shared/recap";
 import { reanchorReview, reviewSince, type Compare } from "./shared/rereview";
-import { Inbox, type StartRequest } from "./server/inbox";
+import { Inbox, type StartRequest, type TurnOrigin } from "./server/inbox";
 import { listen } from "./server/listener";
 import { handoffDraft, postDraft, previewDraft } from "./server/post";
 import { ReviewStore } from "./server/reviews";
@@ -248,6 +248,10 @@ export default function contribute(server: PluginServerContext) {
       if (!paseo) throw new Error("No Paseo session yet");
       return (await paseo.workspaces.ref(workspaceId).refresh())?.status ?? null;
     },
+    workspaceShown: async (workspaceId) => {
+      if (!paseo) throw new Error("No Paseo session yet");
+      return (await paseo.workspaces.ref(workspaceId).refresh())?.background === false;
+    },
     reveal: async (workspaceId) => {
       if (!paseo) return;
       // Hosts with workspaceBackgroundSet (FSH Paseo) have setBackground; elsewhere the run stays hidden.
@@ -310,9 +314,10 @@ export default function contribute(server: PluginServerContext) {
     capture(api);
     inbox.turnEnded(agent.id, outcome);
   });
-  server.on("agent.turn_started", ({ agent }, { paseo: api }) => {
+  server.on("agent.turn_started", (event, { paseo: api }) => {
     capture(api);
-    inbox.turnStarted(agent.id);
+    // COMPAT(turnOrigin): FSH hosts since fullstackhouse/paseo#271 send `origin`; the npm SDK types don't have it yet.
+    inbox.turnStarted(event.agent.id, (event as { origin?: TurnOrigin }).origin);
   });
   server.on("agent.closed", ({ agent }) => inbox.agentGone(agent.id));
   server.on("agent.archived", ({ agent }) => inbox.agentGone(agent.id));
