@@ -105,16 +105,66 @@ describe("Inbox", () => {
     expect(ended).toEqual(["acme/shop#1:needs-decision"]);
   });
 
-  it("reveals the run's workspace when a turn starts after the run's own", async () => {
+  it("reveals the run's workspace only when the human starts a turn after the run's own", async () => {
     const revealed: string[] = [];
-    const { inbox } = harness({ review: [pr()] }, { reveal: async (workspaceId) => void revealed.push(workspaceId) });
+    const { inbox, saved } = harness({ review: [pr()] }, { reveal: async (workspaceId) => void revealed.push(workspaceId) });
     await inbox.poll();
-    inbox.turnStarted("agent-1");
+    inbox.turnStarted("agent-1", { kind: "human" });
     expect(revealed).toEqual([]);
     inbox.turnEnded("agent-1", { kind: "completed" });
+    // A background subagent's hand-back (no origin), another agent's message, a plugin's nudge.
     inbox.turnStarted("agent-1");
-    inbox.turnStarted("someone-else");
+    inbox.turnStarted("agent-1", { kind: "agent", agentId: "agent-9" });
+    inbox.turnStarted("agent-1", { kind: "plugin", pluginId: "paseo-asks" });
+    inbox.turnStarted("agent-1", { kind: "system" });
+    expect(revealed).toEqual([]);
+    expect(saved().runs[0]!.takenOver).toBeUndefined();
+    const updatedAt = saved().runs[0]!.updatedAt;
+    inbox.turnStarted("agent-1", { kind: "human" });
+    inbox.turnStarted("someone-else", { kind: "human" });
     expect(revealed).toEqual(["ws"]);
+    expect(saved().runs[0]).toMatchObject({ takenOver: true, updatedAt });
+  });
+
+  it("archives the workspaces of runs a newer push replaced, keeping running ones and ones the human took over", async () => {
+    const results: Record<string, Pr[]> = { review: [pr({ headSha: "sha1" })] };
+    const archived: string[] = [];
+    const status = new Map<string, string | null>();
+    // ws-4 shows in the sidebar (revealed before runs recorded `takenOver`): left for the human.
+    const shown = new Set<string>();
+    let n = 0;
+    const { inbox, saved } = harness(results, {
+      start: async () => ({ agentId: `agent-${++n}`, workspaceId: `ws-${n}` }),
+      archive: async (workspaceId) => void archived.push(workspaceId),
+      workspaceStatus: async (workspaceId) => (status.has(workspaceId) ? status.get(workspaceId)! : "done"),
+      workspaceShown: async (workspaceId) => shown.has(workspaceId),
+    });
+    const push = async (headSha: string) => {
+      inbox.turnEnded(`agent-${n}`, { kind: "completed" });
+      results.review = [pr({ headSha })];
+      await inbox.poll();
+    };
+    await inbox.poll();
+    await push("sha2");
+    // The newest run keeps its workspace; the one it replaced goes.
+    expect(archived).toEqual(["ws-1"]);
+    inbox.turnEnded("agent-2", { kind: "completed" });
+    inbox.turnStarted("agent-2", { kind: "human" });
+    status.set("ws-3", "needs_input");
+    await push("sha3");
+    await push("sha4");
+    // ws-2: taken over. ws-3: an agent there waits on a prompt, so it stays until it doesn't.
+    expect(archived).toEqual(["ws-1"]);
+    status.set("ws-3", null);
+    await inbox.poll();
+    expect(archived).toEqual(["ws-1"]);
+    expect(saved().runs.filter((run) => run.workspaceArchived).map((run) => run.workspaceId)).toEqual(["ws-1", "ws-3"]);
+    shown.add("ws-4");
+    await push("sha5");
+    await push("sha6");
+    expect(archived).toEqual(["ws-1", "ws-5"]);
+    await inbox.poll();
+    expect(archived).toEqual(["ws-1", "ws-5"]);
   });
 
   it("marks a run failed when the agent can't start", async () => {
