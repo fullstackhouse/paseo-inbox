@@ -50,6 +50,7 @@ import { SelectionAsk } from "./SelectionAsk";
 import { useOpenUrl } from "./openUrl";
 import { agoText, Chip, MONO, Pill, PrStatePill, STICKY, verdictColor } from "./ui";
 import { useInbox } from "./useInbox";
+import { useReloadWhenPrMoves } from "./useReloadWhenPrMoves";
 import { useScreenKeys } from "./useScreenKeys";
 
 export { REVIEW_SCREEN } from "./nav";
@@ -203,12 +204,16 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle }: Pl
     };
   }, [fetchDraft, runId, runStamp]);
 
-  // Fetched at GitHub's live head when the screen opens, so "new commits" is never a poll behind.
+  // Fetched at GitHub's live head when the screen opens, so "new commits" is never a poll behind; again when the inbox sees the PR move.
   const itemKey = run?.itemKey;
+  const [detailsReloads, setDetailsReloads] = useState(0);
+  useReloadWhenPrMoves(pr, details && detailsFor === itemKey ? details : null, () => setDetailsReloads((count) => count + 1));
+  useEffect(() => {
+    setDetails(null);
+  }, [itemKey]);
   useEffect(() => {
     if (!itemKey) return;
     let live = true;
-    setDetails(null);
     void fetchDetails({ itemKey })
       .then((value) => {
         if (!live) return;
@@ -219,7 +224,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle }: Pl
     return () => {
       live = false;
     };
-  }, [fetchDetails, itemKey]);
+  }, [fetchDetails, itemKey, detailsReloads]);
 
   // "Since your review" (the diff since my last review, plus what happened to it): asked once the live head is known, again when the draft moves.
   const liveHead = details && detailsFor === itemKey ? details.headSha : null;

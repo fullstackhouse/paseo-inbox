@@ -32,6 +32,7 @@ import {
   effectiveVerdict,
   getPrDetails,
   previewPr,
+  previewPrHead,
   getReview,
   handoffReview,
   INSTRUCTIONS,
@@ -375,6 +376,12 @@ export default function contribute(server: PluginServerContext) {
     if (!parsed) throw new Error("Not a GitHub PR link (https://github.com/owner/repo/pull/123) or owner/repo#123");
     const details = await prDetails.get(parsed.repo, parsed.number);
     return { ...parsed, url: `https://github.com/${parsed.repo}/pull/${parsed.number}`, details };
+  });
+  server.handle(previewPrHead, ({ ref }, { paseo: api }) => {
+    capture(api);
+    const parsed = parsePrRef(ref);
+    if (!parsed) throw new Error("Not a GitHub PR link (https://github.com/owner/repo/pull/123) or owner/repo#123");
+    return follows.head(`https://github.com/${parsed.repo}/pull/${parsed.number}`);
   });
   server.handle(getPrUpstream, ({ itemKey }, { paseo: api }) => {
     capture(api);
