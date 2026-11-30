@@ -4,7 +4,7 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, ScrollView, Text, View } from "react-native";
-import { previewPr, type PrDetails } from "../shared/review";
+import { previewPr, previewPrHead, type PrDetails } from "../shared/review";
 import { deployRefetch, previewPrDeployments, previewPrUpstream } from "../shared/upstream";
 import { Deployments } from "./Deployments";
 import { FileDiff, type DiffActions } from "./FileDiff";
@@ -12,6 +12,7 @@ import { GitHubTab } from "./GitHubTab";
 import { Markdown } from "./Markdown";
 import { useOpenUrl } from "./openUrl";
 import { usePrTabTitle } from "./prTabTitle";
+import { useReloadWhenPrMoves } from "./useReloadWhenPrMoves";
 import { agoText, Chip, MONO, PrStatePill } from "./ui";
 
 type Preview = { repo: string; number: number; url: string; details: PrDetails };
@@ -67,9 +68,13 @@ export function PrPreview(props: {
     refetchInterval: (query) => deployRefetch(query.state.data),
   });
 
+  const [reloads, setReloads] = useState(0);
+  const reload = () => setReloads((count) => count + 1);
+  useEffect(() => {
+    setPreview(null);
+  }, [prRef]);
   useEffect(() => {
     let live = true;
-    setPreview(null);
     setLoadError(null);
     void load({ ref: prRef })
       .then((value) => live && setPreview(value))
@@ -77,7 +82,17 @@ export function PrPreview(props: {
     return () => {
       live = false;
     };
-  }, [load, prRef]);
+  }, [load, prRef, reloads]);
+
+  // A tab stays open across pushes: re-read the PR when the host's PR service sees a new head or title.
+  const loadHead = useRpc(previewPrHead);
+  const head = useQuery({
+    queryKey: ["inbox.pr_head", prRef],
+    queryFn: () => loadHead({ ref: prRef }),
+    retry: false,
+    refetchInterval: 15_000,
+  });
+  useReloadWhenPrMoves(head.data, preview?.details, reload);
   usePrTabTitle(props.setTitle, preview?.details.title ? { ...preview, title: preview.details.title } : null);
 
   const muted = { color: theme.colors.foregroundMuted, fontSize: 13 };
@@ -137,6 +152,7 @@ export function PrPreview(props: {
               error={upstream.error}
               loading={upstream.isFetching}
               onRefresh={() => {
+                reload();
                 void upstream.refetch();
                 void deployments.refetch();
               }}

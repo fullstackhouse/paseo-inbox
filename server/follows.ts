@@ -65,6 +65,13 @@ export class PrFollows {
     );
   }
 
+  /** The PR's head and title, following it as visible; null on hosts without the service or before its first read. */
+  async head(url: string): Promise<{ headSha: string; title: string } | null> {
+    if (!(await this.follow(url, "visible", false))) return null;
+    const read = this.entries.get(url)?.read;
+    return read ? { headSha: read.headSha, title: read.title } : null;
+  }
+
   /** Stops following PRs outside `urls`, except a review screen's PR looked at in the last `VISIBLE_UNUSED_MS`. */
   async retain(urls: Iterable<string>): Promise<void> {
     const keep = new Set(urls);

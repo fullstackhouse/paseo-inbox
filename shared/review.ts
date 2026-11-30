@@ -584,6 +584,25 @@ export const previewPr = defineRpc({
   input: z.object({ ref: z.string().min(1) }),
   output: z.object({ repo: z.string(), number: z.number(), url: z.string(), details: PrDetailsSchema }),
 });
+/** The PR's head and title as the host's PR service last read them; null on hosts without it. No `gh` call. */
+export const previewPrHead = defineRpc({
+  name: "inbox.pr_head",
+  input: z.object({ ref: z.string().min(1) }),
+  output: z.object({ headSha: z.string(), title: z.string() }).nullable(),
+});
+
+export type PrHead = { headSha: string; title: string };
+
+/**
+ * Whether a screen showing `loaded` should re-read the PR now that the host says `live`. `seen` is the last live head
+ * it acted on: each live change triggers at most one reload, so a host a step behind GitHub can't loop it.
+ */
+export function prMoved(seen: string | null, live: PrHead | null | undefined, loaded: PrHead | null | undefined): { reload: boolean; seen: string | null } {
+  if (!live || !loaded) return { reload: false, seen };
+  const key = `${live.headSha}\n${live.title}`;
+  if (key === seen) return { reload: false, seen };
+  return { reload: live.headSha !== loaded.headSha || live.title !== loaded.title, seen: key };
+}
 export const updateReviewComment = defineRpc({
   name: "inbox.review_comment",
   input: z.object({

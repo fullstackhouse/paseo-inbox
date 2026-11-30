@@ -62,5 +62,15 @@ describe("PrFollows", () => {
     const follows = new PrFollows(() => ({}) as PaseoApi);
     expect(follows.available).toBe(false);
     expect(await follows.deployments(A)).toBeNull();
+    expect(await follows.head(A)).toBeNull();
+  });
+
+  it("serves a PR's head and title as visible, with the host's later pushes", async () => {
+    const host = fakeHost();
+    const follows = new PrFollows(() => host.api);
+    expect(await follows.head(A)).toEqual({ headSha: "sha1", title: "T" });
+    host.push(read(A, { headSha: "sha2", title: "T2" }));
+    expect(await follows.head(A)).toEqual({ headSha: "sha2", title: "T2" });
+    expect(host.subscriptions.map((subscription) => subscription.target)).toEqual([{ urls: [A], priority: "visible" }]);
   });
 });
