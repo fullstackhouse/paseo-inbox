@@ -341,6 +341,16 @@ describe("Inbox", () => {
       expect((await dismiss(make("2", { ...chat(3), state: "needs-decision", earlierChats: [chat(2), chat(1)] }))).sort()).toEqual(["w2", "w3"]);
     });
 
+    it.each(["running", "needs_input"])("checks an earlier chat that an older run also names (%s)", async (busy) => {
+      status = async (id) => (id === "w1" ? busy : "done");
+      expect(await dismiss(make("1", chat(1)), make("2", { ...chat(2), state: "needs-decision", updatedAt: later(5), earlierChats: [chat(1)] }))).toEqual(["w2"]);
+    });
+
+    it("archives the dismissed run's own workspace without a check, even if it's also an earlier chat", async () => {
+      status = async () => "running";
+      expect(await dismiss(make("2", { ...chat(2), state: "needs-decision", earlierChats: [chat(2)] }))).toEqual(["w2"]);
+    });
+
     it("doesn't wait for an earlier chat's status", async () => {
       status = () => new Promise(() => undefined);
       expect(await dismiss(make("2", { ...chat(3), state: "needs-decision", earlierChats: [chat(1)] }))).toEqual(["w3"]);
@@ -380,6 +390,25 @@ describe("Inbox", () => {
     inbox.turnEnded("agent-2", { kind: "completed" });
     await inbox.skip("acme/shop#7", "draft-review");
     await vi.waitFor(() => expect([...archived].sort()).toEqual(["ws-1", "ws-2"]));
+  });
+
+  it("Dismiss after a move and a Rerun keeps the replaced chat while it's busy", async () => {
+    const archived: string[] = [];
+    const results = { review: [pr()] };
+    let started = 0;
+    const { inbox, saved } = harness(results, {
+      start: async () => ({ agentId: `agent-${++started}`, workspaceId: `ws-${started}` }),
+      archive: async (id) => void archived.push(id),
+      workspaceStatus: async (id) => (id === "ws-1" ? "running" : "done"),
+    });
+    await inbox.poll();
+    inbox.turnEnded("agent-1", { kind: "completed" });
+    inbox.moved(saved().runs[0]!.id, "bbbbbbb222");
+    await inbox.runNow("acme/shop#7", "draft-review");
+    inbox.turnEnded("agent-2", { kind: "completed" });
+    await inbox.skip("acme/shop#7", "draft-review");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(archived).toEqual(["ws-2"]);
   });
 
   it("archives a posted run's workspace, but keeps it while an agent there works or waits on a permission", async () => {

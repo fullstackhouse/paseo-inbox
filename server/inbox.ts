@@ -347,8 +347,9 @@ export class Inbox {
     // worktrees is slow and the Dismiss button shouldn't wait on it.
     const inUse = new Set(this.state.runs.filter((run) => run.state === "running").map((run) => run.workspaceId));
     const dismissed = this.state.runs.filter((run) => run.itemKey === itemKey && run.rule === rule && run.state !== "running");
-    const own = new Set(dismissed.flatMap((run) => (run.workspaceId && !inUse.has(run.workspaceId) ? [run.workspaceId] : [])));
-    const earlier = new Set(dismissed.flatMap((run) => run.earlierChats ?? []).map((chat) => chat.workspaceId).filter((id) => !own.has(id)));
+    // A replaced chat can also be an older run's workspace (after a move): it still needs the check.
+    const earlier = new Set(dismissed.flatMap((run) => run.earlierChats ?? []).map((chat) => chat.workspaceId).filter((id) => id !== latest.workspaceId));
+    const own = new Set(dismissed.flatMap((run) => (run.workspaceId && !inUse.has(run.workspaceId) && !earlier.has(run.workspaceId) ? [run.workspaceId] : [])));
     for (const workspaceId of own) void this.deps.archive?.(workspaceId).catch((error) => console.error("archive failed", workspaceId, error));
     for (const workspaceId of earlier) void this.archiveIdle(workspaceId).catch((error) => console.error("archive failed", workspaceId, error));
   }
