@@ -21,6 +21,7 @@ export function pr(overrides: Partial<Pr> = {}): Pr {
     additions: 12,
     deletions: 3,
     updatedAt: NOW,
+    reviewRequests: { users: [], teams: [] },
     ...overrides,
   };
 }

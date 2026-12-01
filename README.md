@@ -41,7 +41,9 @@ Until settings hold any sources or rules, a legacy `~/.paseo/inbox.json` applies
     "needs-qa":         { "github": "is:open label:needs-qa org:acme" }
   },
   "rules": [
-    { "name": "draft-review", "source": "review-requested", "rerun": "on-push",
+    { "name": "draft-review", "source": "review-requested", "rerun": "on-push", "when": { "requested": "me" },
+      "prompt": "Review {{pr.url}}: read the diff and the code around it, then save your review with inbox_review_draft." },
+    { "name": "team-review", "source": "review-requested", "rerun": "manual",
       "prompt": "Review {{pr.url}}: read the diff and the code around it, then save your review with inbox_review_draft." },
     { "name": "qa-screenshots", "source": "needs-qa", "paths": ["**/*.tsx", "packages/ui/src/**"],
       "prompt": "/om-auto-qa-pr {{pr.number}}" },
@@ -52,7 +54,7 @@ Until settings hold any sources or rules, a legacy `~/.paseo/inbox.json` applies
 ```
 
 - **Sources** are `gh search prs` queries.
-- **Rules**: per source, the first rule whose filters match wins. Filters are `paths` (globs over changed files), `labels` (all required), `draft`, and `when.checks` (`passing`, `failing`, `pending`, `none`).
+- **Rules**: per source, the first rule whose filters match wins. Filters are `paths` (globs over changed files), `labels` (all required), `draft`, `when.checks` (`passing`, `failing`, `pending`, `none`), and `when.requested`: `me` when your review is requested by name, `team` when some team is requested and you aren't by name. `team` doesn't check membership: on a `review-requested:@me` source it means a team you're on, on a broader one any team. `review-requested:@me` returns both kinds. In the example, requests by name start a review on their own; team-only ones wait under **Waiting for Run now**, and move to `draft-review` if someone then asks you by name. A PR gets one review per commit: once either rule has started on a commit, the other doesn't add a run for it.
 - **`rerun`**: `on-push` runs again for each new head SHA, `once` runs once per PR, and `manual` only runs from **Run now**: its matches wait under **Waiting for Run now**.
 - **Placeholders**: `{{pr.url}}`, `{{pr.number}}`, `{{pr.repo}}`, `{{pr.title}}`, `{{pr.headSha}}`.
 - **Checkouts**: each run gets a fresh worktree of the PR, made from the local checkout listed in `checkouts`. A PR in a repo without one shows as **No local checkout**. If a clone of it sits next to your other checkouts or in `~/src`, `~/code` and similar folders (directly or one owner folder down), the row offers **Use it**, which adds the clone and starts the run.

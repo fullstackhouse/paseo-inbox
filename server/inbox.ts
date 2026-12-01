@@ -165,7 +165,7 @@ export class Inbox {
         }
       }),
     );
-    this.commit(plan({ config, results, state: this.state, now: this.now() }));
+    this.commit(plan({ config, results, state: this.state, now: this.now(), ...(this.login ? { me: this.login } : {}) }));
     await this.reopenAsked(config, results);
     await this.explainLeft();
     this.lastPollAt = this.now();

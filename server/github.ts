@@ -41,6 +41,7 @@ const DetailsSchema = z.object({
   statusCheckRollup: z.array(CheckSchema).nullish(),
   additions: z.number().nullish(),
   deletions: z.number().nullish(),
+  reviewRequests: z.array(z.object({ __typename: z.string(), login: z.string().nullish(), slug: z.string().nullish() })).nullish(),
 });
 
 const FAILED = new Set(["FAILURE", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE", "ERROR"]);
@@ -51,6 +52,14 @@ export function summarizeChecks(checks: readonly z.infer<typeof CheckSchema>[]):
   if (checks.some((check) => FAILED.has(check.conclusion ?? "") || FAILED.has(check.state ?? ""))) return "failing";
   if (checks.some((check) => (check.status && check.status !== "COMPLETED") || check.state === "PENDING" || check.state === "EXPECTED")) return "pending";
   return "passing";
+}
+
+/** `gh pr view --json reviewRequests` split into user logins and `org/team` slugs. */
+function requestsOf(requests: readonly { __typename: string; login?: string | null; slug?: string | null }[]): Pr["reviewRequests"] {
+  return {
+    users: requests.flatMap((request) => (request.__typename === "User" && request.login ? [request.login] : [])),
+    teams: requests.flatMap((request) => (request.__typename === "Team" && request.slug ? [request.slug] : [])),
+  };
 }
 
 /** Splits a search like `is:open label:"needs qa" org:x` into gh args, keeping quoted values whole. */
@@ -96,7 +105,7 @@ export class GithubSource {
   private async details(hit: SearchHit): Promise<Pr> {
     const cached = this.cache.get(hit.url);
     if (cached?.updatedAt === hit.updatedAt) return cached.pr;
-    const out = await this.run(["pr", "view", hit.url, "--json", "headRefOid,files,statusCheckRollup,additions,deletions"]);
+    const out = await this.run(["pr", "view", hit.url, "--json", "headRefOid,files,statusCheckRollup,additions,deletions,reviewRequests"]);
     const details = DetailsSchema.parse(JSON.parse(out));
     const repo = hit.repository.nameWithOwner;
     const pr: Pr = {
@@ -114,6 +123,7 @@ export class GithubSource {
       additions: details.additions ?? 0,
       deletions: details.deletions ?? 0,
       updatedAt: hit.updatedAt,
+      reviewRequests: requestsOf(details.reviewRequests ?? []),
     };
     this.cache.set(hit.url, { updatedAt: hit.updatedAt, pr });
     return pr;
