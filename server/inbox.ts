@@ -1,4 +1,4 @@
-import { CANCELED, DISMISSED, START_FAILED, draftsReviews, isMine, explainedReason, unexplained, type PrOutcome, latestRound, modeFor, moveRun, noCheckoutReason, plan, renderPrompt, providerFor, reopen, reopenable, requeue, runId, setRun, startable, superseded, type Config, type InboxView, type Pr, type Run, type State } from "../shared/inbox";
+import { CANCELED, DISMISSED, START_FAILED, draftsReviews, isMine, explainedReason, unexplained, type PrOutcome, latestRound, latestRuns, modeFor, moveRun, noCheckoutReason, plan, renderPrompt, providerFor, reopen, reopenable, requeue, runId, setRun, startable, superseded, type Config, type InboxView, type Pr, type Run, type State } from "../shared/inbox";
 import { askedAgain, type ReviewRequest } from "../shared/rereview";
 import type { Verdict } from "../shared/review";
 
@@ -369,9 +369,17 @@ export class Inbox {
     return [...this.state.runs].reverse().find((run) => run.agentId === agentId) ?? null;
   }
 
-  /** The latest run that replaced this agent's (a Rerun at the same head, or a moved review), when no run is its own. */
-  replacementFor(agentId: string): Run | null {
-    return [...this.state.runs].reverse().find((run) => run.earlierChats?.some((chat) => chat.agentId === agentId)) ?? null;
+  /**
+   * The run `agentId` may work on, or the current one if it was replaced there (a Rerun at the same
+   * head, or a moved review). The newest run that knows the agent decides: after a move, its older run
+   * still names it. The current run is the one the Inbox lists, since a push can supersede the replacement.
+   */
+  assignment(agentId: string): { run: Run } | { replacedBy: Run } | null {
+    const newest = [...this.state.runs].reverse().find((run) => run.agentId === agentId || run.earlierChats?.some((chat) => chat.agentId === agentId));
+    if (!newest) return null;
+    if (newest.agentId === agentId) return { run: newest };
+    const listed = latestRuns(this.state.runs).get(`${newest.itemKey}|${newest.rule}`);
+    return { replacedBy: listed && listed.agentId !== agentId ? listed : newest };
   }
 
   run(id: string): Run | null {

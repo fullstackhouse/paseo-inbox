@@ -65,9 +65,9 @@ export interface ToolResult {
 /** Why a replaced reviewer is refused, and where the human finds the current one. Two agents must not edit one draft. */
 function replacedMessage(current: Run): string {
   const why = `Another reviewer replaced you on ${current.itemKey}, so you can't use the inbox tools or change its draft.`;
-  return current.agentId
-    ? `${why} The current reviewer is agent ${current.agentId}. Tell the human to open the review and use Reviewer chat to reach it.`
-    : `${why} The new reviewer hasn't started yet. Tell the human to open the review and use Reviewer chat once it has.`;
+  if (current.agentId) return `${why} The current reviewer is agent ${current.agentId}. Tell the human to open the review and use Reviewer chat to reach it.`;
+  if (current.state === "queued" || current.state === "running") return `${why} The new reviewer hasn't started yet. Tell the human to open the review and use Reviewer chat once it has.`;
+  return `${why} There is no current reviewer: its run is ${current.state}${current.reason ? ` (${current.reason})` : ""}. Tell the human to check it in the Inbox.`;
 }
 
 export async function callTool(
@@ -82,10 +82,10 @@ export async function callTool(
   prior?: (runId: string) => Promise<string[]>,
 ): Promise<ToolResult> {
   try {
-    const run = agentId ? inbox.runForAgent(agentId) : null;
-    const replacement = agentId && !run ? inbox.replacementFor(agentId) : null;
-    if (replacement) throw new Error(replacedMessage(replacement));
-    if (!run) throw new Error("Only agents started by paseo-inbox can use the inbox tools");
+    const assignment = agentId ? inbox.assignment(agentId) : null;
+    if (!assignment) throw new Error("Only agents started by paseo-inbox can use the inbox tools");
+    if ("replacedBy" in assignment) throw new Error(replacedMessage(assignment.replacedBy));
+    const { run } = assignment;
     const pr = inbox.item(run.itemKey)?.pr;
     if (name === PR_TOOL) {
       if (!pr || !details) throw new Error("The PR isn't available");
