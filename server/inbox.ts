@@ -1,4 +1,4 @@
-import { CANCELED, DISMISSED, START_FAILED, draftsReviews, isMine, explainedReason, unexplained, type PrOutcome, latestRound, modeFor, moveRun, noCheckoutReason, plan, renderPrompt, providerFor, reopen, reopenable, requeue, runId, setRun, startable, superseded, type Config, type InboxView, type Pr, type Run, type State } from "../shared/inbox";
+import { CANCELED, DISMISSED, START_FAILED, draftsReviews, isMine, explainedReason, unexplained, type PrOutcome, latestRound, latestRuns, modeFor, moveRun, noCheckoutReason, plan, renderPrompt, providerFor, reopen, reopenable, requeue, runId, setRun, startable, superseded, type Config, type InboxView, type Pr, type Run, type State } from "../shared/inbox";
 import { askedAgain, type ReviewRequest } from "../shared/rereview";
 import type { Verdict } from "../shared/review";
 
@@ -336,9 +336,8 @@ export class Inbox {
 
   /** Done with it: the run is not re-decided by later polls, and its workspace is archived. */
   async skip(itemKey: string, rule: string): Promise<void> {
-    const latest = this.state.runs
-      .filter((run) => run.itemKey === itemKey && run.rule === rule)
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+    // The run the list shows: a move gives the old and moved runs the same `updatedAt`, and the moved one counts.
+    const latest = latestRuns(this.state.runs).get(`${itemKey}|${rule}`);
     if (!latest) throw new Error(`No run for ${itemKey} / ${rule}`);
     if (latest.state === "running") throw new Error("It's running; stop the agent first");
     this.commit(setRun(this.state, latest.id, { state: "done", reason: DISMISSED }, this.now()));
