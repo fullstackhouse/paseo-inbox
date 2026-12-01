@@ -271,6 +271,16 @@ describe("MCP tools", () => {
       await refused("agent-1", current("agent-2"));
     });
 
+    it("is never named as its own replacement, even when its older run was touched last", async () => {
+      const { inbox, rerun, refused, state, push } = await reviewed();
+      const old = state().runs[0]!.id;
+      push("bbbbbbb222");
+      inbox.moved(old, "bbbbbbb222");
+      await rerun();
+      inbox.markHandedOff(old, "kuba", "https://github.com/x");
+      await refused("agent-1", current("agent-2"));
+    });
+
     it("can work again once its review replaces the run that replaced it", async () => {
       const { inbox, rerun, refused, draft, state, push } = await reviewed();
       push("bbbbbbb222");
