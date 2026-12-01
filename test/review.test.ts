@@ -209,6 +209,28 @@ describe("MCP tools", () => {
     expect((await callTool(inbox, reviews, "someone-else", "inbox_review_draft", raw)).text).toBe("Only agents started by paseo-inbox can use the inbox tools");
   });
 
+  it("refuses a replaced reviewer, saying why and who the current one is, and leaves the draft alone", async () => {
+    const { inbox, reviews, state } = setup();
+    await inbox.poll();
+    await callTool(inbox, reviews, "agent-1", "inbox_review_draft", raw, NOW);
+    const runId = state().runs[0]!.id;
+    const draft = reviews.get(runId);
+    const replaced = { ...state().runs[0]!, earlierChats: [{ agentId: "agent-0", workspaceId: "w0" }] };
+    const tryAll = (runs: typeof replaced[]) => {
+      const over = new Inbox({ loadConfig: () => null, search: async () => [], start: async () => ({ agentId: "x" }), load: () => ({ ...state(), runs }), save: () => undefined, now: () => NOW });
+      return Promise.all((["inbox_review_draft", "inbox_review_revise", "inbox_pr"] as const).map((tool) => callTool(over, reviews, "agent-0", tool, tool === "inbox_review_draft" ? raw : { drop: ["c1"] }, NOW)));
+    };
+    for (const result of await tryAll([replaced])) {
+      expect(result).toEqual({ isError: true, text: "Another reviewer replaced you on acme/shop#7, so you can't use the inbox tools or change its draft. The current reviewer is agent agent-1. Tell the human to open the review and use Reviewer chat to reach it." });
+    }
+    for (const result of await tryAll([{ ...replaced, state: "queued", agentId: undefined }])) {
+      expect(result).toEqual({ isError: true, text: "Another reviewer replaced you on acme/shop#7, so you can't use the inbox tools or change its draft. The new reviewer hasn't started yet. Tell the human to open the review and use Reviewer chat once it has." });
+    }
+    // A moved review copies the list, so the latest run names the current reviewer.
+    expect((await tryAll([{ ...replaced, agentId: "older" }, { ...replaced, id: "moved" }]))[0]!.text).toContain("The current reviewer is agent agent-1.");
+    expect(reviews.get(runId)).toEqual(draft);
+  });
+
   it("refuses a bare #N the draft writes elsewhere as another repo's owner/repo#N", async () => {
     const { inbox, reviews, state } = setup();
     await inbox.poll();

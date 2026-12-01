@@ -369,6 +369,11 @@ export class Inbox {
     return [...this.state.runs].reverse().find((run) => run.agentId === agentId) ?? null;
   }
 
+  /** The latest run that replaced this agent's (a Rerun at the same head, or a moved review), when no run is its own. */
+  replacementFor(agentId: string): Run | null {
+    return [...this.state.runs].reverse().find((run) => run.earlierChats?.some((chat) => chat.agentId === agentId)) ?? null;
+  }
+
   run(id: string): Run | null {
     return this.state.runs.find((run) => run.id === id) ?? null;
   }

@@ -1,5 +1,6 @@
 import type { AgentPermissionRequest, McpToolRef } from "@getpaseo/protocol/agent-types";
 import { assertQualifiedRefs, draftHeadline, MCP_SERVER, PR_TOOL, prContext, replaceDraft, REVIEW_TOOL, type PrDetails, ReviewInputSchema, REVISE_TOOL, ReviseInputSchema, reviseDraft, TOOLS } from "../shared/review";
+import type { Run } from "../shared/inbox";
 import { untrustedAllows } from "../shared/trust";
 import type { Inbox } from "./inbox";
 import type { ReviewStore } from "./reviews";
@@ -61,6 +62,14 @@ export interface ToolResult {
   isError?: boolean;
 }
 
+/** Why a replaced reviewer is refused, and where the human finds the current one. Two agents must not edit one draft. */
+function replacedMessage(current: Run): string {
+  const why = `Another reviewer replaced you on ${current.itemKey}, so you can't use the inbox tools or change its draft.`;
+  return current.agentId
+    ? `${why} The current reviewer is agent ${current.agentId}. Tell the human to open the review and use Reviewer chat to reach it.`
+    : `${why} The new reviewer hasn't started yet. Tell the human to open the review and use Reviewer chat once it has.`;
+}
+
 export async function callTool(
   inbox: Inbox,
   reviews: ReviewStore,
@@ -74,6 +83,8 @@ export async function callTool(
 ): Promise<ToolResult> {
   try {
     const run = agentId ? inbox.runForAgent(agentId) : null;
+    const replacement = agentId && !run ? inbox.replacementFor(agentId) : null;
+    if (replacement) throw new Error(replacedMessage(replacement));
     if (!run) throw new Error("Only agents started by paseo-inbox can use the inbox tools");
     const pr = inbox.item(run.itemKey)?.pr;
     if (name === PR_TOOL) {
