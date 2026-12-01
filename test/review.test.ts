@@ -219,13 +219,14 @@ describe("MCP tools", () => {
     async function reviewed() {
       let state: State = emptyState();
       let head = "aaaaaaa111";
+      let gone = false;
       let started = 0;
       let clock = 0;
       const flags = { failStart: false, checkouts: true, ready: true };
       const reviews = new ReviewStore(mkdtempSync(join(tmpdir(), "inbox-reviews-")));
       const inbox = new Inbox({
         loadConfig: () => config({ maxConcurrent: 9, ...(flags.checkouts ? {} : { checkouts: {} }) }),
-        search: async (query) => (query.includes("review-requested") ? [pr({ headSha: head })] : []),
+        search: async (query) => (query.includes("review-requested") && !gone ? [pr({ headSha: head })] : []),
         draftOf: (id) => {
           const draft = reviews.get(id);
           return draft ? { posted: Boolean(draft.postedUrl), verdict: draft.verdict } : null;
@@ -251,7 +252,7 @@ describe("MCP tools", () => {
       };
       await inbox.poll();
       expect((await draft("agent-1")).isError).toBeFalsy();
-      return { inbox, reviews, flags, draft, refused, rerun: () => inbox.runNow(KEY, RULE), state: () => state, push: (sha: string) => (head = sha) };
+      return { inbox, reviews, flags, draft, refused, rerun: () => inbox.runNow(KEY, RULE), state: () => state, push: (sha: string) => (head = sha), leave: () => (gone = true) };
     }
 
     it("is refused after a Rerun, and the current one isn't", async () => {
@@ -271,14 +272,44 @@ describe("MCP tools", () => {
       await refused("agent-1", current("agent-2"));
     });
 
-    it("is never named as its own replacement, even when its older run was touched last", async () => {
-      const { inbox, rerun, refused, state, push } = await reviewed();
+    it("is pointed to the newest reviewer, even when an older run was touched last", async () => {
+      const { inbox, rerun, refused, draft, state, push } = await reviewed();
       const old = state().runs[0]!.id;
       push("bbbbbbb222");
       inbox.moved(old, "bbbbbbb222");
       await rerun();
       inbox.markHandedOff(old, "kuba", "https://github.com/x");
       await refused("agent-1", current("agent-2"));
+      await draft("agent-2");
+      push("ccccccc333");
+      await inbox.poll();
+      inbox.markHandedOff(old, "kuba", "https://github.com/x");
+      await refused("agent-1", current("agent-3"));
+    });
+
+    it("isn't pointed to another replaced reviewer", async () => {
+      const { inbox, rerun, refused, draft, state, push } = await reviewed();
+      const old = state().runs[0]!.id;
+      push("bbbbbbb222");
+      await inbox.poll();
+      await draft("agent-2");
+      inbox.moved(old, "bbbbbbb222");
+      await rerun();
+      inbox.markHandedOff(old, "kuba", "https://github.com/x");
+      await refused("agent-2", current("agent-3"));
+    });
+
+    it("is still pointed to the newest reviewer once the PR leaves its source", async () => {
+      const { inbox, rerun, refused, draft, state, push, leave } = await reviewed();
+      await rerun();
+      await draft("agent-2");
+      push("bbbbbbb222");
+      await inbox.poll();
+      await draft("agent-3");
+      inbox.markHandedOff(state().runs.at(-1)!.id, "kuba", "https://github.com/x");
+      leave();
+      await inbox.poll();
+      await refused("agent-1", current("agent-3"));
     });
 
     it("can work again once its review replaces the run that replaced it", async () => {

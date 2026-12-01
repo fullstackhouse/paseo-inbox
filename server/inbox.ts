@@ -1,4 +1,4 @@
-import { CANCELED, DISMISSED, START_FAILED, draftsReviews, isMine, explainedReason, unexplained, type PrOutcome, latestRound, latestRuns, modeFor, moveRun, noCheckoutReason, plan, renderPrompt, providerFor, reopen, reopenable, requeue, runId, setRun, startable, superseded, type Config, type InboxView, type Pr, type Run, type State } from "../shared/inbox";
+import { CANCELED, DISMISSED, START_FAILED, draftsReviews, isMine, explainedReason, unexplained, type PrOutcome, latestRound, modeFor, moveRun, noCheckoutReason, plan, renderPrompt, providerFor, reopen, reopenable, requeue, runId, setRun, startable, superseded, type Config, type InboxView, type Pr, type Run, type State } from "../shared/inbox";
 import { askedAgain, type ReviewRequest } from "../shared/rereview";
 import type { Verdict } from "../shared/review";
 
@@ -371,15 +371,16 @@ export class Inbox {
 
   /**
    * The run `agentId` may work on, or the current one if it was replaced there (a Rerun at the same
-   * head, or a moved review). The newest run that knows the agent decides: after a move, its older run
-   * still names it. The current run is the one the Inbox lists, since a push can supersede the replacement.
+   * head, or a moved review). Both go by the order runs were added, not `updatedAt`, which older runs
+   * can get later: after a move, the agent's older run still names it, and a push can supersede the
+   * run that replaced it.
    */
   assignment(agentId: string): { run: Run } | { replacedBy: Run } | null {
-    const newest = [...this.state.runs].reverse().find((run) => run.agentId === agentId || run.earlierChats?.some((chat) => chat.agentId === agentId));
-    if (!newest) return null;
-    if (newest.agentId === agentId) return { run: newest };
-    const listed = latestRuns(this.state.runs).get(`${newest.itemKey}|${newest.rule}`);
-    return { replacedBy: listed && listed.agentId !== agentId ? listed : newest };
+    const newestFirst = [...this.state.runs].reverse();
+    const known = newestFirst.find((run) => run.agentId === agentId || run.earlierChats?.some((chat) => chat.agentId === agentId));
+    if (!known) return null;
+    if (known.agentId === agentId) return { run: known };
+    return { replacedBy: newestFirst.find((run) => run.itemKey === known.itemKey && run.rule === known.rule)! };
   }
 
   run(id: string): Run | null {
