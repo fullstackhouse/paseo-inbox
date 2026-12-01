@@ -3,6 +3,7 @@ import { fetchPrDeployments, fetchPrUpstream, fetchThreads } from "./server/upst
 import { getPrDeployments, getPrUpstream, previewPrDeployments, previewPrUpstream } from "./shared/upstream";
 import type { PaseoApi, PaseoWorkspaceHandle } from "@getpaseo/client";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
+import { AgentTrust } from "./server/agent-trust";
 import { fetchAvatar } from "./server/avatar";
 import { installBridge } from "./server/bridge";
 import { openInBrowser } from "./server/open";
@@ -142,6 +143,10 @@ export default function contribute(server: PluginServerContext) {
   const dir = dataDir();
   const store = new StateStore(dir);
   const reviews = new ReviewStore(dir);
+  const agentTrust = new AgentTrust(dir);
+  const saved = store.load();
+  // Agents started before their decisions were kept on their own.
+  for (const run of saved.runs) if (run.agentId && run.trusted !== undefined) agentTrust.record(run.agentId, run.trusted);
   const mcp = installBridge(dir);
   const github = new GithubSource();
   const prDetails = new PrDetailsCache();
@@ -258,7 +263,7 @@ export default function contribute(server: PluginServerContext) {
       // Hosts with workspaceBackgroundSet (FSH Paseo) have setBackground; elsewhere the run stays hidden.
       const workspace = paseo.workspaces.ref(workspaceId) as PaseoWorkspaceHandle & { setBackground?: (background: boolean) => Promise<unknown> };
       await workspace.setBackground?.(false);
-    }, load: () => store.load(), save: (state) => store.save(state) });
+    }, load: () => saved, save: (state) => store.save(state) });
 
   // Inbox agents, and only those, get the review-draft tool.
   const exactGrants = toolGrantSupport(async () => {
@@ -270,18 +275,35 @@ export default function contribute(server: PluginServerContext) {
     if (!request.env?.[RUN_ENV]) return;
     return { ...request, config: withInboxTools(request.config, mcp, await exactGrants(request.config.provider)) };
   });
+  // Agents the host says aren't the inbox's, so their labels are read once.
+  const otherAgents = new Set<string>();
+  /**
+   * An agent's own decision, whatever became of its run; null when it isn't an inbox agent. An inbox
+   * agent without one is untrusted. Its label still marks it after its run is gone.
+   */
+  const trustOf = async (api: PaseoApi, agentId: string): Promise<boolean | null> => {
+    const known = agentTrust.get(agentId);
+    if (known !== undefined) return known;
+    if (inbox.isInboxAgent(agentId)) return false;
+    if (otherAgents.has(agentId)) return null;
+    const labels = (await api.agents.ref(agentId).refresh().catch(() => null))?.agent.labels;
+    if (labels?.[RUN_LABEL]) return false;
+    if (labels) otherAgents.add(agentId);
+    return null;
+  };
   // Asking modes prompt even for preapproved MCP tools; these only read the PR or save a draft locally.
   // For a read-only (untrusted) run this hook is the gate: reads and inbox tools pass, the rest is denied.
   server.on("agent.permission_requested", async (event, { paseo: api }) => {
     const { agent, request } = event;
     capture(api);
-    if (!inbox.isInboxAgent(agent.id)) return;
+    const trusted = await trustOf(api, agent.id);
+    if (trusted === null) return;
     const tool = (event as { tool?: { server: string } }).tool;
-    const answer = permissionAnswer(request, inbox.runForAgent(agent.id)?.trusted, tool);
+    const answer = permissionAnswer(request, trusted, tool);
     if (!answer) return;
     await api.agents.ref(agent.id).respondToPermission({
       requestId: request.id,
-      response: answer === "allow" ? { behavior: "allow" } : { behavior: "deny", message: "This review run is read-only: the PR's author isn't on the trust list. Read the files and use inbox_pr instead." },
+      response: answer === "allow" ? { behavior: "allow" } : { behavior: "deny", message: "This review run is read-only: the PR's author isn't on the trust list, or the inbox has no trust decision for this agent. Read the files and use inbox_pr instead." },
     });
   });
 
@@ -289,7 +311,10 @@ export default function contribute(server: PluginServerContext) {
   // credential helpers or prompts, no ssh identities. Applied on create and on every resume.
   server.before("agent.session_open", ({ request }, { paseo: api }) => {
     capture(api);
-    const untrusted = request.env[UNTRUSTED_ENV] === "1" || inbox.runForAgent(request.agentId)?.trusted === false;
+    const marked = request.env[UNTRUSTED_ENV] === "1";
+    // Kept before the agent can ask for anything. Only a new agent without the marker is trusted.
+    if (marked || (request.env[RUN_ENV] && request.reason === "create")) agentTrust.record(request.agentId, !marked);
+    const untrusted = marked || agentTrust.get(request.agentId) === false;
     if (!untrusted) return;
     return {
       ...request,

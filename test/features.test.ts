@@ -67,7 +67,6 @@ describe("permission answers", () => {
     expect(permissionAnswer(tool("Bash"), false)).toBe("deny");
     expect(permissionAnswer(tool("Edit"), false)).toBe("deny");
     expect(permissionAnswer(tool("Bash"), true)).toBeNull();
-    expect(permissionAnswer(tool("Bash"), undefined)).toBeNull();
   });
 
   it("recognizes inbox tools by the host's provider-neutral tool on any provider", () => {
