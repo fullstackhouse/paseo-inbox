@@ -14,7 +14,16 @@ export const RuleSchema = z.object({
   /** Every listed label must be on the PR. */
   labels: z.array(z.string()).optional(),
   draft: z.boolean().optional(),
-  when: z.object({ checks: z.enum(["passing", "failing", "pending", "none"]).optional() }).optional(),
+  when: z
+    .object({
+      checks: z.enum(["passing", "failing", "pending", "none"]).optional(),
+      /**
+       * Whose review the PR asks for: `me` when you are requested by name, `team` when only a team
+       * you are on is. GitHub's `review-requested:@me` returns both, and search can't tell them apart.
+       */
+      requested: z.enum(["me", "team"]).optional(),
+    })
+    .optional(),
   /** `claude/claude-opus-5-5`, `codex/gpt-5.5`… Defaults to the config's `provider`. */
   provider: z.lazy(() => ProviderSchema).optional(),
   /** The provider's mode id. Defaults to the config's `mode`. */
@@ -81,6 +90,8 @@ export const PrSchema = z.object({
   deletions: z.number().default(0),
   /** GitHub's last-activity stamp: a new review request bumps it, so it gates the "asked again" check. */
   updatedAt: z.string().default(""),
+  /** Pending review requests: user logins and `org/team` slugs. */
+  reviewRequests: z.object({ users: z.array(z.string()), teams: z.array(z.string()) }).default({ users: [], teams: [] }),
 });
 export type Pr = z.infer<typeof PrSchema>;
 
@@ -209,13 +220,19 @@ export function globToRegExp(glob: string): RegExp {
   return new RegExp(`^${out}$`);
 }
 
-/** Why `rule` does not apply to `pr`, or null when it does. */
-export function mismatch(rule: Rule, pr: Pr): string | null {
+/** Why `rule` does not apply to `pr`, or null when it does. `me` is the signed-in GitHub login. */
+export function mismatch(rule: Rule, pr: Pr, me?: string): string | null {
   if (rule.draft !== undefined && pr.isDraft !== rule.draft) return rule.draft ? "not a draft" : "is a draft";
   const labels = new Set(pr.labels.map((label) => label.toLowerCase()));
   const missing = (rule.labels ?? []).filter((label) => !labels.has(label.toLowerCase()));
   if (missing.length) return `missing label ${missing.join(", ")}`;
   if (rule.when?.checks && pr.checks !== rule.when.checks) return `checks are ${pr.checks}, not ${rule.when.checks}`;
+  if (rule.when?.requested) {
+    if (!me) return "your GitHub login isn't known yet";
+    const byName = pr.reviewRequests.users.some((login) => login.toLowerCase() === me.toLowerCase());
+    if (rule.when.requested === "me" && !byName) return "your review isn't requested by name";
+    if (rule.when.requested === "team" && (byName || !pr.reviewRequests.teams.length)) return byName ? "your review is requested by name" : "no team review is requested";
+  }
   if (rule.paths?.length) {
     const globs = rule.paths.map(globToRegExp);
     if (!pr.files.some((file) => globs.some((glob) => glob.test(file)))) return "no changed file matches its paths";
@@ -231,6 +248,8 @@ export interface PlanInput {
   results: Record<string, Pr[]>;
   state: State;
   now: string;
+  /** The signed-in GitHub login, for `when.requested`; rules with it don't match while unknown. */
+  me?: string;
 }
 
 /**
@@ -258,7 +277,7 @@ export function superseded(runs: readonly Run[]): Run[] {
   });
 }
 
-export function plan({ config, results, state, now }: PlanInput): State {
+export function plan({ config, results, state, now, me }: PlanInput): State {
   const items: Record<string, Item> = { ...state.items };
   let runs = [...state.runs];
   const byId = new Map(runs.map((run) => [run.id, run]));
@@ -278,7 +297,7 @@ export function plan({ config, results, state, now }: PlanInput): State {
 
       const reasons: string[] = [];
       const rule = rules.find((candidate) => {
-        const why = mismatch(candidate, pr);
+        const why = mismatch(candidate, pr, me);
         if (why) reasons.push(`${candidate.name}: ${why}`);
         return !why;
       });
@@ -308,8 +327,12 @@ export function plan({ config, results, state, now }: PlanInput): State {
 
       if (!next || (existing && existing.state === next.state && existing.reason === next.reason)) continue;
       const matched = next.state !== "skipped";
-      // A match replaces the "no rule matched" record this version may have under another rule's name.
-      runs = runs.filter((run) => run.id !== id && !(matched && run.itemKey === pr.key && run.version === pr.headSha && run.state === "skipped"));
+      // A match replaces the "no rule matched" record this version may have under another rule's name,
+      // and a run another rule of this source still holds for Run now: a team request that became a
+      // request by name leaves no "Waiting for Run now" row behind.
+      const replaced = (run: Run) =>
+        matched && run.itemKey === pr.key && run.version === pr.headSha && (run.state === "skipped" || (run.state === "manual" && run.source === source && run.rule !== ruleName));
+      runs = runs.filter((run) => run.id !== id && !replaced(run));
       add(next);
     }
   }

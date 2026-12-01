@@ -310,6 +310,10 @@ describe("GithubSource", () => {
     statusCheckRollup: [{ status: "COMPLETED", conclusion: "FAILURE" }],
     additions: 5,
     deletions: 1,
+    reviewRequests: [
+      { __typename: "Team", name: "devs", slug: "acme/devs" },
+      { __typename: "User", login: "dawid" },
+    ],
   };
 
   it("maps a search to PRs and fetches details only when the PR changed", async () => {
@@ -334,6 +338,7 @@ describe("GithubSource", () => {
       additions: 5,
       deletions: 1,
       updatedAt: "2026-11-04T10:00:00Z",
+      reviewRequests: { users: ["dawid"], teams: ["acme/devs"] },
     });
     expect(run.mock.calls[0]![0].slice(0, 4)).toEqual([
       "search",
