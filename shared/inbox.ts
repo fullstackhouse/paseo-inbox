@@ -578,6 +578,37 @@ export function groupRuns(runs: readonly Run[]): { state: RunState; runs: Run[] 
   })).filter((group) => group.runs.length);
 }
 
+/** A run with a chat to open. */
+export type ChatRun = Run & { agentId: string; workspaceId: string };
+
+/**
+ * The run whose chat about this run's PR is in the sidebar (`shown` holds the visible workspaces), else
+ * null. Its own chat comes first, then the PR's newest: after a push the new run works in a fresh
+ * background workspace while the human's chat stays in the older run's.
+ */
+export function chatFor(run: Run, runs: readonly Run[], shown: ReadonlySet<string>): ChatRun | null {
+  const open = (each: Run): each is ChatRun => Boolean(each.agentId && each.workspaceId && shown.has(each.workspaceId));
+  if (open(run)) return run;
+  return runs.filter(open).filter((each) => each.itemKey === run.itemKey).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] ?? null;
+}
+
+export type SectionId = RunState | "in-review";
+export type Section = { id: SectionId; state: RunState; runs: Run[] };
+
+/** The list's sections: `groups`, with the decisions whose PR has a chat in the sidebar split off as "in-review", just above the rest. */
+export function inboxSections(groups: readonly { state: RunState; runs: Run[] }[], runs: readonly Run[], shown: ReadonlySet<string>): Section[] {
+  return groups
+    .flatMap(({ state, runs: rows }): Section[] => {
+      if (state !== "needs-decision") return [{ id: state, state, runs: rows }];
+      const inReview = new Set(rows.filter((run) => chatFor(run, runs, shown)));
+      return [
+        { id: "in-review", state, runs: rows.filter((run) => inReview.has(run)) },
+        { id: state, state, runs: rows.filter((run) => !inReview.has(run)) },
+      ];
+    })
+    .filter((section) => section.runs.length);
+}
+
 /** Rows that open the review screen: a drafted review, or a review rule's run that is still queued or drafting. */
 export const opensReview = (run: Run, view: Pick<InboxView, "reviewRules" | "drafts"> | null) =>
   Boolean(run.reason?.startsWith("review ")) ||

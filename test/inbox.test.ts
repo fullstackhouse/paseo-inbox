@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ConfigSchema, DISMISSED, doneStatus, failureStatus, draftsReviews, explainedReason, globToRegExp, groupRuns, isMine, listedRuns, runsFor, whoseCounts, matchesQuery, mismatch, needsDecisionCount, opensReview, plan, prLink, renderPrompt, requeue, reviewPill, reviewRunFor, runId, runningDetail, setRun, startable, type Run } from "../shared/inbox";
+import { chatFor, inboxSections, ConfigSchema, DISMISSED, doneStatus, failureStatus, draftsReviews, explainedReason, globToRegExp, groupRuns, isMine, listedRuns, runsFor, whoseCounts, matchesQuery, mismatch, needsDecisionCount, opensReview, plan, prLink, renderPrompt, requeue, reviewPill, reviewRunFor, runId, runningDetail, setRun, startable, type Run } from "../shared/inbox";
 import { config, emptyState, later, NOW, pr } from "./fixtures";
 
 const states = (state: ReturnType<typeof plan>) => state.runs.map((run) => [run.rule, run.version, run.state]);
@@ -296,6 +296,43 @@ describe("groupRuns", () => {
       ["queued", ["acme/shop#7"]],
     ]);
     expect(needsDecisionCount(state.runs, new Set())).toBe(1);
+  });
+});
+
+describe("inboxSections", () => {
+  const run = (id: string, over: Partial<Run> = {}): Run => ({ id, itemKey: `o/r#${id}`, source: "review", rule: "draft-review", version: "a", state: "needs-decision", agentId: `agent-${id}`, workspaceId: `w${id}`, updatedAt: NOW, ...over });
+  const layout = (runs: Run[], shown: string[]) => inboxSections(groupRuns(runs), runs, new Set(shown)).map((section) => [section.id, section.runs.map((each) => each.id)]);
+
+  it("splits reviews with a chat in the sidebar from untouched ones", () => {
+    expect(layout([run("1"), run("2")], ["w2"])).toEqual([["in-review", ["2"]], ["needs-decision", ["1"]]]);
+  });
+
+  it("adds no empty section", () => {
+    expect(layout([run("1")], [])).toEqual([["needs-decision", ["1"]]]);
+    expect(layout([run("1")], ["w1"])).toEqual([["in-review", ["1"]]]);
+  });
+
+  it("moves only runs waiting on a decision", () => {
+    expect(layout([run("1", { state: "running" }), run("2", { state: "done" })], ["w1", "w2"])).toEqual([["running", ["1"]], ["done", ["2"]]]);
+  });
+
+  it("keeps a PR in review when a push starts a new background run", () => {
+    const old = run("old", { itemKey: "o/r#1", state: "stale" });
+    const fresh = run("new", { itemKey: "o/r#1", version: "b", updatedAt: later(5) });
+    expect(layout([old, fresh], ["wold"])).toEqual([["in-review", ["new"]]]);
+    expect(chatFor(fresh, [old, fresh], new Set(["wold"]))?.agentId).toBe("agent-old");
+  });
+
+  it("opens the run's own chat before another run's of the same PR", () => {
+    const own = run("own", { itemKey: "o/r#1" });
+    const other = run("other", { itemKey: "o/r#1", rule: "qa", updatedAt: later(5) });
+    expect(chatFor(own, [other, own], new Set(["wown", "wother"]))?.id).toBe("own");
+  });
+
+  it("finds no chat in another PR's workspace, or without an agent", () => {
+    expect(chatFor(run("1"), [run("1"), run("2")], new Set(["w2"]))).toBeNull();
+    const agentless = run("1", { agentId: undefined });
+    expect(chatFor(agentless, [agentless], new Set(["w1"]))).toBeNull();
   });
 });
 

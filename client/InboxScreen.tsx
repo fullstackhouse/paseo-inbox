@@ -2,18 +2,20 @@ import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { useRpc, useSettings } from "@getpaseo/plugin/client";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import { addCheckout, addPr, doneStatus, failureStatus, findCheckout, type DoneTone, groupRuns, isMine, isUnconfigured, listedRuns, matchesQuery, SETTLED_STATES, whoseCounts, type Whose, opensReview, parsePrRef, runNow, runningDetail, skipRun, type Run, type RunState } from "../shared/inbox";
+import { addCheckout, addPr, chatFor, doneStatus, failureStatus, findCheckout, type DoneTone, groupRuns, inboxSections, isMine, isUnconfigured, listedRuns, matchesQuery, SETTLED_STATES, whoseCounts, type Whose, opensReview, parsePrRef, runNow, runningDetail, skipRun, type Run, type SectionId } from "../shared/inbox";
 import { postReview } from "../shared/review";
 import { inboxSettings } from "../shared/settings";
-import { openScreen } from "./nav";
+import { openReviewerChat, openScreen } from "./nav";
 import { useOpenUrl } from "./openUrl";
 import { REVIEW_SCREEN } from "./ReviewScreen";
 import { ago, agoText, Chip, MONO, Pill, verdictColor } from "./ui";
 import { useInbox } from "./useInbox";
+import { useShownWorkspaceIds } from "./workspaces";
 
 export const INBOX_SCREEN = "inbox";
 
-const HEADINGS: Record<RunState, string> = {
+const HEADINGS: Record<SectionId, string> = {
+  "in-review": "In review",
   "needs-decision": "Needs a decision",
   running: "Running",
   queued: "Queued",
@@ -65,6 +67,7 @@ function FailureText({ theme, color, text, expanded, onToggle }: { theme: Plugin
 
 export function InboxScreen({ theme, layout, navigation }: PluginScreenProps) {
   const { view, error, polling, refresh, pollNow } = useInbox();
+  const shownWorkspaces = useShownWorkspaceIds();
   const rerun = useRpc(runNow);
   const dismiss = useRpc(skipRun);
   const add = useRpc(addPr);
@@ -93,7 +96,8 @@ export function InboxScreen({ theme, layout, navigation }: PluginScreenProps) {
     () => (query ? groupRuns(filtered).map((group) => ({ ...group, runs: group.runs.filter((run) => matchesQuery(run, view?.items[run.itemKey]?.pr, query)) })).filter((group) => group.runs.length) : groupRuns(filtered)),
     [view, filtered, query],
   );
-  const shown = groups.filter((group) => query || showSettled || !SETTLED_STATES.has(group.state));
+  const sections = useMemo(() => inboxSections(groups, view?.runs ?? [], shownWorkspaces), [groups, view, shownWorkspaces]);
+  const shown = sections.filter((section) => query || showSettled || !SETTLED_STATES.has(section.state));
   const hidden = groups.filter((group) => SETTLED_STATES.has(group.state)).reduce((sum, group) => sum + group.runs.length, 0);
   const missing = useMemo(() => [...new Set((view?.runs ?? []).filter((run) => run.state === "no-checkout").map((run) => view?.items[run.itemKey]?.pr.repo).filter((repo): repo is string => Boolean(repo)))].sort().join(","), [view]);
   useEffect(() => {
@@ -106,8 +110,9 @@ export function InboxScreen({ theme, layout, navigation }: PluginScreenProps) {
   }, [missing, find]);
   const pad = layout.compact ? 12 : 24;
   const muted = { color: theme.colors.foregroundMuted, fontSize: 13 };
-  // Bulk Post sends only drafts the current filter shows.
-  const candidates = filtered.filter(postable);
+  // Bulk Post sends only drafts the current filter shows, and none you're still discussing in a chat.
+  const canPick = (run: Run) => postable(run) && !chatFor(run, view?.runs ?? [], shownWorkspaces);
+  const candidates = filtered.filter(canPick);
   // A run that got posted, dismissed or re-drafted elsewhere drops out of the selection.
   const selected = candidates.filter((run) => picked.has(run.id));
   const toggle = (id: string) => setPicked((prev) => {
@@ -192,6 +197,13 @@ export function InboxScreen({ theme, layout, navigation }: PluginScreenProps) {
     const failure = failureStatus(run);
     const detail = draft ? draft.detail : ended ? (ended.detail ?? run.rule) : running ? runningDetail(run, view) : clone ? `Found a clone at ${clone}` : run.state === "no-checkout" && pr ? `No clone of ${pr.repo} on this machine. Add one under Settings → Inbox → Repos on this machine.` : (run.reason ?? run.rule);
     const checked = picked.has(run.id);
+    const chat = navigation ? chatFor(run, view?.runs ?? [], shownWorkspaces) : null;
+    const openChat = () => {
+      if (!chat || !navigation) return;
+      // This row's review beside the chat, which may be an older run's.
+      if (opensReview(run, view)) openReviewerChat(navigation, { id: run.id, agentId: chat.agentId, workspaceId: chat.workspaceId }, layout.compact);
+      else navigation.openAgent({ agentId: chat.agentId });
+    };
     const canRun = run.state !== "running" && run.state !== "queued" && run.state !== "no-checkout";
     const canDismiss = run.state !== "running" && run.state !== "done";
     // The card is a plain container: on web a pressable renders a <button>, and a <button> can't hold the
@@ -199,7 +211,7 @@ export function InboxScreen({ theme, layout, navigation }: PluginScreenProps) {
     return (
       <View style={{ backgroundColor: theme.colors.surface1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, gap: 8 }}>
         <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
-          {postable(run) ? (
+          {canPick(run) ? (
             <Pressable
               accessibilityRole="checkbox"
               accessibilityLabel={`Select ${run.itemKey} for posting`}
@@ -254,9 +266,10 @@ export function InboxScreen({ theme, layout, navigation }: PluginScreenProps) {
             ) : null}
           </View>
         ) : null}
-        {(clone && pr) || canRun || canDismiss ? (
+        {(clone && pr) || chat || canRun || canDismiss ? (
           <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}>
             {clone && pr ? <Chip theme={theme} label="Use it" active disabled={rowBusy} style={{ paddingVertical: 4, paddingHorizontal: 10 }} textStyle={{ fontSize: 12 }} onPress={() => void adoptClone(key, pr.repo, clone)} /> : null}
+            {chat ? <Chip theme={theme} label="Open chat" active style={{ paddingVertical: 4, paddingHorizontal: 10 }} textStyle={{ fontSize: 12 }} onPress={openChat} /> : null}
             {canRun ? (
               <Chip theme={theme} label={busy === `${key}:run` ? "Starting…" : run.agentId ? "Rerun" : "Run now"} disabled={rowBusy} style={{ paddingVertical: 4, paddingHorizontal: 10 }} textStyle={{ fontSize: 12 }} onPress={() => void act(`${key}:run`, () => rerun({ itemKey: run.itemKey, rule: run.rule }))} />
             ) : null}
@@ -306,12 +319,12 @@ export function InboxScreen({ theme, layout, navigation }: PluginScreenProps) {
       ))}
       {view && !shown.length ? <Text style={muted}>{!query ? "Nothing to do." : parsePrRef(query) ? "No run for this PR yet. Review queues one." : "No run matches."}</Text> : null}
       {shown.map((group) => (
-        <View key={group.state} style={{ gap: 6 }}>
+        <View key={group.id} style={{ gap: 6 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 28 }}>
             <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, fontWeight: "600", letterSpacing: 0.5, flex: 1 }}>
-              {HEADINGS[group.state].toUpperCase()}  {group.runs.length}
+              {HEADINGS[group.id].toUpperCase()}  {group.runs.length}
             </Text>
-            {group.state === "needs-decision" && candidates.length > 1 ? (
+            {group.id === "needs-decision" && candidates.length > 1 ? (
               <Chip
                 theme={theme}
                 label={selected.length === candidates.length ? "Select none" : `Select all ${candidates.length} drafts`}
@@ -321,7 +334,7 @@ export function InboxScreen({ theme, layout, navigation }: PluginScreenProps) {
                 onPress={() => setPicked(selected.length === candidates.length ? new Set() : new Set(candidates.map((run) => run.id)))}
               />
             ) : null}
-            {group.state === "needs-decision" && selected.length ? (
+            {group.id === "needs-decision" && selected.length ? (
               <Chip theme={theme} active label={posting ?? `Post ${selected.length} review${selected.length === 1 ? "" : "s"}`} disabled={posting !== null} style={{ paddingVertical: 4, paddingHorizontal: 10 }} textStyle={{ fontSize: 12 }} onPress={() => void postSelected()} />
             ) : null}
           </View>

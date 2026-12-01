@@ -9,8 +9,8 @@ import { contributePrLinks } from "./client/prLinks";
 import { contributeReviewPills } from "./client/reviewPills";
 import { InboxSettings } from "./client/SettingsScreen";
 import { REVIEW_SCREEN, ReviewScreen } from "./client/ReviewScreen";
-import { observeSnoozedWorkspaces, useSnoozedWorkspaceIds } from "./client/snoozed";
 import { snapshot, useInbox } from "./client/useInbox";
+import { observeWorkspaces, useSnoozedWorkspaceIds } from "./client/workspaces";
 import { needsDecisionCount } from "./shared/inbox";
 import { DRAFT_CARD, DraftCardSchema, draftCardFor } from "./shared/timeline";
 
@@ -59,11 +59,11 @@ export default function contribute(client: PluginClientContext) {
   client.addCommandCenterItem({ id: "settings", title: "Inbox settings", icon: "Settings", context: "global", onSelect: ({ openSettings }) => openSettings("inbox") });
   client.addSidebarHeaderItem({ id: INBOX_SCREEN, title: "Inbox", Component: InboxItem });
   const stopPills = contributeReviewPills(client);
-  const stopSnoozed = observeSnoozedWorkspaces(client, "inbox");
+  const stopWorkspaces = observeWorkspaces(client, "inbox");
   const stopPrLinks = contributePrLinks(client);
   return () => {
     stopPrLinks();
     stopPills();
-    stopSnoozed();
+    stopWorkspaces();
   };
 }
