@@ -342,9 +342,12 @@ export class Inbox {
     if (!latest) throw new Error(`No run for ${itemKey} / ${rule}`);
     if (latest.state === "running") throw new Error("It's running; stop the agent first");
     this.commit(setRun(this.state, latest.id, { state: "done", reason: DISMISSED }, this.now()));
-    // Every run of this item and rule had its own worktree; none is needed any more. Archived in the
-    // background: removing worktrees is slow and the Dismiss button shouldn't wait on it.
-    const workspaces = new Set(this.state.runs.filter((run) => run.itemKey === itemKey && run.rule === rule && run.workspaceId && run.state !== "running").map((run) => run.workspaceId!));
+    // Every run of this item and rule had its own worktree, as did the runs a Rerun replaced; none is
+    // needed any more, unless a running run works there. Archived in the background: removing
+    // worktrees is slow and the Dismiss button shouldn't wait on it.
+    const inUse = new Set(this.state.runs.filter((run) => run.state === "running").map((run) => run.workspaceId));
+    const dismissed = this.state.runs.filter((run) => run.itemKey === itemKey && run.rule === rule && run.state !== "running");
+    const workspaces = new Set(dismissed.flatMap((run) => [run.workspaceId, ...(run.earlierChats ?? []).map((chat) => chat.workspaceId)]).filter((id): id is string => id !== undefined && !inUse.has(id)));
     for (const workspaceId of workspaces) void this.deps.archive?.(workspaceId).catch((error) => console.error("archive failed", workspaceId, error));
   }
 

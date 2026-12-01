@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { Inbox, type InboxDeps, type StartRequest } from "../server/inbox";
-import { runId, type Pr, type State } from "../shared/inbox";
+import { runId, type Pr, type Run, type State } from "../shared/inbox";
 import { config, emptyState, later, NOW, pr } from "./fixtures";
 
 function harness(results: Record<string, Pr[]> = {}, overrides: Partial<InboxDeps> = {}) {
@@ -307,6 +307,41 @@ describe("Inbox", () => {
     inbox.turnEnded("agent-1", { kind: "completed" });
     await inbox.skip("acme/shop#7", "draft-review");
     expect(archived).toEqual(["ws"]);
+  });
+
+  describe("Dismiss with earlier chats", () => {
+    const key = "acme/shop#7";
+    const make = (id: string, over: Partial<Run> = {}): Run => ({ id, itemKey: key, source: "review", rule: "draft-review", version: "a", state: "done", updatedAt: NOW, ...over });
+    const chat = (n: number) => ({ agentId: `a${n}`, workspaceId: `w${n}` });
+    const dismiss = async (...runs: Run[]) => {
+      const archived: string[] = [];
+      const state: State = { items: { [key]: { pr: pr(), sources: ["review"], lastSeenAt: NOW } }, runs };
+      const { inbox } = harness({}, { load: () => state, archive: async (id) => void archived.push(id) });
+      // Runs still running at startup become needs-decision, so start these after it loads.
+      const internal = inbox as unknown as { state: State };
+      internal.state = state;
+      await inbox.skip(key, "draft-review");
+      return archived;
+    };
+
+    it("archives them too, each workspace once", async () => {
+      const latest = make("2", { ...chat(3), state: "needs-decision", updatedAt: later(5), earlierChats: [chat(2), chat(1)] });
+      expect((await dismiss(make("1", { ...chat(2), earlierChats: [chat(1)] }), latest)).sort()).toEqual(["w1", "w2", "w3"]);
+    });
+
+    it("archives them when the new run never started", async () => {
+      expect(await dismiss(make("1", { state: "queued", earlierChats: [chat(1)] }))).toEqual(["w1"]);
+    });
+
+    it("keeps any workspace a running run uses, whatever its rule or PR", async () => {
+      const latest = make("2", { ...chat(3), updatedAt: later(5), earlierChats: [chat(1), chat(2)] });
+      expect(await dismiss(latest, make("3", { ...chat(2), rule: "qa", state: "running" }), make("4", { ...chat(3), itemKey: "o/r#9", state: "running" }))).toEqual(["w1"]);
+    });
+
+    it("leaves a running run's earlier chats and other rules' and PRs' alone", async () => {
+      const latest = make("2", { ...chat(3), updatedAt: later(5) });
+      expect(await dismiss(latest, make("3", { ...chat(4), state: "running", earlierChats: [chat(5)] }), make("4", { rule: "qa", earlierChats: [chat(6)] }), make("5", { itemKey: "o/r#9", earlierChats: [chat(7)] }))).toEqual(["w3"]);
+    });
   });
 
   it("archives a posted run's workspace, but keeps it while an agent there works or waits on a permission", async () => {
