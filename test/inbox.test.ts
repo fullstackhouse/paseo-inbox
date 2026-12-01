@@ -126,6 +126,32 @@ describe("plan", () => {
     expect(states(state)).toEqual([["draft-review", "aaaaaaa111", "queued"]]);
   });
 
+  it("starts one review per commit when the request switches between team and you by name", () => {
+    const optIn = config({
+      rules: [
+        { name: "draft-review", source: "review", prompt: "x", rerun: "on-push", when: { requested: "me" } },
+        { name: "team-review", source: "review", prompt: "x", rerun: "manual" },
+      ],
+    });
+    const teamOnly = pr({ reviewRequests: { users: [], teams: ["acme/devs"] } });
+    const named = pr({ reviewRequests: { users: ["dawid"], teams: ["acme/devs"] } });
+    const started = (state: ReturnType<typeof plan>): ReturnType<typeof plan> => ({ ...state, runs: state.runs.map((run) => ({ ...run, state: "needs-decision" })) });
+
+    // Run now on the team request, then someone names you at the same commit.
+    let state = started(plan({ config: optIn, results: { review: [teamOnly] }, state: emptyState(), now: NOW, me: "dawid" }));
+    state = plan({ config: optIn, results: { review: [named] }, state, now: later(5), me: "dawid" });
+    expect(states(state)).toEqual([["team-review", "aaaaaaa111", "needs-decision"]]);
+
+    // Reviewed by name; the team request stays pending at the same commit.
+    state = started(plan({ config: optIn, results: { review: [named] }, state: emptyState(), now: NOW, me: "dawid" }));
+    state = plan({ config: optIn, results: { review: [teamOnly] }, state, now: later(5), me: "dawid" });
+    expect(states(state)).toEqual([["draft-review", "aaaaaaa111", "needs-decision"]]);
+
+    // A new push still asks again under the rule that matches it.
+    state = plan({ config: optIn, results: { review: [{ ...teamOnly, headSha: "bbbbbbb222" }] }, state, now: later(10), me: "dawid" });
+    expect(states(state)).toContainEqual(["team-review", "bbbbbbb222", "manual"]);
+  });
+
   it("holds manual rules' matches as manual until Run now, not skipped", () => {
     const manual = config({ rules: [{ name: "draft-review", source: "review", prompt: "x", rerun: "manual" }] });
     const state = plan({ config: manual, results: { review: [pr()] }, state: emptyState(), now: NOW });

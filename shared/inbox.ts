@@ -18,8 +18,9 @@ export const RuleSchema = z.object({
     .object({
       checks: z.enum(["passing", "failing", "pending", "none"]).optional(),
       /**
-       * Whose review the PR asks for: `me` when you are requested by name, `team` when only a team
-       * you are on is. GitHub's `review-requested:@me` returns both, and search can't tell them apart.
+       * Whose review the PR asks for: `me` when you are requested by name, `team` when some team is
+       * requested and you aren't by name. Team membership isn't checked: on a `review-requested:@me`
+       * source that team is one you're on. Search returns both kinds, and can't tell them apart.
        */
       requested: z.enum(["me", "team"]).optional(),
     })
@@ -306,6 +307,9 @@ export function plan({ config, results, state, now, me }: PlanInput): State {
       const existing = byId.get(id);
       // A run that never started is re-decided each poll: labels, checks or checkouts may have changed at the same SHA.
       if (existing && !REDECIDED.has(existing.state)) continue;
+      // Another rule of this source already started on this commit: a team request you ran with Run now
+      // that then names you, or a named request you reviewed while the team's stays pending. One review per head.
+      if (rule && runs.some((run) => run.itemKey === pr.key && run.source === source && run.version === pr.headSha && run.rule !== ruleName && !REDECIDED.has(run.state))) continue;
 
       const earlier = runs.filter((run) => run.itemKey === pr.key && run.rule === ruleName && run.version !== pr.headSha);
       runs = runs.map((run) =>
