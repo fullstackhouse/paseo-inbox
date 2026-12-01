@@ -48,11 +48,11 @@ export function isInboxPermission(
  */
 export function permissionAnswer(
   request: Pick<AgentPermissionRequest, "kind" | "name" | "metadata">,
-  trusted: boolean | undefined,
+  trusted: boolean,
   tool?: { server: string },
 ): "allow" | "deny" | null {
   if (isInboxPermission(request, tool)) return "allow";
-  if (trusted !== false) return null;
+  if (trusted) return null;
   return request.kind === "tool" && untrustedAllows(request.name, MCP_SERVER) ? "allow" : "deny";
 }
 

@@ -86,6 +86,8 @@ Inbox agents get one MCP tool, `inbox_review_draft`. It takes a verdict, a confi
 
 Trust decides one thing: whether a review run may execute commands. Rules name people, as Cerber's do: `@login` (a `*` glob within the name), `@org/team`, `@org/*`; a leading `!` denies. Denials win, then the first grant. No match, and no rules at all, means untrusted. Repos can't be trusted, because a repo takes PRs from anyone.
 
+The decision is made when a run starts and stays with its agent for good. An inbox agent without a decision counts as untrusted: its prompts are answered as below and it gets no credentials when its session opens, but its mode doesn't change.
+
 An untrusted run is **read-only**:
 - It runs in Claude's asking mode, and the inbox answers every prompt: reading files and the inbox tools pass, everything else (Bash, edits, web, other MCP servers) is denied.
 - Its environment holds no GitHub or git credentials and no ssh identities.

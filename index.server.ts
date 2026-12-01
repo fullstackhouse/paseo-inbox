@@ -3,9 +3,11 @@ import { fetchPrDeployments, fetchPrUpstream, fetchThreads } from "./server/upst
 import { getPrDeployments, getPrUpstream, previewPrDeployments, previewPrUpstream } from "./shared/upstream";
 import type { PaseoApi, PaseoWorkspaceHandle } from "@getpaseo/client";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
+import { AgentTrust } from "./server/agent-trust";
 import { fetchAvatar } from "./server/avatar";
 import { installBridge } from "./server/bridge";
 import { openInBrowser } from "./server/open";
+import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { compareCommits, completeCompare, ghWithInput, GithubMembership, GithubSource, latestReviewBy, postPullReview, prCommits, prOutcome, PrDetailsCache, reviewRequests, reviewsBy, whoami } from "./server/github";
@@ -58,6 +60,8 @@ export const PR_LABEL = "inbox.pr";
 export const RUN_ENV = "PASEO_INBOX_RUN";
 /** Env marker on a session the inbox started read-only (its PR's author isn't trusted). */
 const UNTRUSTED_ENV = "PASEO_INBOX_UNTRUSTED";
+/** Env token of the start that created a session, good for one open: hosts reuse a session's env later. */
+const START_ENV = "PASEO_INBOX_START";
 
 type Notification = { title: string; body: string; open?: { screen: string; params?: Record<string, string> }; key?: string };
 type Notifier = { notifications?: { send(input: Notification): Promise<unknown> } };
@@ -142,6 +146,10 @@ export default function contribute(server: PluginServerContext) {
   const dir = dataDir();
   const store = new StateStore(dir);
   const reviews = new ReviewStore(dir);
+  const agentTrust = new AgentTrust(dir);
+  const saved = store.load();
+  // Agents started before their decisions were kept on their own.
+  for (const run of saved.runs) if (run.agentId && run.trusted !== undefined) agentTrust.record(run.agentId, run.trusted);
   const mcp = installBridge(dir);
   const github = new GithubSource();
   const prDetails = new PrDetailsCache();
@@ -193,11 +201,15 @@ export default function contribute(server: PluginServerContext) {
     paseo ??= api;
   };
 
+  /** Decisions of the starts in flight, by token, until their session opens. */
+  const starting = new Map<string, boolean>();
   const start = async ({ run, pr, cwd, provider, mode, prompt, trusted }: StartRequest) => {
     if (!paseo) throw new Error("No Paseo session yet");
     // An untrusted run asks before every tool, and the permission hook below answers: reads yes,
     // everything else no. Claude's "default" mode is the one that asks.
     if (!trusted && !provider.startsWith("claude")) throw new Error("Untrusted runs need a Claude provider (they rely on its asking mode); trust the author or switch the model");
+    const token = randomUUID();
+    starting.set(token, trusted);
     const created = await paseo.agents.create({
       cwd,
       worktree: prWorktree(pr),
@@ -205,9 +217,9 @@ export default function contribute(server: PluginServerContext) {
       title: pr.title,
       config: { provider, modeId: trusted ? mode : "default" },
       labels: { [RUN_LABEL]: run.id, [PR_LABEL]: pr.url },
-      env: { [RUN_ENV]: run.id, ...(trusted ? {} : { [UNTRUSTED_ENV]: "1" }) },
+      env: { [RUN_ENV]: run.id, [START_ENV]: token, ...(trusted ? {} : { [UNTRUSTED_ENV]: "1" }) },
       prompt: trusted ? prompt : `${prompt}\n\nThis run is read-only: ${pr.author ? `@${pr.author}` : "the author"} isn't on your trust list, so you can read files and use the inbox tools but can't run commands.`,
-    });
+    }).finally(() => starting.delete(token));
     await created.refresh().catch(() => null);
     // Not awaited: the agent's turn is already running, and the run only learns its agent id once
     // this returns. A stalled avatar download must not let a quick turn end unnoticed.
@@ -258,7 +270,7 @@ export default function contribute(server: PluginServerContext) {
       // Hosts with workspaceBackgroundSet (FSH Paseo) have setBackground; elsewhere the run stays hidden.
       const workspace = paseo.workspaces.ref(workspaceId) as PaseoWorkspaceHandle & { setBackground?: (background: boolean) => Promise<unknown> };
       await workspace.setBackground?.(false);
-    }, load: () => store.load(), save: (state) => store.save(state) });
+    }, load: () => saved, save: (state) => store.save(state) });
 
   // Inbox agents, and only those, get the review-draft tool.
   const exactGrants = toolGrantSupport(async () => {
@@ -270,18 +282,36 @@ export default function contribute(server: PluginServerContext) {
     if (!request.env?.[RUN_ENV]) return;
     return { ...request, config: withInboxTools(request.config, mcp, await exactGrants(request.config.provider)) };
   });
+  // Agents the host says aren't the inbox's, so their labels are read once.
+  const otherAgents = new Set<string>();
+  /**
+   * An agent's own decision, whatever became of its run. An inbox agent without one is untrusted:
+   * one a run names, or one `ours` says was started here. Null for any other agent.
+   */
+  const decision = (agentId: string, ours = false): boolean | null => agentTrust.get(agentId) ?? (ours || inbox.isInboxAgent(agentId) ? false : null);
+  /** `decision`, reading the agent's label when its run is gone. Null too when that read fails. */
+  const trustOf = async (api: PaseoApi, agentId: string): Promise<boolean | null> => {
+    const known = decision(agentId);
+    if (known !== null) return known;
+    if (otherAgents.has(agentId)) return null;
+    const labels = (await api.agents.ref(agentId).refresh().catch(() => null))?.agent.labels;
+    if (labels?.[RUN_LABEL]) return decision(agentId, true);
+    if (labels) otherAgents.add(agentId);
+    return null;
+  };
   // Asking modes prompt even for preapproved MCP tools; these only read the PR or save a draft locally.
   // For a read-only (untrusted) run this hook is the gate: reads and inbox tools pass, the rest is denied.
   server.on("agent.permission_requested", async (event, { paseo: api }) => {
     const { agent, request } = event;
     capture(api);
-    if (!inbox.isInboxAgent(agent.id)) return;
+    const trusted = await trustOf(api, agent.id);
+    if (trusted === null) return;
     const tool = (event as { tool?: { server: string } }).tool;
-    const answer = permissionAnswer(request, inbox.runForAgent(agent.id)?.trusted, tool);
+    const answer = permissionAnswer(request, trusted, tool);
     if (!answer) return;
     await api.agents.ref(agent.id).respondToPermission({
       requestId: request.id,
-      response: answer === "allow" ? { behavior: "allow" } : { behavior: "deny", message: "This review run is read-only: the PR's author isn't on the trust list. Read the files and use inbox_pr instead." },
+      response: answer === "allow" ? { behavior: "allow" } : { behavior: "deny", message: "This review run is read-only: the PR's author isn't on the trust list, or the inbox has no trust decision for this agent. Read the files and use inbox_pr instead." },
     });
   });
 
@@ -289,7 +319,14 @@ export default function contribute(server: PluginServerContext) {
   // credential helpers or prompts, no ssh identities. Applied on create and on every resume.
   server.before("agent.session_open", ({ request }, { paseo: api }) => {
     capture(api);
-    const untrusted = request.env[UNTRUSTED_ENV] === "1" || inbox.runForAgent(request.agentId)?.trusted === false;
+    const marked = request.env[UNTRUSTED_ENV] === "1";
+    // Kept before the agent can ask for anything. Only the session a start is opening can be trusted.
+    const token = request.env[START_ENV] ?? "";
+    const started = starting.get(token);
+    starting.delete(token);
+    if (marked) agentTrust.record(request.agentId, false);
+    else if (started !== undefined) agentTrust.record(request.agentId, started);
+    const untrusted = decision(request.agentId, Boolean(request.env[RUN_ENV] || request.labels[RUN_LABEL])) === false;
     if (!untrusted) return;
     return {
       ...request,
