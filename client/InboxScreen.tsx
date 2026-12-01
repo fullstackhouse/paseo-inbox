@@ -2,7 +2,7 @@ import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { useRpc, useSettings } from "@getpaseo/plugin/client";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import { addCheckout, addPr, chatFor, doneStatus, failureStatus, findCheckout, type DoneTone, groupRuns, inboxSections, isMine, isUnconfigured, listedRuns, matchesQuery, SETTLED_STATES, whoseCounts, type Whose, opensReview, parsePrRef, runNow, runningDetail, skipRun, type Run, type SectionId } from "../shared/inbox";
+import { addCheckout, addPr, bulkPostable, chatFor, doneStatus, drafted, failureStatus, findCheckout, type DoneTone, groupRuns, inboxSections, isMine, isUnconfigured, listedRuns, matchesQuery, SETTLED_STATES, whoseCounts, type Whose, opensReview, parsePrRef, runNow, runningDetail, skipRun, type Run, type SectionId } from "../shared/inbox";
 import { postReview } from "../shared/review";
 import { inboxSettings } from "../shared/settings";
 import { openReviewerChat, openScreen } from "./nav";
@@ -26,15 +26,6 @@ const HEADINGS: Record<SectionId, string> = {
   done: "Done",
   skipped: "Skipped",
 };
-
-/** `review drafted: approve · 90% · 2 nit` → verdict and the rest. */
-function drafted(run: Run): { verdict: string; detail: string } | null {
-  const match = /^review drafted: ([\w-]+) · (.*)$/.exec(run.reason ?? "");
-  return match ? { verdict: match[1]!, detail: match[2]! } : null;
-}
-
-/** A drafted review still waiting for the human: the only rows bulk Post can send. */
-const postable = (run: Run) => run.state === "needs-decision" && drafted(run) !== null;
 
 const toneColor = (theme: PluginScreenProps["theme"], tone: DoneTone) =>
   tone === "success" ? theme.colors.statusSuccess : tone === "danger" ? theme.colors.statusDanger : theme.colors.foregroundMuted;
@@ -111,7 +102,7 @@ export function InboxScreen({ theme, layout, navigation }: PluginScreenProps) {
   const pad = layout.compact ? 12 : 24;
   const muted = { color: theme.colors.foregroundMuted, fontSize: 13 };
   // Bulk Post sends only drafts the current filter shows, and none you're still discussing in a chat.
-  const canPick = (run: Run) => postable(run) && !chatFor(run, view?.runs ?? [], shownWorkspaces);
+  const canPick = (run: Run) => bulkPostable(run, view?.runs ?? [], shownWorkspaces);
   const candidates = filtered.filter(canPick);
   // A run that got posted, dismissed or re-drafted elsewhere drops out of the selection.
   const selected = candidates.filter((run) => picked.has(run.id));
