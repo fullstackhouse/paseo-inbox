@@ -7,6 +7,7 @@ import { AgentTrust } from "./server/agent-trust";
 import { fetchAvatar } from "./server/avatar";
 import { installBridge } from "./server/bridge";
 import { openInBrowser } from "./server/open";
+import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { compareCommits, completeCompare, ghWithInput, GithubMembership, GithubSource, latestReviewBy, postPullReview, prCommits, prOutcome, PrDetailsCache, reviewRequests, reviewsBy, whoami } from "./server/github";
@@ -59,6 +60,8 @@ export const PR_LABEL = "inbox.pr";
 export const RUN_ENV = "PASEO_INBOX_RUN";
 /** Env marker on a session the inbox started read-only (its PR's author isn't trusted). */
 const UNTRUSTED_ENV = "PASEO_INBOX_UNTRUSTED";
+/** Env token of the start that created a session, good for one open: hosts reuse a session's env later. */
+const START_ENV = "PASEO_INBOX_START";
 
 type Notification = { title: string; body: string; open?: { screen: string; params?: Record<string, string> }; key?: string };
 type Notifier = { notifications?: { send(input: Notification): Promise<unknown> } };
@@ -198,11 +201,15 @@ export default function contribute(server: PluginServerContext) {
     paseo ??= api;
   };
 
+  /** Decisions of the starts in flight, by token, until their session opens. */
+  const starting = new Map<string, boolean>();
   const start = async ({ run, pr, cwd, provider, mode, prompt, trusted }: StartRequest) => {
     if (!paseo) throw new Error("No Paseo session yet");
     // An untrusted run asks before every tool, and the permission hook below answers: reads yes,
     // everything else no. Claude's "default" mode is the one that asks.
     if (!trusted && !provider.startsWith("claude")) throw new Error("Untrusted runs need a Claude provider (they rely on its asking mode); trust the author or switch the model");
+    const token = randomUUID();
+    starting.set(token, trusted);
     const created = await paseo.agents.create({
       cwd,
       worktree: prWorktree(pr),
@@ -210,9 +217,9 @@ export default function contribute(server: PluginServerContext) {
       title: pr.title,
       config: { provider, modeId: trusted ? mode : "default" },
       labels: { [RUN_LABEL]: run.id, [PR_LABEL]: pr.url },
-      env: { [RUN_ENV]: run.id, ...(trusted ? {} : { [UNTRUSTED_ENV]: "1" }) },
+      env: { [RUN_ENV]: run.id, [START_ENV]: token, ...(trusted ? {} : { [UNTRUSTED_ENV]: "1" }) },
       prompt: trusted ? prompt : `${prompt}\n\nThis run is read-only: ${pr.author ? `@${pr.author}` : "the author"} isn't on your trust list, so you can read files and use the inbox tools but can't run commands.`,
-    });
+    }).finally(() => starting.delete(token));
     await created.refresh().catch(() => null);
     // Not awaited: the agent's turn is already running, and the run only learns its agent id once
     // this returns. A stalled avatar download must not let a quick turn end unnoticed.
@@ -278,16 +285,17 @@ export default function contribute(server: PluginServerContext) {
   // Agents the host says aren't the inbox's, so their labels are read once.
   const otherAgents = new Set<string>();
   /**
-   * An agent's own decision, whatever became of its run; null when it isn't an inbox agent. An inbox
-   * agent without one is untrusted. Its label still marks it after its run is gone.
+   * An agent's own decision, whatever became of its run. An inbox agent without one is untrusted:
+   * one a run names, or one `ours` says was started here. Null for any other agent.
    */
+  const decision = (agentId: string, ours = false): boolean | null => agentTrust.get(agentId) ?? (ours || inbox.isInboxAgent(agentId) ? false : null);
+  /** `decision`, reading the agent's label when its run is gone. Null too when that read fails. */
   const trustOf = async (api: PaseoApi, agentId: string): Promise<boolean | null> => {
-    const known = agentTrust.get(agentId);
-    if (known !== undefined) return known;
-    if (inbox.isInboxAgent(agentId)) return false;
+    const known = decision(agentId);
+    if (known !== null) return known;
     if (otherAgents.has(agentId)) return null;
     const labels = (await api.agents.ref(agentId).refresh().catch(() => null))?.agent.labels;
-    if (labels?.[RUN_LABEL]) return false;
+    if (labels?.[RUN_LABEL]) return decision(agentId, true);
     if (labels) otherAgents.add(agentId);
     return null;
   };
@@ -312,9 +320,13 @@ export default function contribute(server: PluginServerContext) {
   server.before("agent.session_open", ({ request }, { paseo: api }) => {
     capture(api);
     const marked = request.env[UNTRUSTED_ENV] === "1";
-    // Kept before the agent can ask for anything. Only a new agent without the marker is trusted.
-    if (marked || (request.env[RUN_ENV] && request.reason === "create")) agentTrust.record(request.agentId, !marked);
-    const untrusted = marked || agentTrust.get(request.agentId) === false;
+    // Kept before the agent can ask for anything. Only the session a start is opening can be trusted.
+    const token = request.env[START_ENV] ?? "";
+    const started = starting.get(token);
+    starting.delete(token);
+    if (marked) agentTrust.record(request.agentId, false);
+    else if (started !== undefined) agentTrust.record(request.agentId, started);
+    const untrusted = decision(request.agentId, Boolean(request.env[RUN_ENV] || request.labels[RUN_LABEL])) === false;
     if (!untrusted) return;
     return {
       ...request,

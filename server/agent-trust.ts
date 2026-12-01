@@ -30,20 +30,24 @@ export class AgentTrust {
       writeFileSync(`${this.path}.tmp`, JSON.stringify(Object.fromEntries(this.decisions)));
       renameSync(`${this.path}.tmp`, this.path);
     } catch (error) {
-      // The decision still holds in this process; after a restart the agent counts as untrusted.
+      // The decision still holds in this process. A restart takes it from the saved run, if there still is one.
       console.error("saving agent trust failed", error);
     }
   }
 
-  /** A damaged file counts as no decisions; a copy stays beside it, since the next save overwrites it. */
+  /** A damaged file counts as no decisions; a copy stays beside it when possible, since the next save overwrites it. */
   private load(): Record<string, boolean> {
     if (!existsSync(this.path)) return {};
     try {
       return FileSchema.parse(JSON.parse(readFileSync(this.path, "utf8")));
     } catch (error) {
-      const aside = `${this.path}.unreadable-${Date.now()}`;
-      copyFileSync(this.path, aside);
-      console.error(`agent trust: unreadable; the original is at ${aside}`, error);
+      console.error("agent trust: unreadable, so counting no decisions", error);
+      // Never fatal: without this plugin's hooks nothing is gated.
+      try {
+        copyFileSync(this.path, `${this.path}.unreadable-${Date.now()}`);
+      } catch (copyError) {
+        console.error("agent trust: couldn't copy the unreadable file aside", copyError);
+      }
       return {};
     }
   }
