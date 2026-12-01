@@ -342,13 +342,28 @@ export class Inbox {
     if (!latest) throw new Error(`No run for ${itemKey} / ${rule}`);
     if (latest.state === "running") throw new Error("It's running; stop the agent first");
     this.commit(setRun(this.state, latest.id, { state: "done", reason: DISMISSED }, this.now()));
-    // Every run of this item and rule had its own worktree, as did the runs a Rerun replaced; none is
-    // needed any more, unless a running run works there. Archived in the background: removing
+    // Every run of this item and rule had its own worktree, as did the runs replaced under the same id;
+    // none is needed any more, unless a running run works there. Archived in the background: removing
     // worktrees is slow and the Dismiss button shouldn't wait on it.
     const inUse = new Set(this.state.runs.filter((run) => run.state === "running").map((run) => run.workspaceId));
     const dismissed = this.state.runs.filter((run) => run.itemKey === itemKey && run.rule === rule && run.state !== "running");
-    const workspaces = new Set(dismissed.flatMap((run) => [run.workspaceId, ...(run.earlierChats ?? []).map((chat) => chat.workspaceId)]).filter((id): id is string => id !== undefined && !inUse.has(id)));
-    for (const workspaceId of workspaces) void this.deps.archive?.(workspaceId).catch((error) => console.error("archive failed", workspaceId, error));
+    const own = new Set(dismissed.flatMap((run) => (run.workspaceId && !inUse.has(run.workspaceId) ? [run.workspaceId] : [])));
+    const earlier = new Set(dismissed.flatMap((run) => run.earlierChats ?? []).map((chat) => chat.workspaceId).filter((id) => !inUse.has(id) && !own.has(id)));
+    for (const workspaceId of own) void this.deps.archive?.(workspaceId).catch((error) => console.error("archive failed", workspaceId, error));
+    for (const workspaceId of earlier) void this.archiveIdle(workspaceId).catch((error) => console.error("archive failed", workspaceId, error));
+  }
+
+  /**
+   * Archives a replaced run's workspace, unless an agent there works or waits on a permission prompt:
+   * no run tracks that chat any more, the human may be using it, and archiving would stop it and can
+   * drop its uncommitted work. Kept too when its status can't be read.
+   */
+  private async archiveIdle(workspaceId: string): Promise<void> {
+    const status = await this.deps.workspaceStatus?.(workspaceId);
+    if (!status || status === "running" || status === "needs_input") return;
+    // A run may have started there while the status was read.
+    if (this.state.runs.some((run) => run.state === "running" && run.workspaceId === workspaceId)) return;
+    await this.deps.archive?.(workspaceId);
   }
 
   /**

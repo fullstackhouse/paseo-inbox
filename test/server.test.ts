@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Inbox, type InboxDeps, type StartRequest } from "../server/inbox";
 import { runId, type Pr, type Run, type State } from "../shared/inbox";
 import { config, emptyState, later, NOW, pr } from "./fixtures";
@@ -313,16 +313,38 @@ describe("Inbox", () => {
     const key = "acme/shop#7";
     const make = (id: string, over: Partial<Run> = {}): Run => ({ id, itemKey: key, source: "review", rule: "draft-review", version: "a", state: "done", updatedAt: NOW, ...over });
     const chat = (n: number) => ({ agentId: `a${n}`, workspaceId: `w${n}` });
+    let status: (workspaceId: string) => Promise<string | null>;
+    beforeEach(() => {
+      status = async () => "done";
+    });
     const dismiss = async (...runs: Run[]) => {
       const archived: string[] = [];
       const state: State = { items: { [key]: { pr: pr(), sources: ["review"], lastSeenAt: NOW } }, runs };
-      const { inbox } = harness({}, { load: () => state, archive: async (id) => void archived.push(id) });
+      const { inbox } = harness({}, { load: () => state, archive: async (id) => void archived.push(id), workspaceStatus: (id) => status(id) });
       // Runs still running at startup become needs-decision, so start these after it loads.
       const internal = inbox as unknown as { state: State };
       internal.state = state;
       await inbox.skip(key, "draft-review");
+      // Earlier chats' statuses are read after Dismiss returns.
+      await new Promise((resolve) => setTimeout(resolve, 0));
       return archived;
     };
+
+    it.each([
+      ["running", async () => "running"],
+      ["waiting on a permission", async () => "needs_input"],
+      ["already gone", async () => null],
+      ["unreadable", async () => Promise.reject(new Error("x"))],
+    ])("leaves an earlier chat that is %s alone, and still archives the rest", async (_state, busy) => {
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      status = (id) => (id === "w1" ? busy() : Promise.resolve("done"));
+      expect((await dismiss(make("2", { ...chat(3), state: "needs-decision", earlierChats: [chat(2), chat(1)] }))).sort()).toEqual(["w2", "w3"]);
+    });
+
+    it("doesn't wait for an earlier chat's status", async () => {
+      status = () => new Promise(() => undefined);
+      expect(await dismiss(make("2", { ...chat(3), state: "needs-decision", earlierChats: [chat(1)] }))).toEqual(["w3"]);
+    });
 
     it("archives them too, each workspace once", async () => {
       const latest = make("2", { ...chat(3), state: "needs-decision", updatedAt: later(5), earlierChats: [chat(2), chat(1)] });
@@ -342,6 +364,22 @@ describe("Inbox", () => {
       const latest = make("2", { ...chat(3), updatedAt: later(5) });
       expect(await dismiss(latest, make("3", { ...chat(4), state: "running", earlierChats: [chat(5)] }), make("4", { rule: "qa", earlierChats: [chat(6)] }), make("5", { itemKey: "o/r#9", earlierChats: [chat(7)] }))).toEqual(["w3"]);
     });
+  });
+
+  it("Dismiss after a Rerun archives both chats' workspaces", async () => {
+    const archived: string[] = [];
+    let started = 0;
+    const { inbox } = harness({ review: [pr()] }, {
+      start: async () => ({ agentId: `agent-${++started}`, workspaceId: `ws-${started}` }),
+      archive: async (id) => void archived.push(id),
+      workspaceStatus: async () => "done",
+    });
+    await inbox.poll();
+    inbox.turnEnded("agent-1", { kind: "completed" });
+    await inbox.runNow("acme/shop#7", "draft-review");
+    inbox.turnEnded("agent-2", { kind: "completed" });
+    await inbox.skip("acme/shop#7", "draft-review");
+    await vi.waitFor(() => expect([...archived].sort()).toEqual(["ws-1", "ws-2"]));
   });
 
   it("archives a posted run's workspace, but keeps it while an agent there works or waits on a permission", async () => {
