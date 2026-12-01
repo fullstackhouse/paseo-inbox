@@ -369,6 +369,15 @@ export class Inbox {
     return [...this.state.runs].reverse().find((run) => run.agentId === agentId) ?? null;
   }
 
+  /**
+   * The newest run that knows `agentId`, and whether it was replaced there (a Rerun at the same head,
+   * or a moved review). The newest decides: after a move, the agent's older run still names it.
+   */
+  assignment(agentId: string): { run: Run; replaced: boolean } | null {
+    const run = [...this.state.runs].reverse().find((candidate) => candidate.agentId === agentId || candidate.earlierChats?.some((chat) => chat.agentId === agentId));
+    return run ? { run, replaced: run.agentId !== agentId } : null;
+  }
+
   run(id: string): Run | null {
     return this.state.runs.find((run) => run.id === id) ?? null;
   }

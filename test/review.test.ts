@@ -29,7 +29,7 @@ import {
   withGrade,
   type PrDetails,
 } from "../shared/review";
-import { config, NOW, pr } from "./fixtures";
+import { config, later, NOW, pr } from "./fixtures";
 
 const PATH = "src/basket/BasketPage.tsx";
 // Lines 10-14 of the new file are in the diff.
@@ -207,6 +207,116 @@ describe("MCP tools", () => {
     expect((await callTool(inbox, reviews, "agent-1", "inbox_review_revise", { drop: ["c1"] })).text).toBe("Nothing changed. Refused: c1: the human wrote or decided on it. Those are the human's to change; say so in your reply.");
     expect((await callTool(inbox, reviews, "agent-1", "inbox_review_revise", { drop: ["c2"] })).text).toBe("Applied: removed c2.");
     expect((await callTool(inbox, reviews, "someone-else", "inbox_review_draft", raw)).text).toBe("Only agents started by paseo-inbox can use the inbox tools");
+  });
+
+  describe("a replaced reviewer", () => {
+    const KEY = "acme/shop#7";
+    const RULE = "draft-review";
+    const text = `Your review run on ${KEY} was replaced, so you can't use the inbox tools or change its draft. Tell the human to find this PR in the Inbox.`;
+
+    /** Each start gets the next agent: agent-1 has drafted at head aaaaaaa111. */
+    async function reviewed() {
+      let state: State = emptyState();
+      let head = "aaaaaaa111";
+      let started = 0;
+      let clock = 0;
+      const flags = { failStart: false, checkouts: true, ready: true };
+      const reviews = new ReviewStore(mkdtempSync(join(tmpdir(), "inbox-reviews-")));
+      const inbox = new Inbox({
+        loadConfig: () => config({ maxConcurrent: 9, ...(flags.checkouts ? {} : { checkouts: {} }) }),
+        search: async (query) => (query.includes("review-requested") ? [pr({ headSha: head })] : []),
+        draftOf: (id) => {
+          const draft = reviews.get(id);
+          return draft ? { posted: Boolean(draft.postedUrl), verdict: draft.verdict } : null;
+        },
+        start: async () => {
+          if (flags.failStart) throw new Error("boom");
+          started += 1;
+          return { agentId: `agent-${started}`, workspaceId: `w${started}` };
+        },
+        ready: () => flags.ready,
+        load: () => state,
+        save: (next) => (state = next),
+        now: () => later(clock++),
+      });
+      const draft = (agent: string) => callTool(inbox, reviews, agent, "inbox_review_draft", raw, NOW);
+      /** Every tool refuses `agent` with the same text, and neither runs nor drafts change. */
+      const refused = async (agent: string) => {
+        const before = JSON.stringify([state, state.runs.map((run) => reviews.get(run.id))]);
+        for (const [tool, args] of [["inbox_review_draft", raw], ["inbox_review_revise", { drop: ["c1"] }], ["inbox_pr", {}]] as const) {
+          expect(await callTool(inbox, reviews, agent, tool, args, NOW)).toEqual({ isError: true, text });
+        }
+        expect(JSON.stringify([state, state.runs.map((run) => reviews.get(run.id))])).toBe(before);
+      };
+      await inbox.poll();
+      expect((await draft("agent-1")).isError).toBeFalsy();
+      return { inbox, reviews, flags, draft, refused, rerun: () => inbox.runNow(KEY, RULE), state: () => state, push: (sha: string) => (head = sha) };
+    }
+
+    it("is refused after a Rerun, and the new one isn't", async () => {
+      const { rerun, refused, draft } = await reviewed();
+      await rerun();
+      await refused("agent-1");
+      expect((await draft("agent-2")).isError).toBeFalsy();
+    });
+
+    it("is refused after its review moved and was then rerun, but not before the Rerun", async () => {
+      const { inbox, rerun, refused, draft, state, push } = await reviewed();
+      push("bbbbbbb222");
+      inbox.moved(state().runs[0]!.id, "bbbbbbb222");
+      expect((await draft("agent-1")).isError).toBeFalsy();
+      expect(state().runs.map((run) => [run.version, run.state])).toEqual([["aaaaaaa111", "done"], ["bbbbbbb222", "needs-decision"]]);
+      await rerun();
+      await refused("agent-1");
+    });
+
+    it("is still refused when its older run was touched last", async () => {
+      const { inbox, rerun, refused, state, push } = await reviewed();
+      const old = state().runs[0]!.id;
+      push("bbbbbbb222");
+      inbox.moved(old, "bbbbbbb222");
+      await rerun();
+      inbox.markHandedOff(old, "kuba", "https://github.com/x");
+      await refused("agent-1");
+    });
+
+    it("can work again once its review replaces the run that replaced it", async () => {
+      const { inbox, rerun, refused, draft, state, push } = await reviewed();
+      push("bbbbbbb222");
+      await inbox.poll();
+      await draft("agent-2");
+      inbox.moved(state().runs[0]!.id, "bbbbbbb222");
+      await refused("agent-2");
+      expect((await draft("agent-1")).isError).toBeFalsy();
+      await rerun();
+      await refused("agent-1");
+    });
+
+    it("is still refused after a later push or round", async () => {
+      const { inbox, reviews, rerun, refused, draft, state, push } = await reviewed();
+      await rerun();
+      await draft("agent-2");
+      push("ccccccc333");
+      await inbox.poll();
+      await refused("agent-1");
+      await draft("agent-3");
+      const id = state().runs.at(-1)!.id;
+      reviews.save({ ...reviews.get(id)!, postedUrl: "https://github.com/x" });
+      await rerun();
+      expect(state().runs.at(-1)).toMatchObject({ round: 2, agentId: "agent-4" });
+      await refused("agent-1");
+    });
+
+    it.each([
+      ["is queued", { ready: false }],
+      ["failed to start", { failStart: true }],
+      ["waits for a clone", { checkouts: false }],
+    ])("is refused while the new run %s", async (_state, change) => {
+      const { rerun, refused, flags } = await reviewed();
+      Object.assign(flags, change);
+      await rerun();
+      await refused("agent-1");
+    });
   });
 
   it("refuses a bare #N the draft writes elsewhere as another repo's owner/repo#N", async () => {

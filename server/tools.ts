@@ -73,8 +73,11 @@ export async function callTool(
   prior?: (runId: string) => Promise<string[]>,
 ): Promise<ToolResult> {
   try {
-    const run = agentId ? inbox.runForAgent(agentId) : null;
-    if (!run) throw new Error("Only agents started by paseo-inbox can use the inbox tools");
+    const assignment = agentId ? inbox.assignment(agentId) : null;
+    if (!assignment) throw new Error("Only agents started by paseo-inbox can use the inbox tools");
+    const { run, replaced } = assignment;
+    // Two agents must not edit one draft. Names no reviewer: the Inbox shows what became of the review.
+    if (replaced) throw new Error(`Your review run on ${run.itemKey} was replaced, so you can't use the inbox tools or change its draft. Tell the human to find this PR in the Inbox.`);
     const pr = inbox.item(run.itemKey)?.pr;
     if (name === PR_TOOL) {
       if (!pr || !details) throw new Error("The PR isn't available");
