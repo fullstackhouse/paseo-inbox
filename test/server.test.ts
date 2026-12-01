@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { Inbox, type InboxDeps, type StartRequest } from "../server/inbox";
-import { groupRuns, runId, type Pr, type State } from "../shared/inbox";
+import { runId, type Pr, type State } from "../shared/inbox";
 import { config, emptyState, later, NOW, pr } from "./fixtures";
 
 function harness(results: Record<string, Pr[]> = {}, overrides: Partial<InboxDeps> = {}) {
@@ -275,6 +275,41 @@ describe("Inbox", () => {
     await expect(inbox.skip("acme/shop#7", "draft-review")).rejects.toThrow("It's running");
   });
 
+  it("Dismiss after a move dismisses the run the list shows, and later pushes don't bring the PR back", async () => {
+    const results = { review: [pr()] };
+    const { inbox, started, saved } = harness(results);
+    await inbox.poll();
+    inbox.turnEnded("agent-1", { kind: "completed" });
+    inbox.moved(saved().runs[0]!.id, "bbbbbbb222");
+    const versions = () => saved().runs.map((run) => [run.version, run.state, run.reason]);
+    expect(versions().at(-1)).toEqual(["bbbbbbb222", "needs-decision", "review moved to bbbbbbb from aaaaaaa"]);
+
+    await inbox.skip("acme/shop#7", "draft-review");
+    const after = [
+      ["aaaaaaa111", "done", "comments moved to bbbbbbb"],
+      ["bbbbbbb222", "done", "dismissed"],
+    ];
+    expect(versions()).toEqual(after);
+
+    results.review = [pr({ headSha: "ccccccc333" })];
+    await inbox.poll();
+    await inbox.poll();
+    expect(versions()).toEqual(after);
+    expect(started).toHaveLength(1);
+  });
+
+  it("Dismiss on a moved run that is running again is refused", async () => {
+    const { inbox, saved } = harness({ review: [pr()] });
+    await inbox.poll();
+    inbox.turnEnded("agent-1", { kind: "completed" });
+    inbox.moved(saved().runs[0]!.id, "bbbbbbb222");
+    await inbox.runNow("acme/shop#7", "draft-review");
+    const before = JSON.stringify(saved());
+    await expect(inbox.skip("acme/shop#7", "draft-review")).rejects.toThrow("It's running");
+    await expect(inbox.skip("acme/shop#7", "nope")).rejects.toThrow("No run for acme/shop#7 / nope");
+    expect(JSON.stringify(saved())).toBe(before);
+  });
+
   it("Run now on a repo with no clone here waits for one instead of failing", async () => {
     const other = pr({ repo: "acme/api" });
     const state: State = {
@@ -307,42 +342,6 @@ describe("Inbox", () => {
     inbox.turnEnded("agent-1", { kind: "completed" });
     await inbox.skip("acme/shop#7", "draft-review");
     expect(archived).toEqual(["ws"]);
-  });
-
-  it("Dismiss after a move dismisses the run the list shows, and later pushes don't bring the PR back", async () => {
-    const results = { review: [pr()] };
-    const { inbox, started, saved } = harness(results);
-    await inbox.poll();
-    inbox.turnEnded("agent-1", { kind: "completed" });
-    inbox.moved(saved().runs[0]!.id, "bbbbbbb222");
-    const versions = () => saved().runs.map((run) => [run.version, run.state, run.reason]);
-    const [moved] = groupRuns(saved().runs)[0]!.runs;
-    expect(moved).toMatchObject({ version: "bbbbbbb222", state: "needs-decision" });
-
-    await inbox.skip("acme/shop#7", "draft-review");
-    const after = [
-      ["aaaaaaa111", "done", "comments moved to bbbbbbb"],
-      ["bbbbbbb222", "done", "dismissed"],
-    ];
-    expect(versions()).toEqual(after);
-
-    results.review = [pr({ headSha: "ccccccc333" })];
-    await inbox.poll();
-    await inbox.poll();
-    expect(versions()).toEqual(after);
-    expect(started).toHaveLength(1);
-  });
-
-  it("Dismiss on a moved run that is running again is refused", async () => {
-    const { inbox, saved } = harness({ review: [pr()] });
-    await inbox.poll();
-    inbox.turnEnded("agent-1", { kind: "completed" });
-    inbox.moved(saved().runs[0]!.id, "bbbbbbb222");
-    await inbox.runNow("acme/shop#7", "draft-review");
-    const before = JSON.stringify(saved());
-    await expect(inbox.skip("acme/shop#7", "draft-review")).rejects.toThrow("It's running");
-    await expect(inbox.skip("acme/shop#7", "nope")).rejects.toThrow("No run for acme/shop#7 / nope");
-    expect(JSON.stringify(saved())).toBe(before);
   });
 
   it("archives a posted run's workspace, but keeps it while an agent there works or waits on a permission", async () => {
