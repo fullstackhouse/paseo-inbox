@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ConfigSchema, DISMISSED, doneStatus, failureStatus, draftsReviews, explainedReason, globToRegExp, groupRuns, isMine, listedRuns, runsFor, whoseCounts, matchesQuery, mismatch, needsDecisionCount, opensReview, plan, prLink, renderPrompt, requeue, reviewPill, reviewRunFor, runId, runningDetail, setRun, startable, type Run } from "../shared/inbox";
+import { bulkPostable, chatFor, inboxSections, moveRun, ConfigSchema, DISMISSED, doneStatus, failureStatus, draftsReviews, explainedReason, globToRegExp, groupRuns, isMine, listedRuns, runsFor, whoseCounts, matchesQuery, mismatch, needsDecisionCount, opensReview, plan, prLink, renderPrompt, requeue, reviewPill, reviewRunFor, runId, runningDetail, setRun, startable, type Run } from "../shared/inbox";
 import { config, emptyState, later, NOW, pr } from "./fixtures";
 
 const states = (state: ReturnType<typeof plan>) => state.runs.map((run) => [run.rule, run.version, run.state]);
@@ -296,6 +296,99 @@ describe("groupRuns", () => {
       ["queued", ["acme/shop#7"]],
     ]);
     expect(needsDecisionCount(state.runs, new Set())).toBe(1);
+  });
+});
+
+describe("inboxSections", () => {
+  const run = (id: string, over: Partial<Run> = {}): Run => ({ id, itemKey: `o/r#${id}`, source: "review", rule: "draft-review", version: "a", state: "needs-decision", agentId: `agent-${id}`, workspaceId: `w${id}`, updatedAt: NOW, ...over });
+  const layout = (runs: Run[], shown: string[]) => inboxSections(groupRuns(runs), runs, new Set(shown)).map((section) => [section.id, section.runs.map((each) => each.id)]);
+
+  it("splits reviews with a chat in the sidebar from untouched ones", () => {
+    expect(layout([run("1"), run("2")], ["w2"])).toEqual([["in-review", ["2"]], ["needs-decision", ["1"]]]);
+  });
+
+  it("adds no empty section", () => {
+    expect(layout([run("1")], [])).toEqual([["needs-decision", ["1"]]]);
+    expect(layout([run("1")], ["w1"])).toEqual([["in-review", ["1"]]]);
+  });
+
+  it("moves only runs waiting on a decision", () => {
+    expect(layout([run("1", { state: "running" }), run("2", { state: "done" })], ["w1", "w2"])).toEqual([["running", ["1"]], ["done", ["2"]]]);
+  });
+
+  it("keeps a PR in review when a push starts a new background run", () => {
+    const old = run("old", { itemKey: "o/r#1", state: "stale" });
+    const fresh = run("new", { itemKey: "o/r#1", version: "b", updatedAt: later(5) });
+    expect(layout([old, fresh], ["wold"])).toEqual([["in-review", ["new"]]]);
+    expect(chatFor(fresh, [old, fresh], new Set(["wold"]))?.agentId).toBe("agent-old");
+  });
+
+  it("opens the run's own chat before another run's of the same PR", () => {
+    const own = run("own", { itemKey: "o/r#1" });
+    const other = run("other", { itemKey: "o/r#1", rule: "qa", updatedAt: later(5) });
+    expect(chatFor(own, [other, own], new Set(["wown", "wother"]))?.agentId).toBe("agent-own");
+  });
+
+  it("finds no chat in another PR's workspace, or without an agent", () => {
+    expect(chatFor(run("1"), [run("1"), run("2")], new Set(["w2"]))).toBeNull();
+    const agentless = run("1", { agentId: undefined });
+    expect(chatFor(agentless, [agentless], new Set(["w1"]))).toBeNull();
+  });
+});
+
+describe("chats across a replaced run", () => {
+  const id = runId("acme/shop#7", "draft-review", "aaaaaaa111");
+  const draft = { state: "needs-decision" as const, reason: "review drafted: approve · 90% · 2 nit" };
+  const started = (n: number) => ({ ...draft, agentId: `a${n}`, workspaceId: `w${n}` });
+  const first = () => setRun(plan({ config: config(), results: { review: [pr()] }, state: emptyState(), now: NOW }), id, started(1), NOW);
+  const only = (state: ReturnType<typeof plan>, runKey = id) => state.runs.find((run) => run.id === runKey)!;
+
+  it("keeps a chat open through Reruns at the same head", () => {
+    let state = first();
+    for (const n of [2, 3]) {
+      state = requeue(state, config(), "acme/shop#7", "draft-review", later(n));
+      expect(only(state).agentId).toBeUndefined();
+      state = setRun(state, id, started(n), later(n));
+    }
+    const shown = new Set(["w1"]);
+    expect(chatFor(only(state), state.runs, shown)).toEqual({ agentId: "a1", workspaceId: "w1" });
+    expect(inboxSections(groupRuns(state.runs), state.runs, shown).map((section) => section.id)).toEqual(["in-review"]);
+    expect(bulkPostable(only(state), state.runs, shown)).toBe(false);
+    expect(chatFor(only(state), state.runs, new Set(["w1", "w2", "w3"]))?.agentId).toBe("a3");
+  });
+
+  it("keeps it while a Rerun waits for a clone, across polls", () => {
+    const noClone = config({ checkouts: {} });
+    const manual = config({ ...noClone, rules: config().rules.map((rule) => ({ ...rule, rerun: "manual" as const })) });
+    let state = requeue(first(), noClone, "acme/shop#7", "draft-review", later(1));
+    // Same head, so the poll replaces the held run under its id: first with another reason, then as is.
+    state = setRun(state, id, { reason: "changed" }, later(2));
+    state = plan({ config: manual, results: { review: [pr()] }, state, now: later(3) });
+    expect(only(state).state).toBe("no-checkout");
+    expect(only(state).reason).not.toBe("changed");
+    expect(chatFor(only(state), state.runs, new Set(["w1"]))?.agentId).toBe("a1");
+  });
+
+  it("keeps the chat of a run that a moved review replaces", () => {
+    const at = runId("acme/shop#7", "draft-review", "bbbbbbb222");
+    const state = first();
+    const existing: Run = { ...only(state), id: at, version: "bbbbbbb222", ...started(2) };
+    const moved = moveRun({ ...state, runs: [...state.runs, existing] }, id, "bbbbbbb222", later(1));
+    expect(chatFor(only(moved.state, at), moved.state.runs, new Set(["w2"]))?.agentId).toBe("a2");
+  });
+});
+
+describe("bulkPostable", () => {
+  const run = (id: string, over: Partial<Run> = {}): Run => ({ id, itemKey: "o/r#1", source: "review", rule: "draft-review", version: "a", state: "needs-decision", reason: "review drafted: approve · 90% · 2 nit", agentId: `agent-${id}`, workspaceId: `w${id}`, updatedAt: NOW, ...over });
+  const mine = run("1");
+  const older = run("0", { state: "stale" });
+
+  it("takes a draft with no chat in the sidebar", () => expect(bulkPostable(mine, [mine, older], new Set())).toBe(true));
+  it("leaves out a draft whose own chat is in the sidebar", () => expect(bulkPostable(mine, [mine], new Set(["w1"]))).toBe(false));
+  it("leaves out a draft whose PR has an older run's chat in the sidebar", () => expect(bulkPostable(mine, [mine, older], new Set(["w0"]))).toBe(false));
+  it("leaves out runs without a draft or not waiting on a decision", () => {
+    expect(bulkPostable(run("1", { reason: undefined }), [], new Set())).toBe(false);
+    expect(bulkPostable(run("1", { state: "done" }), [], new Set())).toBe(false);
   });
 });
 

@@ -99,6 +99,10 @@ export type Pr = z.infer<typeof PrSchema>;
 export const RunStateSchema = z.enum(["queued", "running", "needs-decision", "done", "failed", "skipped", "stale", "no-checkout", "manual"]);
 export type RunState = z.infer<typeof RunStateSchema>;
 
+/** An agent's chat and the workspace it is in. */
+export const ChatSchema = z.object({ agentId: z.string(), workspaceId: z.string() });
+export type Chat = z.infer<typeof ChatSchema>;
+
 export const RunSchema = z.object({
   id: z.string(),
   itemKey: z.string(),
@@ -118,6 +122,8 @@ export const RunSchema = z.object({
   round: z.number().int().min(2).optional(),
   /** The human started a turn in the run's chat, so its workspace is theirs: never archived for being superseded. */
   takenOver: z.boolean().optional(),
+  /** Chats of the runs this one replaced under the same id (a Rerun at the same head), newest first: the human may still be in one. */
+  earlierChats: z.array(ChatSchema).optional(),
   /** Its workspace was archived (or found gone) because a newer run of the same PR and rule replaced it. */
   workspaceArchived: z.boolean().optional(),
 });
@@ -318,7 +324,7 @@ export function plan({ config, results, state, now, me }: PlanInput): State {
           : run,
       );
 
-      const base = { id, itemKey: pr.key, source, rule: ruleName, version: pr.headSha, createdAt: now, updatedAt: now };
+      const base = { id, itemKey: pr.key, source, rule: ruleName, version: pr.headSha, createdAt: now, updatedAt: now, ...keepChats(existing) };
       let next: Run | null;
       if (!rule) next = { ...base, state: "skipped", reason: reasons.join("; ") };
       else if (dismissed(earlier)) next = null;
@@ -385,6 +391,15 @@ export function setRun(state: State, id: string, patch: Partial<Run>, now: strin
   return { ...state, runs: state.runs.map((run) => (run.id === id ? { ...run, ...patch, updatedAt: now } : run)) };
 }
 
+/** A run's chats, newest first: its own, then those of the runs it replaced. */
+const chatsOf = (run: Run): Chat[] => [...(run.agentId && run.workspaceId ? [{ agentId: run.agentId, workspaceId: run.workspaceId }] : []), ...(run.earlierChats ?? [])];
+
+/** What a run replacing `run` under the same id keeps, so its chats can still be found. */
+function keepChats(run: Run | undefined): Pick<Run, "earlierChats"> {
+  const chats = run ? chatsOf(run) : [];
+  return chats.length ? { earlierChats: chats } : {};
+}
+
 /** The newest round of (item, rule) at `version`: 1 when there's no run yet. */
 export function latestRound(state: State, itemKey: string, rule: string, version: string): number {
   return Math.max(1, ...state.runs.filter((run) => run.itemKey === itemKey && run.rule === rule && run.version === version).map((run) => run.round ?? 1));
@@ -406,7 +421,7 @@ export function requeue(state: State, config: Config, itemKey: string, rule: str
   const source = options.source ?? current?.source ?? config.rules.find((candidate) => candidate.name === rule)!.source;
   const checkout = Object.keys(config.checkouts).some((repo) => repo.toLowerCase() === item.pr.repo.toLowerCase());
   const reason = checkout ? options.reason : noCheckoutReason(item.pr.repo);
-  const queued: Run = { id, itemKey, source, rule, version: item.pr.headSha, state: checkout ? "queued" : "no-checkout", createdAt: now, updatedAt: now, ...(round > 1 ? { round } : {}), ...(reason ? { reason } : {}) };
+  const queued: Run = { id, itemKey, source, rule, version: item.pr.headSha, state: checkout ? "queued" : "no-checkout", createdAt: now, updatedAt: now, ...(round > 1 ? { round } : {}), ...(reason ? { reason } : {}), ...keepChats(current) };
   return { ...state, runs: [...state.runs.filter((run) => run.id !== id), queued] };
 }
 
@@ -470,6 +485,9 @@ export function moveRun(state: State, fromId: string, version: string, now: stri
   const id = runId(from.itemKey, from.rule, version);
   const moved: Run = { ...from, id, version, state: "needs-decision", reason: `review moved to ${version.slice(0, 7)} from ${from.version.slice(0, 7)}`, updatedAt: now };
   delete moved.round;
+  // A run already at the new head is replaced; its chat may be the one the human has open.
+  const replaced = state.runs.find((run) => run.id === id);
+  if (replaced) moved.earlierChats = [...(from.earlierChats ?? []), ...chatsOf(replaced)];
   const runs = state.runs.filter((run) => run.id !== id).map((run) => (run.id === fromId ? { ...run, state: "done" as const, reason: `comments moved to ${version.slice(0, 7)}`, updatedAt: now } : run));
   const item = state.items[from.itemKey];
   const items = item ? { ...state.items, [from.itemKey]: { ...item, pr: { ...item.pr, headSha: version } } } : state.items;
@@ -576,6 +594,45 @@ export function groupRuns(runs: readonly Run[]): { state: RunState; runs: Run[] 
     state,
     runs: [...latest.values()].filter((run) => run.state === state).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
   })).filter((group) => group.runs.length);
+}
+
+/**
+ * The chat about this run's PR that is in the sidebar (`shown` holds the visible workspaces), else
+ * null. The run's own come first (a Rerun keeps those of the run it replaced), then the PR's newest:
+ * after a push the new run works in a fresh background workspace while the human's chat stays in the
+ * older run's.
+ */
+export function chatFor(run: Run, runs: readonly Run[], shown: ReadonlySet<string>): Chat | null {
+  const open = (each: Run) => chatsOf(each).find((chat) => shown.has(chat.workspaceId));
+  const others = () => runs.filter((each) => each.itemKey === run.itemKey && open(each)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  return open(run) ?? others().map(open)[0] ?? null;
+}
+
+/** `review drafted: approve · 90% · 2 nit` → verdict and the rest. */
+export function drafted(run: Run): { verdict: string; detail: string } | null {
+  const match = /^review drafted: ([\w-]+) · (.*)$/.exec(run.reason ?? "");
+  return match ? { verdict: match[1]!, detail: match[2]! } : null;
+}
+
+/** What bulk Post can send: a drafted review waiting for the human, with no chat about its PR in the sidebar. */
+export const bulkPostable = (run: Run, runs: readonly Run[], shown: ReadonlySet<string>) =>
+  run.state === "needs-decision" && drafted(run) !== null && !chatFor(run, runs, shown);
+
+export type SectionId = RunState | "in-review";
+export type Section = { id: SectionId; state: RunState; runs: Run[] };
+
+/** The list's sections: `groups`, with the decisions whose PR has a chat in the sidebar split off as "in-review", just above the rest. */
+export function inboxSections(groups: readonly { state: RunState; runs: Run[] }[], runs: readonly Run[], shown: ReadonlySet<string>): Section[] {
+  return groups
+    .flatMap(({ state, runs: rows }): Section[] => {
+      if (state !== "needs-decision") return [{ id: state, state, runs: rows }];
+      const inReview = new Set(rows.filter((run) => chatFor(run, runs, shown)));
+      return [
+        { id: "in-review", state, runs: rows.filter((run) => inReview.has(run)) },
+        { id: state, state, runs: rows.filter((run) => !inReview.has(run)) },
+      ];
+    })
+    .filter((section) => section.runs.length);
 }
 
 /** Rows that open the review screen: a drafted review, or a review rule's run that is still queued or drafting. */
