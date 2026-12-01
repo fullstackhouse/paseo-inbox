@@ -212,8 +212,7 @@ describe("MCP tools", () => {
   describe("a replaced reviewer", () => {
     const KEY = "acme/shop#7";
     const RULE = "draft-review";
-    const why = `Another reviewer replaced you on ${KEY}, so you can't use the inbox tools or change its draft.`;
-    const current = (agent: string) => `${why} The current reviewer is agent ${agent}. Tell the human to open the review and use Reviewer chat to reach it.`;
+    const text = `Your review run on ${KEY} was replaced, so you can't use the inbox tools or change its draft. Tell the human to find this PR in the Inbox.`;
 
     /** Each start gets the next agent: agent-1 has drafted at head aaaaaaa111. */
     async function reviewed() {
@@ -241,8 +240,8 @@ describe("MCP tools", () => {
         now: () => later(clock++),
       });
       const draft = (agent: string) => callTool(inbox, reviews, agent, "inbox_review_draft", raw, NOW);
-      /** Every tool refuses `agent` with `text`, and neither runs nor drafts change. */
-      const refused = async (agent: string, text: string) => {
+      /** Every tool refuses `agent` with the same text, and neither runs nor drafts change. */
+      const refused = async (agent: string) => {
         const before = JSON.stringify([state, state.runs.map((run) => reviews.get(run.id))]);
         for (const [tool, args] of [["inbox_review_draft", raw], ["inbox_review_revise", { drop: ["c1"] }], ["inbox_pr", {}]] as const) {
           expect(await callTool(inbox, reviews, agent, tool, args, NOW)).toEqual({ isError: true, text });
@@ -254,10 +253,10 @@ describe("MCP tools", () => {
       return { inbox, reviews, flags, draft, refused, rerun: () => inbox.runNow(KEY, RULE), state: () => state, push: (sha: string) => (head = sha) };
     }
 
-    it("is refused after a Rerun, and the current one isn't", async () => {
+    it("is refused after a Rerun, and the new one isn't", async () => {
       const { rerun, refused, draft } = await reviewed();
       await rerun();
-      await refused("agent-1", current("agent-2"));
+      await refused("agent-1");
       expect((await draft("agent-2")).isError).toBeFalsy();
     });
 
@@ -268,17 +267,17 @@ describe("MCP tools", () => {
       expect((await draft("agent-1")).isError).toBeFalsy();
       expect(state().runs.map((run) => [run.version, run.state])).toEqual([["aaaaaaa111", "done"], ["bbbbbbb222", "needs-decision"]]);
       await rerun();
-      await refused("agent-1", current("agent-2"));
+      await refused("agent-1");
     });
 
-    it("is never named as its own replacement, even when its older run was touched last", async () => {
+    it("is still refused when its older run was touched last", async () => {
       const { inbox, rerun, refused, state, push } = await reviewed();
       const old = state().runs[0]!.id;
       push("bbbbbbb222");
       inbox.moved(old, "bbbbbbb222");
       await rerun();
       inbox.markHandedOff(old, "kuba", "https://github.com/x");
-      await refused("agent-1", current("agent-2"));
+      await refused("agent-1");
     });
 
     it("can work again once its review replaces the run that replaced it", async () => {
@@ -287,43 +286,36 @@ describe("MCP tools", () => {
       await inbox.poll();
       await draft("agent-2");
       inbox.moved(state().runs[0]!.id, "bbbbbbb222");
-      await refused("agent-2", current("agent-1"));
+      await refused("agent-2");
       expect((await draft("agent-1")).isError).toBeFalsy();
       await rerun();
-      await refused("agent-1", current("agent-3"));
+      await refused("agent-1");
     });
 
-    it("is pointed to the reviewer of a later push or round, not the one that replaced it", async () => {
+    it("is still refused after a later push or round", async () => {
       const { inbox, reviews, rerun, refused, draft, state, push } = await reviewed();
       await rerun();
       await draft("agent-2");
       push("ccccccc333");
       await inbox.poll();
-      await refused("agent-1", current("agent-3"));
+      await refused("agent-1");
       await draft("agent-3");
       const id = state().runs.at(-1)!.id;
       reviews.save({ ...reviews.get(id)!, postedUrl: "https://github.com/x" });
       await rerun();
       expect(state().runs.at(-1)).toMatchObject({ round: 2, agentId: "agent-4" });
-      await refused("agent-1", current("agent-4"));
+      await refused("agent-1");
     });
 
-    it("hears that the new one hasn't started only while it's due to", async () => {
+    it.each([
+      ["is queued", { ready: false }],
+      ["failed to start", { failStart: true }],
+      ["waits for a clone", { checkouts: false }],
+    ])("is refused while the new run %s", async (_state, change) => {
       const { rerun, refused, flags } = await reviewed();
-      flags.ready = false;
+      Object.assign(flags, change);
       await rerun();
-      await refused("agent-1", `${why} The new reviewer hasn't started yet. Tell the human to open the review and use Reviewer chat once it has.`);
-    });
-
-    it("hears why there's no current one", async () => {
-      const failed = await reviewed();
-      failed.flags.failStart = true;
-      await failed.rerun();
-      await failed.refused("agent-1", `${why} There is no current reviewer: its run is failed (could not start the agent: boom). Tell the human to check it in the Inbox.`);
-      const blocked = await reviewed();
-      blocked.flags.checkouts = false;
-      await blocked.rerun();
-      await blocked.refused("agent-1", `${why} There is no current reviewer: its run is no-checkout (no clone of acme/shop on this machine). Tell the human to check it in the Inbox.`);
+      await refused("agent-1");
     });
   });
 

@@ -1,6 +1,5 @@
 import type { AgentPermissionRequest, McpToolRef } from "@getpaseo/protocol/agent-types";
 import { assertQualifiedRefs, draftHeadline, MCP_SERVER, PR_TOOL, prContext, replaceDraft, REVIEW_TOOL, type PrDetails, ReviewInputSchema, REVISE_TOOL, ReviseInputSchema, reviseDraft, TOOLS } from "../shared/review";
-import type { Run } from "../shared/inbox";
 import { untrustedAllows } from "../shared/trust";
 import type { Inbox } from "./inbox";
 import type { ReviewStore } from "./reviews";
@@ -62,14 +61,6 @@ export interface ToolResult {
   isError?: boolean;
 }
 
-/** Why a replaced reviewer is refused, and where the human finds the current one. Two agents must not edit one draft. */
-function replacedMessage(current: Run): string {
-  const why = `Another reviewer replaced you on ${current.itemKey}, so you can't use the inbox tools or change its draft.`;
-  if (current.agentId) return `${why} The current reviewer is agent ${current.agentId}. Tell the human to open the review and use Reviewer chat to reach it.`;
-  if (current.state === "queued" || current.state === "running") return `${why} The new reviewer hasn't started yet. Tell the human to open the review and use Reviewer chat once it has.`;
-  return `${why} There is no current reviewer: its run is ${current.state}${current.reason ? ` (${current.reason})` : ""}. Tell the human to check it in the Inbox.`;
-}
-
 export async function callTool(
   inbox: Inbox,
   reviews: ReviewStore,
@@ -84,8 +75,9 @@ export async function callTool(
   try {
     const assignment = agentId ? inbox.assignment(agentId) : null;
     if (!assignment) throw new Error("Only agents started by paseo-inbox can use the inbox tools");
-    if ("replacedBy" in assignment) throw new Error(replacedMessage(assignment.replacedBy));
-    const { run } = assignment;
+    const { run, replaced } = assignment;
+    // Two agents must not edit one draft. Names no reviewer: the Inbox shows what became of the review.
+    if (replaced) throw new Error(`Your review run on ${run.itemKey} was replaced, so you can't use the inbox tools or change its draft. Tell the human to find this PR in the Inbox.`);
     const pr = inbox.item(run.itemKey)?.pr;
     if (name === PR_TOOL) {
       if (!pr || !details) throw new Error("The PR isn't available");
