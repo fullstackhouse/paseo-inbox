@@ -57,9 +57,9 @@ export { REVIEW_SCREEN } from "./nav";
 
 type Tab = "summary" | "walkthrough" | "since" | "files" | "description" | "github" | "comments" | "preview";
 
-/** Runs whose review draft is waiting for the human, newest first: the prev/next order. */
+/** Runs whose review draft is waiting for the human, oldest first: the prev/next order. The Inbox list sorts each section the same way, but this queue ignores its sections and filter chips. */
 export const reviewQueue = (runs: readonly Run[]) =>
-  runs.filter((run) => run.state === "needs-decision" && run.reason?.startsWith("review ")).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  runs.filter((run) => run.state === "needs-decision" && run.reason?.startsWith("review ")).sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
 
 const rpcSeverity = (severity: Severity) => severity ?? ("none" as const);
 const rpcChange = (change: CommentChange) => ("severity" in change ? { severity: rpcSeverity(change.severity) } : change);
