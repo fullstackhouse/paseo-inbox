@@ -600,12 +600,12 @@ export function whoseCounts(view: Pick<InboxView, "runs" | "items" | "me">): Rec
 
 export const STATE_ORDER: RunState[] = ["needs-decision", "running", "queued", "manual", "no-checkout", "failed", "stale", "done", "skipped"];
 
-/** Latest run per (item, rule), grouped by state in display order. */
+/** Latest run per (item, rule), grouped by state in display order, oldest first in each group so the list works FIFO. */
 export function groupRuns(runs: readonly Run[]): { state: RunState; runs: Run[] }[] {
   const latest = latestRuns(runs);
   return STATE_ORDER.map((state) => ({
     state,
-    runs: [...latest.values()].filter((run) => run.state === state).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    runs: [...latest.values()].filter((run) => run.state === state).sort((a, b) => a.updatedAt.localeCompare(b.updatedAt)),
   })).filter((group) => group.runs.length);
 }
 

@@ -309,6 +309,12 @@ describe("groupRuns", () => {
     ]);
     expect(needsDecisionCount(state.runs, new Set())).toBe(1);
   });
+
+  it("lists each group oldest first", () => {
+    const run = (id: string, updatedAt: string): Run => ({ id, itemKey: `o/r#${id}`, source: "review", rule: "draft-review", version: "a", state: "needs-decision", updatedAt });
+    const groups = groupRuns([run("new", later(9)), run("old", NOW), run("mid", later(4))]);
+    expect(groups[0]!.runs.map((each) => each.id)).toEqual(["old", "mid", "new"]);
+  });
 });
 
 describe("inboxSections", () => {
