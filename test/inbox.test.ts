@@ -315,6 +315,12 @@ describe("groupRuns", () => {
     const groups = groupRuns([run("new", later(9)), run("old", NOW), run("mid", later(4))]);
     expect(groups[0]!.runs.map((each) => each.id)).toEqual(["old", "mid", "new"]);
   });
+
+  it("orders by arrival, so a revised run keeps its place", () => {
+    const run = (id: string, createdAt: string | undefined, updatedAt: string): Run => ({ id, itemKey: `o/r#${id}`, source: "review", rule: "draft-review", version: "a", state: "needs-decision", ...(createdAt ? { createdAt } : {}), updatedAt });
+    const groups = groupRuns([run("revised", NOW, later(9)), run("second", later(2), later(3)), run("legacy", undefined, later(5))]);
+    expect(groups[0]!.runs.map((each) => each.id)).toEqual(["revised", "second", "legacy"]);
+  });
 });
 
 describe("inboxSections", () => {
