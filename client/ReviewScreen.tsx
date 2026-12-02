@@ -8,7 +8,7 @@ import { GitHubTab } from "./GitHubTab";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { fileAt, nextUnviewed, stepFile } from "../shared/filetree";
-import { addPr, DISMISSED, isMine, parsePrRef, restoreRun, reviewRunFor, runNow, skipRun, type Run } from "../shared/inbox";
+import { addPr, byArrival, DISMISSED, isMine, parsePrRef, restoreRun, reviewRunFor, runNow, skipRun, type Run } from "../shared/inbox";
 import {
   addReviewComment,
   deleteReviewComment,
@@ -57,9 +57,9 @@ export { REVIEW_SCREEN } from "./nav";
 
 type Tab = "summary" | "walkthrough" | "since" | "files" | "description" | "github" | "comments" | "preview";
 
-/** Runs whose review draft is waiting for the human, oldest first: the prev/next order. The Inbox list sorts each section the same way, but this queue ignores its sections and filter chips. */
+/** Runs whose review draft is waiting for the human, in arrival order: the prev/next order. The Inbox list sorts each section the same way, but this queue ignores its sections and filter chips. */
 export const reviewQueue = (runs: readonly Run[]) =>
-  runs.filter((run) => run.state === "needs-decision" && run.reason?.startsWith("review ")).sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
+  runs.filter((run) => run.state === "needs-decision" && run.reason?.startsWith("review ")).sort(byArrival);
 
 const rpcSeverity = (severity: Severity) => severity ?? ("none" as const);
 const rpcChange = (change: CommentChange) => ("severity" in change ? { severity: rpcSeverity(change.severity) } : change);
