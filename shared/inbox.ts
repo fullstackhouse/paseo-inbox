@@ -496,16 +496,29 @@ export function moveRun(state: State, fromId: string, version: string, now: stri
 
 // ---------- Prompt ----------
 
-export function preamble(pr: Pr): string {
+/** A GitHub App or bot account, not a person: `name[bot]`, `app/name`, or Copilot's coding agent. */
+export const isBotLogin = (login: string) => /\[bot\]$|^app\/|^copilot$/i.test(login);
+
+/** Someone other than the signed-in human and not a bot wrote the PR: a teammate or contributor. */
+export const byAnotherPerson = (pr: Pr, me: string | undefined) => Boolean(me && pr.author && !isMine(pr, me) && !isBotLogin(pr.author));
+
+export function preamble(pr: Pr, me?: string): string {
   return [
     `You were started by paseo-inbox for ${pr.url} at ${pr.headSha}.`,
     "Do not post to this PR until the human tells you to (a Send click on your ask counts): no reviews, comments, labels, pushes to its branch or merges.",
     "If you were asked for a review, save it with inbox_review_draft; the human posts it with Post. Create no ask for the draft: the Inbox and the chat's Review pill already put it in front of the human, so end with a short summary in chat.",
     "Otherwise end by creating one ask with your result and a Send action for each write to this PR you propose.",
+    ...(byAnotherPerson(pr, me)
+      ? [
+          `@${pr.author} wrote this PR and owns what is left on it: QA and its evidence, fixes, and follow-up work.`,
+          `Put each of those in the draft as a request to @${pr.author}. The human only reviews: never ask them to run or sign off QA, and don't start that work or offer it as an ask yourself.`,
+        ]
+      : []),
   ].join(" ");
 }
 
-export function renderPrompt(rule: Rule, pr: Pr): string {
+/** `me` is the signed-in GitHub login: a PR another person wrote gets the author-owns-it lines. */
+export function renderPrompt(rule: Rule, pr: Pr, me?: string): string {
   const values: Record<string, string> = {
     "pr.url": pr.url,
     "pr.number": String(pr.number),
@@ -514,7 +527,7 @@ export function renderPrompt(rule: Rule, pr: Pr): string {
     "pr.headSha": pr.headSha,
   };
   const body = rule.prompt.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (match, name: string) => values[name] ?? match);
-  return `${preamble(pr)}\n\n${body}`;
+  return `${preamble(pr, me)}\n\n${body}`;
 }
 
 /** `claude/claude-opus-5-5` passes through; `claude` stays the bare provider. */

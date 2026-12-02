@@ -282,6 +282,18 @@ describe("renderPrompt", () => {
   it("leaves unknown placeholders as they are", () => {
     expect(renderPrompt({ ...config().rules[0]!, prompt: "{{nope}}" }, pr()).endsWith("{{nope}}")).toBe(true);
   });
+  it("hands what is left on another person's PR to its author", () => {
+    const prompt = renderPrompt(config().rules[1]!, { ...pr(), author: "konrad" }, "jacek");
+    expect(prompt).toContain("@konrad wrote this PR and owns what is left on it");
+    expect(prompt).toContain("never ask them to run or sign off QA");
+  });
+  it("leaves the author lines out for the human's own PR, a bot's, or an unknown login", () => {
+    const owns = "owns what is left on it";
+    expect(renderPrompt(config().rules[1]!, { ...pr(), author: "Jacek" }, "jacek")).not.toContain(owns);
+    for (const author of ["dependabot[bot]", "app/copilot-swe-agent", "Copilot"]) expect(renderPrompt(config().rules[1]!, { ...pr(), author }, "jacek")).not.toContain(owns);
+    expect(renderPrompt(config().rules[1]!, { ...pr(), author: "konrad" })).not.toContain(owns);
+    expect(renderPrompt(config().rules[1]!, { ...pr(), author: "" }, "jacek")).not.toContain(owns);
+  });
 });
 
 describe("groupRuns", () => {

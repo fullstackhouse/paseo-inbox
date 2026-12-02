@@ -244,7 +244,7 @@ export class Inbox {
       this.commit(setRun(this.state, run.id, { state: "running", reason: undefined }, this.now()));
       try {
         const trust = this.deps.trust ? await this.deps.trust(pr, config) : { trusted: false, because: "no trust check" };
-        const started = await this.deps.start({ run, pr, cwd, provider: providerFor(rule, config), mode: modeFor(rule, config), prompt: renderPrompt(rule, pr), trusted: trust.trusted });
+        const started = await this.deps.start({ run, pr, cwd, provider: providerFor(rule, config), mode: modeFor(rule, config), prompt: renderPrompt(rule, pr, this.login ?? undefined), trusted: trust.trusted });
         this.commit(setRun(this.state, run.id, { agentId: started.agentId, workspaceId: started.workspaceId ?? undefined, trusted: trust.trusted, reason: trust.trusted ? undefined : `read-only run: ${trust.because}` }, this.now()));
       } catch (error) {
         // A rate limit passes on its own: keep the run queued for the next poll instead of failing it.
