@@ -117,7 +117,7 @@ function build({ ic, esc }) {
     const reason = o.noReason || quick ? '' : reasonLine(c)
     const label = o.btn || (quick ? postLabel(c) : 'Read review')
     const revising = c.revising
-    const main = revising ? '' : `<button type="button" class="ic-btn ic-btn-main ${quick || o.btn?.startsWith('Post') ? 'is-post' : ''}">${e(label)}</button>`
+    const main = revising ? '' : `<button type="button" class="ic-btn ic-btn-main ${label.startsWith('Post') ? 'is-post' : ''}">${e(label)}</button>`
     const body = revising
       ? `<div class="ic-revising">${ic('refresh-cw')}<span>The reviewer is revising this draft</span></div>`
       : `${since(c)}<div class="ic-excerpt">${e(c.excerpt)}</div>${checkList(c)}`

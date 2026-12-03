@@ -4,7 +4,7 @@
 // the view list and flow from the UI map, the cards from one file per area. This file only
 // says which files to read and which mockup modules draw the states. One module per area
 // (mockups-<area>.mjs), each exporting `(kit) => ({ A1: [{ id: 's1', caption, html, notes? }] })`;
-// mockups-example.mjs shows the contract. Views draw the proposal only; each open question in the
+// mockups-c.mjs is the contract in use. Views draw the proposal only; each open question in the
 // map gets a comparison page, filled by `(kit) => ({ Q1: [{ id: 's1', cells: { a, b } }] })`
 // drawn with kit.unmarked (exampleComparisons). Config hooks get `ctx.md` to render markdown:
 // no project text or HTML in this file.

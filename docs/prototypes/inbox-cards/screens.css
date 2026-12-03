@@ -623,3 +623,11 @@
 .ic-rtabs { padding: 0 20px; margin-top: 8px; }
 .ic-rbody { flex: 1; padding: 14px 20px; display: flex; flex-direction: column; gap: 10px; max-width: 760px; }
 .ic-rbar { display: flex; align-items: center; gap: 10px; padding: 10px 20px; border-top: 1px solid var(--border); background: var(--card); }
+.ic-rbar .ic-btn { flex: none; white-space: nowrap; }
+.ic-keys { gap: 4px; font-size: 11px; }
+.ic-keys kbd { margin-left: 4px; }
+.ic-cell-reset { border: 0; box-shadow: none; }
+.ka-cell > .ic-frame { border: 0; box-shadow: none; border-radius: 0; }
+.ic-right > .ic-toast, .ic-right-card > .ic-toast, .ic-dk > .ic-toast { bottom: 76px; }
+.ic-keys { flex-wrap: nowrap; white-space: nowrap; font-size: 10.5px; gap: 3px; padding-left: 10px; padding-right: 6px; }
+.ic-keys kbd { margin-left: 2px; padding: 0 3px; }
