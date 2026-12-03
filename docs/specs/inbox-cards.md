@@ -1,6 +1,6 @@
 # Inbox cards: decide drafted reviews one at a time
 
-Status: design (atlas). Nothing built.
+Status: atlas approved (2026-12-04). Nothing built.
 
 ## Context
 
