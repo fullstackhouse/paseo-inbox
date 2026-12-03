@@ -64,27 +64,11 @@ const FIX = {
   },
 }
 
-const CALL_FOR_CHECK = (c) => (c.since ? 2 : 0)
-const blockers = (c) => c.check.filter((x) => x.sev === 'blocker').length
-// The same rule for the cards and the split view: quick drafts post from the main button.
-function isQuick(c) {
-  return (c.verdict === 'approve' || c.verdict === 'comment') && c.conf >= 80 && !blockers(c) && c.lines <= 200 && c.checks !== 'fail' && !CALL_FOR_CHECK(c) && !c.newCommits
-}
-function reasonLine(c) {
-  if (c.newCommits) return 'New commits since this draft'
-  const parts = []
-  if (c.lines > 200) parts.push(`${c.lines} lines`)
-  if (blockers(c)) parts.push(`${blockers(c)} blocker${blockers(c) > 1 ? 's' : ''}`)
-  if (c.since) parts.push(`${c.since.commits} new commits`, c.since.call.toLowerCase())
-  if (c.checks === 'fail') parts.push('checks failing')
-  if (c.conf < 80) parts.push(`${c.conf}%`)
-  return parts.join(' · ')
-}
 const postLabel = (c) => (c.own ? 'Post comment' : `Post ${c.verdict}`)
 
-// States (marks on; every view is New, so none are set) plus the comparison rows, drawn with kit.unmarked.
+// States (every view is New, so no marks). No open questions remain, so no comparison rows.
 export function inboxCardStates(kit) {
-  return { ...build(kit).states, ...build(kit.unmarked).comparisons }
+  return build(kit).states
 }
 
 function build({ ic, esc }) {
@@ -113,14 +97,12 @@ function build({ ic, esc }) {
 
   // opts: btn (override label), noReason, hideChecks
   function card(c, o = {}) {
-    const quick = isQuick(c)
-    const reason = o.noReason || quick ? '' : reasonLine(c)
-    const label = o.btn || (quick ? postLabel(c) : 'Read review')
     const revising = c.revising
+    const label = o.btn || (c.newCommits ? 'Open review' : postLabel(c))
     const main = revising ? '' : `<button type="button" class="ic-btn ic-btn-main ${label.startsWith('Post') ? 'is-post' : ''}">${e(label)}</button>`
     const body = revising
       ? `<div class="ic-revising">${ic('refresh-cw')}<span>The reviewer is revising this draft</span></div>`
-      : `${since(c)}<div class="ic-excerpt">${e(c.excerpt)}</div>${checkList(c)}`
+      : `${c.newCommits ? `<div class="ic-revising">${ic('refresh-cw')}<span>New commits since this draft</span></div>` : ''}${since(c)}<div class="ic-excerpt">${e(c.excerpt)}</div>${checkList(c)}`
     const second = `<div class="ic-second"><button type="button" class="ic-link">Open review</button>${revising ? '' : '<button type="button" class="ic-link">Ask the reviewer</button>'}<button type="button" class="ic-iconbtn" aria-label="More">${ic('more-horizontal')}</button></div>`
     return {
       html: `<div class="ic-card${o.drag ? ' is-drag' : ''}">
@@ -134,7 +116,6 @@ function build({ ic, esc }) {
         ${second}
         ${o.drag ? `<div class="ic-stamp">${e(postLabel(c))}</div>` : ''}
       </div>`,
-      reason,
       main,
       revising,
     }
@@ -151,7 +132,7 @@ function build({ ic, esc }) {
   // The phone deck: top bar, card, Later + main button, optional toast / sheet.
   function deck(c, { left, undo = false, o = {}, extra = '', after = '' } = {}) {
     const k = card(c, o)
-    const bar = `<div class="ic-bar">${k.reason ? `<div class="ic-reasonline">${e(k.reason)}</div>` : ''}<div class="ic-btns"><button type="button" class="ic-btn ic-btn-later">Later</button>${k.main}</div></div>`
+    const bar = `<div class="ic-bar"><div class="ic-btns"><button type="button" class="ic-btn ic-btn-later">Later</button>${k.main}</div></div>`
     return phone(`${top(left, undo)}<div class="ic-stage">${k.html}</div>${bar}${after}`, extra)
   }
 
@@ -187,20 +168,17 @@ function build({ ic, esc }) {
       .map(([id, l]) => `<button type="button" role="tab"${id === tab ? ' aria-selected="true"' : ''}>${l} <span class="ic-count-n">${id === 'decide' ? rows.length : counts[id]}</span></button>`)
       .join('')
     const list = rows.length
-      ? rows.map(({ c, age }) => `<div class="ic-row${selected === c.n ? ' is-sel' : ''}"><div class="ic-row-top"><span class="ic-ref">${e(c.repo)}#${c.n}</span><span class="ic-tag ic-tag-${isQuick(c) ? 'quick' : 'read'}">${isQuick(c) ? 'quick' : 'read'}</span></div>
+      ? rows.map(({ c, age }) => `<div class="ic-row${selected === c.n ? ' is-sel' : ''}"><div class="ic-row-top"><span class="ic-ref">${e(c.repo)}#${c.n}</span></div>
           <div class="ic-row-title">${e(c.title)}</div><div class="ic-row-meta">${pill(c)}<span>${c.lines} lines · ${e(age)}</span></div></div>`).join('')
       : '<div class="ic-qempty">Nothing to decide</div>'
     return `<aside class="ic-queue"><div class="ic-qhead"><h1>Inbox</h1><span class="ic-muted">Cards</span></div><div class="ic-tabs" role="tablist">${tabs}</div><div class="ic-qlist">${list}</div>
       <div class="ic-keys"><kbd>J</kbd><kbd>K</kbd> move <kbd>P</kbd> post <kbd>L</kbd> later <kbd>O</kbd> GitHub <kbd>A</kbd> ask</div></aside>`
   }
-  const brief = (c) => {
-    const quick = isQuick(c)
-    return `<div class="ic-brief">
-      <div class="ic-brief-top">${pill(c)}<span class="ic-brief-reason">${e(c.reason)}</span>${quick ? '<span class="ic-tag ic-tag-quick">Quick</span>' : ''}</div>
-      ${quick ? '' : `<div class="ic-reasonline">${e(reasonLine(c))}</div>`}
-      ${c.check.length ? `<div class="ic-brief-check"><div class="ic-h">What to check</div>${c.check.map((x) => `<div class="ic-item"><span class="ic-dot ic-dot-${x.sev}"></span><div><code>${e(x.loc)}</code> ${e(x.text)}</div></div>`).join('')}</div>` : ''}
+  const brief = (c) => `<div class="ic-brief">
+      <div class="ic-brief-top">${pill(c)}<span class="ic-brief-reason">${e(c.reason)}</span></div>
+      ${c.newCommits ? `<div class="ic-reasonline">New commits since this draft</div>` : ''}
+      <div class="ic-brief-check"><div class="ic-h">What to check</div>${c.check.length ? c.check.map((x) => `<div class="ic-item"><span class="ic-dot ic-dot-${x.sev}"></span><div><code>${e(x.loc)}</code> ${e(x.text)}</div></div>`).join('') : `<div class="ic-none">${ic('check')}Nothing to check</div>`}</div>
     </div>`
-  }
   const SUMMARY = {
     198: ['Totals moved into one module. Discount, tax and rounding now run in a fixed order.', 'The order differs from cart.ts, so a cart can show one total and charge another. Refunds round per line and will not add up to the charge.'],
     212: ['Two typos fixed in docs/deploy.md and the staging variable renamed to DEPLOY_ENV.', 'Nothing else changes; the preview renders the guide as expected.'],
@@ -223,43 +201,17 @@ function build({ ic, esc }) {
 
   const emptyRight = `<div class="ic-done ic-done-wide"><div class="ic-bigicon is-ok">${ic('check-circle')}</div><h2>Nothing to decide</h2><div class="ic-muted">2 running · 1 queued</div><button type="button" class="ic-btn ic-btn-main is-post">Open list</button></div>`
 
-  // ── comparison fixtures: the three steps drawn per button behaviour ───
-  const Q1_STEPS = [FIX.quick, FIX.big, FIX.re]
-  const q1 = (mode) =>
-    Q1_STEPS.map((c, i) => ({
-      id: `s${i + 1}`,
-      cells: Object.fromEntries(
-        ['a', 'b', 'c'].map((opt) => {
-          if (opt === 'c') return [opt, deck(c, { left: `${4 - i} to decide` })]
-          const btn = opt === 'a' ? postLabel(c) : 'Open review'
-          return [opt, deck(c, { left: `${4 - i} to decide`, o: { btn, noReason: true } })]
-        }),
-      ),
-    }))
-
-  const q2 = () => {
-    // Step 1: the checkout rework is selected. Step 2: it was posted, the next row is selected.
-    const cardRight = (c, withToast) =>
-      `<div class="ic-right ic-right-card"><div class="ic-stage ic-stage-wide">${card(c).html}</div><div class="ic-bar"><div class="ic-reasonline">${e(card(c).reason)}</div><div class="ic-btns"><button type="button" class="ic-btn ic-btn-later">Later</button>${card(c).main}</div></div>${withToast || ''}</div>`
-    const after = [QUEUE[0], QUEUE[2], QUEUE[3]]
-    const t = toast('Posting request changes on #198 · Undo', { undo: false })
-    return [
-      { id: 's1', cells: { a: desk(`<div class="ic-split">${queue(198)}${cardRight(FIX.big)}</div>`), b: desk(`<div class="ic-split">${queue(198)}<div class="ic-right">${review(FIX.big)}</div></div>`) } },
-      { id: 's2', cells: { a: desk(`<div class="ic-split">${queue(187, 'decide', after)}${cardRight(FIX.re, t)}</div>`), b: desk(`<div class="ic-split">${queue(187, 'decide', after)}<div class="ic-right">${review(FIX.re)}${t}</div></div>`) } },
-    ]
-  }
-
   // ── states ───────────────────────────────────────────────────────────
   const states = {
     C1: [
-      { id: 's1', caption: 'Quick draft: docs approve at 94%', html: deck(FIX.quick, { left: '4 to decide' }),
+      { id: 's1', caption: 'Small draft: docs approve at 94%', html: deck(FIX.quick, { left: '4 to decide' }),
         notes: ['Main button posts the draft as drafted. Swipe right does the same; swipe left is Later.'] },
-      { id: 's2', caption: 'Big draft: request changes, 2 blockers', html: deck(FIX.big, { left: '3 to decide' }),
-        notes: ['The reason line says why the main button only opens the review.'] },
-      { id: 's3', caption: 'Re-review: since your review', html: deck(FIX.re, { left: '4 to decide' }) },
+      { id: 's2', caption: 'Big draft: request changes, 2 blockers, Post request changes', html: deck(FIX.big, { left: '3 to decide' }),
+        notes: ['The blockers sit under What to check; Post still posts the drafted verdict.'] },
+      { id: 's3', caption: 'Re-review: since your review, Post approve', html: deck(FIX.re, { left: '4 to decide' }) },
       { id: 's4', caption: 'Your own PR: Post comment', html: deck(FIX.own, { left: '1 to decide' }),
         notes: ['GitHub only takes a comment on your own PR.'] },
-      { id: 's5', caption: 'Dragging right on a quick card', html: deck(FIX.quick, { left: '4 to decide', o: { drag: true } }) },
+      { id: 's5', caption: 'Dragging right: the card shows Post approve', html: deck(FIX.quick, { left: '4 to decide', o: { drag: true } }) },
       { id: 's6', caption: 'Just posted: next card, toast counting down', html: deck(FIX.big, { left: '3 to decide', undo: true, after: toast('Posting approve on #212 · Undo', { undo: true }) }),
         notes: ['The toast waits 6 seconds, then the post goes through; Undo brings #212 back to the front.'] },
       { id: 's7', caption: 'New commits since the draft', html: deck({ ...FIX.quick, newCommits: true }, { left: '4 to decide' }),
@@ -269,7 +221,7 @@ function build({ ic, esc }) {
       { id: 's10', caption: 'The reviewer is revising this draft', html: deck({ ...FIX.big, revising: true }, { left: '3 to decide' }) },
     ],
     C2: [
-      { id: 's1', caption: 'Sheet on a quick approve draft', html: deck(FIX.quick, { left: '4 to decide', after: sheet([['check', 'Post as request changes'], ['check', 'Post as comment'], OPEN_GH, OPEN_CHAT, RERUN, '-', DISMISS]) }, ), },
+      { id: 's1', caption: 'Bottom sheet on an approve draft', html: deck(FIX.quick, { left: '4 to decide', after: sheet([['check', 'Post as request changes'], ['check', 'Post as comment'], OPEN_GH, OPEN_CHAT, RERUN, '-', DISMISS]) }, ), },
       { id: 's2', caption: 'On a draft with blockers: approving over them is flagged', html: deck(FIX.big, { left: '3 to decide', after: sheet([['check', 'Post as approve', undefined, 'Approving over 2 blockers'], ['check', 'Post as comment'], OPEN_GH, OPEN_CHAT, RERUN, '-', DISMISS]) }) },
       { id: 's3', caption: 'Your own PR: no verdict items', html: deck(FIX.own, { left: '1 to decide', after: sheet([OPEN_GH, OPEN_CHAT, RERUN, '-', DISMISS]) }) },
     ],
@@ -280,11 +232,11 @@ function build({ ic, esc }) {
     ],
     S1: [
       { id: 's1', caption: 'Checkout rework selected: brief band, Summary tab', html: split(198, rightFor(FIX.big)) },
-      { id: 's2', caption: 'A quick draft selected: P posts', html: split(212, rightFor(FIX.quick)),
-        notes: ['P posts quick drafts only; J/K or the arrows move; L is Later; O opens GitHub; A asks the reviewer.'] },
+      { id: 's2', caption: 'A small approve selected: Nothing to check, P posts', html: split(212, rightFor(FIX.quick)),
+        notes: ['P posts the drafted verdict; J/K or the arrows move; L is Later; O opens GitHub; A asks the reviewer.'] },
       { id: 's3', caption: 'To decide is empty', html: split(null, emptyRight, { rows: [] }) },
-      { id: 's4', caption: 'P on a draft that needs a read', html: split(198, rightFor(FIX.big), { tool: toast('Read this one first: 640 lines · 2 blockers. Post from the bottom bar.', { undo: false, countdown: false }) }) },
+      { id: 's4', caption: 'P on a stale draft', html: split(198, rightFor({ ...FIX.big, newCommits: true }), { tool: toast('#198 has new commits since this draft. Move the comments or re-draft first.', { undo: false, countdown: false }) }) },
     ],
   }
-  return { states, comparisons: { Q1: q1(), Q2: q2() } }
+  return { states }
 }

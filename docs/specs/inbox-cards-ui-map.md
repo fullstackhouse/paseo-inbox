@@ -16,7 +16,7 @@ No new menu entry. The sidebar's **Inbox** row opens the Inbox screen as today. 
 flowchart LR
   E1[E1 Inbox list] -->|Cards| C1
   C1[C1 Review card] -->|⋯| C2[C2 Card menu]
-  C1 -->|Read review| E2[E2 Review screen]
+  C1 -->|Open review| E2[E2 Review screen]
   E2 -->|posted / back| C1
   C1 -->|Post · Later · last card| C3[C3 Caught up]
   C3 -->|Open list| E1
@@ -38,20 +38,12 @@ Views: E1 Inbox list, E2 Review screen.
 
 ## Open questions
 
-- **Q1. What the big button (and swipe right) does on a card.** Story: four drafts wait; the owner is on a phone.
-  - **Steps.**
-    - A 14-line docs fix, Approve at 94%, no comments, checks green.
-    - A 640-line checkout rework, Request changes at 71%, 2 blockers.
-    - A re-review: 2 new commits since your review, the reviewer approves at 82% and says "Check 2 things".
-  - **(a) Always post the drafted verdict.** Same as Asks: one gesture for every card, Undo for 6 seconds. *Trade-off:* a swipe can post a 640-line approve nobody read.
-  - **(b) Always open the review.** The card only queues; posting happens in the review screen. *Trade-off:* the 14-line fix costs a screen change and a scroll.
-  - **(c) Post quick drafts, open the rest (recommended).** Quick = approve or comment, confidence 80% or more, no blockers, at most 200 changed lines, checks not failing, and on a re-review nothing left to check. Otherwise the button is **Read review** and the card says why. *Trade-off:* the button changes from card to card; the reason line has to make that obvious.
-- **Q2. What the right side of the desktop split view shows.** Story: at the desk, the owner works down the same queue.
-  - **Steps.**
-    - Select the checkout rework in the queue.
-    - Post it.
-  - **(a) The card, as on the phone.** Same brief and buttons; **Read review** opens the review screen full width. *Trade-off:* one more hop for every real read, on a screen that has the room.
-  - **(b) The review screen, headed by the card's brief (recommended).** The Summary tab opens under a brief band (verdict, reason, what to check); Files, Code tour and the rest are one tab away; J/K moves through the queue. *Trade-off:* the right pane is busier than an Asks card.
+None.
+
+## Decisions (map, 2026-12-04)
+
+1. **The big button and swipe right always post the drafted verdict**, with 6 seconds to Undo, as in Asks; the card shows the risk (blockers, size, checks) rather than gating it (A1).
+2. **The desktop split view's right side is the review screen, headed by the card's brief** (verdict, reason, What to check); J/K moves through the queue (A2).
 
 ## Later phases
 

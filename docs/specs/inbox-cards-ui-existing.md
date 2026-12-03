@@ -17,7 +17,7 @@ Map: [inbox-cards-ui-map.md](./inbox-cards-ui-map.md). Spec: [inbox-cards.md](./
 ## E2 Review screen (P1)
 
 - **Short.** The thorough review, unchanged in substance.
-- **Change.** Changed — opened from a card, its back arrow returns to the deck; posting from it brings up the next card; the header shows the card's reason line when the draft needs a read.
+- **Change.** Changed — opened from a card, its back arrow returns to the deck; posting from it brings up the next card.
 - **Extended.** Tabs, comments, Ask the reviewer and the bottom bar's Post work as today. Posting from here also waits 6 seconds with Undo when it came from the deck.
-- **Get here.** **Read review**, **Open review** or a comment on C1; the right side of S1.
-- **Variants.** Opened from a card, reason line in the header; after Post, back on the next card.
+- **Get here.** **Open review** or a comment on C1; the right side of S1.
+- **Variants.** Opened from a card; after Post, back on the next card.
