@@ -10,6 +10,8 @@ import { useOpenUrl } from "./openUrl";
 import { REVIEW_SCREEN } from "./ReviewScreen";
 import { ago, agoText, Chip, MONO, Pill, verdictColor } from "./ui";
 import { useInbox } from "./useInbox";
+import { InboxDeck } from "./InboxDeck";
+import { InboxSplit } from "./InboxSplit";
 import { useShownWorkspaceIds } from "./workspaces";
 
 export const INBOX_SCREEN = "inbox";
@@ -56,7 +58,36 @@ function FailureText({ theme, color, text, expanded, onToggle }: { theme: Plugin
   );
 }
 
-export function InboxScreen({ theme, layout, navigation }: PluginScreenProps) {
+/**
+ * How the Inbox screen opens, kept while the app runs: on a phone the cards (default) or the list, on a wide
+ * window the split view (default) or the list.
+ */
+let phoneView: "cards" | "list" = "cards";
+let wideView: "split" | "list" = "split";
+
+/** The Inbox screen: the cards on a phone, the split view on a wide window, or the list on either. */
+export function InboxScreen(props: PluginScreenProps) {
+  const { layout, params } = props;
+  const [phone, setPhone] = useState(phoneView);
+  const [wide, setWide] = useState(wideView);
+  // ⌘K "Go through drafted reviews one card at a time", also on a screen already open.
+  useEffect(() => {
+    if (params.view !== "cards") return;
+    phoneView = "cards";
+    wideView = "split";
+    setPhone("cards");
+    setWide("split");
+  }, [params.view]);
+  const show = (next: "cards" | "list") => {
+    if (layout.compact) setPhone((phoneView = next));
+    else setWide((wideView = next === "cards" ? "split" : "list"));
+  };
+  if (layout.compact && phone === "cards") return <InboxDeck theme={props.theme} layout={layout} navigation={props.navigation} onShowList={() => show("list")} />;
+  if (!layout.compact && wide === "split") return <InboxSplit {...props} onShowList={() => show("list")} />;
+  return <InboxList {...props} onShowCards={() => show("cards")} />;
+}
+
+function InboxList({ theme, layout, navigation, onShowCards }: PluginScreenProps & { onShowCards(): void }) {
   const { view, error, polling, refresh, pollNow } = useInbox();
   const shownWorkspaces = useShownWorkspaceIds();
   const rerun = useRpc(runNow);
@@ -238,6 +269,7 @@ export function InboxScreen({ theme, layout, navigation }: PluginScreenProps) {
             {failure ? null : (
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                 {draft ? <Pill theme={theme} color={verdictColor(theme, draft.verdict)}>{draft.verdict}</Pill> : null}
+                {run.state === "needs-decision" && run.putOffAt ? <Pill theme={theme} color={theme.colors.foregroundMuted} outlined>later</Pill> : null}
                 {ended ? <Pill theme={theme} color={toneColor(theme, ended.tone)} outlined={ended.tone === "muted"}>{ended.label}</Pill> : null}
                 {running ? <ActivityIndicator size="small" color={theme.colors.foregroundMuted} accessibilityLabel="Running" /> : null}
                 <Text style={{ ...muted, flex: 1 }} numberOfLines={2}>
@@ -276,6 +308,7 @@ export function InboxScreen({ theme, layout, navigation }: PluginScreenProps) {
   return (
     <ScrollView style={{ flex: 1, backgroundColor: theme.colors.surface0 }} contentContainerStyle={{ padding: pad, gap: 14, width: "100%", maxWidth: 900, alignSelf: "center" }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <Chip theme={theme} label={layout.compact ? "Cards" : "Split view"} accessibilityLabel={layout.compact ? "Show as cards" : "Show as split view"} onPress={onShowCards} />
         <Text style={{ ...muted, flex: 1 }}>{view?.lastPollAt ? `Polled ${agoText(view.lastPollAt)}` : "Not polled yet"}</Text>
         <Chip theme={theme} label={polling ? "Polling…" : "Poll now"} disabled={polling} onPress={() => void pollNow()} />
       </View>
