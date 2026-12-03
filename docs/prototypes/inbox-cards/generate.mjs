@@ -15,7 +15,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runAtlas } from './atlas.mjs'
-// import { EXAMPLE_ICONS, exampleComparisons, exampleStates } from './mockups-example.mjs'
+import { INBOX_CARD_ICONS, inboxCardStates } from './mockups-c.mjs'
 
 const OUT = path.dirname(fileURLToPath(import.meta.url))
 
@@ -30,14 +30,14 @@ runAtlas({
   // renders the cards with "mockups pending"; `overview: true` (one file at most) puts that
   // file's area-wide rules and decisions on the overview page instead of an area page.
   areaFiles: [
-    { file: 'inbox-cards-ui-deck.md', areas: ['C', 'S'], title: 'Cards and split view', mockups: false },
+    { file: 'inbox-cards-ui-deck.md', areas: ['C', 'S'], title: 'Cards and split view', mockups: true },
     { file: 'inbox-cards-ui-existing.md', areas: ['E'], title: 'Existing screens', mockups: false },
   ],
   // Stage 3: areas whose every card needs states (and every state a card).
-  mockupAreas: [],
-  frameLabel: '1440 desktop',
+  mockupAreas: ['C', 'S'],
+  frameLabel: '390 phone · 1200 desktop',
   // CSS variable → frame width it must fit; the atlas sets it to scale frames to the column.
-  frameScales: { '--ka-scale': 1444 },
-  icons: {},
-  states: [],
+  frameScales: { '--ka-scale': 1204, '--ic-ph-scale': 420 },
+  icons: INBOX_CARD_ICONS,
+  states: [inboxCardStates],
 })
