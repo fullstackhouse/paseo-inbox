@@ -6,7 +6,7 @@ Map: [inbox-cards-ui-map.md](./inbox-cards-ui-map.md). Spec: [inbox-cards.md](./
 
 - **Who.** The owner, deciding drafted reviews. Phone for C (390 px), desktop for S (about 1200 px).
 - **Queue.** Needs a decision, oldest arrival first, minus drafts put off with Later. Same count as the sidebar badge (which still counts put-off drafts).
-- **Quick or read.** A draft is *quick* when it approves or comments, at 80% confidence or more, with no blockers, at most 200 changed lines, checks not failing, and, on a re-review, nothing left to check. A quick draft's main button posts it; any other draft's main button is **Read review**, and the card names the reasons in its reason line ("640 lines · 2 blockers · 71%").
+- **Quick or read.** A draft is *quick* when it approves or comments, at 80% confidence or more, with no blockers, at most 200 changed lines, checks not failing, and, on a re-review, nothing left to check. A quick draft's main button posts it; any other draft's main button is **Read review**, and the card names what failed the rule in its reason line, in this order: "New commits since this draft", "checks failing", "640 lines", "2 blockers", "request changes", confidence when below 80% ("71%"), on a re-review "check 2 things". Example: "640 lines · 2 blockers · 71%".
 - **Posting.** Every Post waits 6 seconds behind a toast "Posting approve on #212 · Undo". The deck moves on at once; Undo brings the card back. After 6 seconds it goes through `inbox.review_post`, which still refuses a stale draft.
 - **Your own PR.** GitHub only takes a comment there, so the button reads **Post comment**.
 - **Feedback.** Errors arrive as a toast naming the PR, and the card comes back to the front of the deck.
@@ -22,7 +22,7 @@ Map: [inbox-cards-ui-map.md](./inbox-cards-ui-map.md). Spec: [inbox-cards.md](./
 - **Variants.**
   - Quick draft: Approve 94%, no comments, checks green; main button **Post approve**.
   - Big draft: Request changes 71%, 640 lines, 2 blockers; main button **Read review**, reason line names why.
-  - Re-review: Since your review (2 commits), "Check 2 things", your 3 earlier comments as fixed, pushed back, unanswered.
+  - Re-review: Approve 82%, Since your review (2 commits), "Check 2 things", main button **Read review**, your 3 earlier comments as fixed, pushed back, unanswered.
   - Your own PR: verdict *comment*, **Post comment**.
   - Dragging right on a quick card: the card tilts and shows "Post approve".
   - Just posted: the next card is up, toast "Posting approve on #212 · Undo" counting down.
@@ -62,7 +62,7 @@ Map: [inbox-cards-ui-map.md](./inbox-cards-ui-map.md). Spec: [inbox-cards.md](./
 
 - **Short.** The queue beside the selected review, at the desk.
 - **Change.** New.
-- **Extended.** Left: the queue column (resizable, width kept), tabs *To decide*, *In progress* (running, queued, in review), *Other* (failed, no checkout, done), with counts. Each row: repo#N, title, verdict pill, size and age, and a *read* or *quick* tag from the same rule as the cards. Right: the review screen for the selected draft, under a brief band with the verdict, the deciding reason, the reason line and What to check. The bottom bar posts as today. Posting or Later selects the next row. Keys: J/K or arrows move, P posts (quick drafts only; others need the bottom bar), L is Later, O opens on GitHub, A asks the reviewer.
+- **Extended.** Left: the queue column (resizable, width kept), tabs *To decide*, *In progress* (running, queued, in review), *Other* (failed, no checkout, done), with counts. Each row: repo#N, title, verdict pill, size and age, and a *read* or *quick* tag from the same rule as the cards. Right: the review screen for the selected draft, under a brief band with the verdict, the deciding reason, the reason line and What to check. The bottom bar holds Ask the reviewer, Later and Post (named for the verdict); Open on GitHub stays in the review header. Your own PR is tagged by the same rule (a comment at 80% or more is quick). Posting or Later selects the next row. Keys: J/K or arrows move, P posts (quick drafts only; others need the bottom bar), L is Later, O opens on GitHub, A asks the reviewer.
 - **Get here.** The Inbox row on a wide window.
 - **Shows.** Queue tabs and rows. Brief band. Review tabs (Summary first). Bottom bar with Post.
 - **Variants.**

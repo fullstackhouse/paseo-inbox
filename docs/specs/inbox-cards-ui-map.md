@@ -42,7 +42,7 @@ Views: E1 Inbox list, E2 Review screen.
   - **Steps.**
     - A 14-line docs fix, Approve at 94%, no comments, checks green.
     - A 640-line checkout rework, Request changes at 71%, 2 blockers.
-    - A re-review: 2 new commits since your review, the reviewer says "check 2 things".
+    - A re-review: 2 new commits since your review, the reviewer approves at 82% and says "Check 2 things".
   - **(a) Always post the drafted verdict.** Same as Asks: one gesture for every card, Undo for 6 seconds. *Trade-off:* a swipe can post a 640-line approve nobody read.
   - **(b) Always open the review.** The card only queues; posting happens in the review screen. *Trade-off:* the 14-line fix costs a screen change and a scroll.
   - **(c) Post quick drafts, open the rest (recommended).** Quick = approve or comment, confidence 80% or more, no blockers, at most 200 changed lines, checks not failing, and on a re-review nothing left to check. Otherwise the button is **Read review** and the card says why. *Trade-off:* the button changes from card to card; the reason line has to make that obvious.
