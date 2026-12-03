@@ -22,7 +22,7 @@ import { addToConfigFile, findClone } from "./server/checkouts";
 import { configPath, dataDir, expandCheckouts, loadConfig, StateStore } from "./server/store";
 import { callTool, permissionAnswer, withInboxTools } from "./server/tools";
 import { toolGrantSupport } from "./server/tool-grants";
-import { addCheckout, addPr, findCheckout, isUnconfigured, listInbox, parsePrRef, pollNow, restoreRun, runNow, SETTLED_STATES, skipRun, type Config } from "./shared/inbox";
+import { addCheckout, addPr, findCheckout, isUnconfigured, listInbox, parsePrRef, pollNow, putOffRun, restoreRun, runNow, SETTLED_STATES, skipRun, type Config } from "./shared/inbox";
 import { inboxSettings, readLegacyConfig } from "./shared/settings";
 import { decideTrust } from "./shared/trust";
 import {
@@ -394,6 +394,11 @@ export default function contribute(server: PluginServerContext) {
   server.handle(skipRun, async ({ itemKey, rule }, { paseo: api }) => {
     capture(api);
     await inbox.skip(itemKey, rule);
+    return { ok: true as const };
+  });
+  server.handle(putOffRun, ({ runId, putOff }, { paseo: api }) => {
+    capture(api);
+    inbox.putOff(runId, putOff);
     return { ok: true as const };
   });
 
