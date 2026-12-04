@@ -416,6 +416,21 @@ export class Inbox {
     this.commit(setRun(this.state, runId, { state: "needs-decision", reason }, this.now()));
   }
 
+  /**
+   * Later on a card (or its Undo): the run leaves the deck on every device and goes to the back of Needs
+   * a decision. Bookkeeping, so `updatedAt` stays; Undo of a run that has since moved on is a no-op.
+   */
+  putOff(runId: string, putOff: boolean): void {
+    const run = this.run(runId);
+    if (!run) throw new Error("This review is no longer in the inbox");
+    if (!putOff) {
+      if (run.putOffAt) this.commit(patchRun(this.state, runId, { putOffAt: undefined }));
+      return;
+    }
+    if (run.state !== "needs-decision") throw new Error("Only a review waiting on your decision can be put off");
+    this.commit(patchRun(this.state, runId, { putOffAt: this.now() }));
+  }
+
   /** A review draft was saved: the human has something to decide on, even if the agent is still finishing. */
   markDrafted(runId: string, reason: string): void {
     this.commit(setRun(this.state, runId, { state: "needs-decision", reason }, this.now()));
@@ -462,7 +477,7 @@ export class Inbox {
 }
 
 /** Bookkeeping that isn't news about the run, so `updatedAt` (which orders runs) stays. */
-const patchRun = (state: State, id: string, patch: Pick<Run, "takenOver" | "workspaceArchived">): State => ({
+const patchRun = (state: State, id: string, patch: Pick<Run, "takenOver" | "workspaceArchived" | "putOffAt">): State => ({
   ...state,
   runs: state.runs.map((run) => (run.id === id ? { ...run, ...patch } : run)),
 });

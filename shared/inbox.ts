@@ -126,6 +126,8 @@ export const RunSchema = z.object({
   earlierChats: z.array(ChatSchema).optional(),
   /** Its workspace was archived (or found gone) because a newer run of the same PR and rule replaced it. */
   workspaceArchived: z.boolean().optional(),
+  /** Put off with Later on the cards: off the deck on every device, at the back of Needs a decision. */
+  putOffAt: z.string().optional(),
 });
 export type Run = z.infer<typeof RunSchema>;
 
@@ -469,7 +471,8 @@ export function reopen(state: State, config: Config, run: Run, ask: { at: string
   if (!item) return state;
   const why = `review requested again${ask.by ? ` by @${ask.by}` : ""}`;
   const head = item.pr.headSha;
-  if (run.version === head && draft && !draft.posted) return setRun(state, run.id, { state: "needs-decision", reason: `${why}${DRAFT_BACK}` }, now);
+  // Asked again is news: a draft put off earlier comes back onto the cards.
+  if (run.version === head && draft && !draft.posted) return setRun(state, run.id, { state: "needs-decision", reason: `${why}${DRAFT_BACK}`, putOffAt: undefined }, now);
   const atHead = state.runs.some((candidate) => candidate.itemKey === run.itemKey && candidate.rule === run.rule && candidate.version === head);
   const round = atHead ? latestRound(state, run.itemKey, run.rule, head) + 1 : 1;
   return requeue(state, config, run.itemKey, run.rule, now, { round, reason: why, source: run.source });
@@ -485,6 +488,8 @@ export function moveRun(state: State, fromId: string, version: string, now: stri
   const id = runId(from.itemKey, from.rule, version);
   const moved: Run = { ...from, id, version, state: "needs-decision", reason: `review moved to ${version.slice(0, 7)} from ${from.version.slice(0, 7)}`, updatedAt: now };
   delete moved.round;
+  // Moving the comments is the human working on it, so it is back on the cards.
+  delete moved.putOffAt;
   // A run already at the new head is replaced; its chat may be the one the human has open.
   const replaced = state.runs.find((run) => run.id === id);
   if (replaced) moved.earlierChats = [...(from.earlierChats ?? []), ...chatsOf(replaced)];
@@ -568,6 +573,8 @@ export const findCheckout = defineRpc({ name: "inbox.checkout_find", input: z.ob
 /** Adds `repo → path` to the legacy inbox.json. With settings in use, the client saves settings itself (servers can't write them). */
 export const addCheckout = defineRpc({ name: "inbox.checkout_add", input: z.object({ repo: z.string(), path: z.string() }), output: z.object({ ok: z.literal(true) }) });
 export const pollNow = defineRpc({ name: "inbox.poll_now", input: z.object({}), output: InboxViewSchema });
+/** Later on a card (`putOff: true`) or its Undo (`false`). Only a run waiting on a decision can be put off. */
+export const putOffRun = defineRpc({ name: "inbox.put_off", input: z.object({ runId: z.string(), putOff: z.boolean() }), output: z.object({ ok: z.literal(true) }) });
 
 // ---------- View helpers ----------
 
@@ -603,13 +610,21 @@ export const STATE_ORDER: RunState[] = ["needs-decision", "running", "queued", "
 /** Oldest first by when the run arrived (runs saved before `createdAt` existed fall back to `updatedAt`), so revising a draft doesn't send it to the back. */
 export const byArrival = (a: Run, b: Run) => (a.createdAt ?? a.updatedAt).localeCompare(b.createdAt ?? b.updatedAt);
 
-/** Latest run per (item, rule), grouped by state in display order, in arrival order in each group so the list works FIFO. */
+/** Arrival order, with runs put off (Later on the cards) at the back in the order they were put off. */
+export function laterLast(runs: readonly Run[], putOff: (run: Run) => boolean = (run) => Boolean(run.putOffAt)): Run[] {
+  // One put off on this device that the server doesn't show yet is the latest.
+  const at = (run: Run) => run.putOffAt ?? "\uffff";
+  const later = runs.filter(putOff).sort((a, b) => at(a).localeCompare(at(b)));
+  return [...runs.filter((run) => !putOff(run)).sort(byArrival), ...later];
+}
+
+/** Latest run per (item, rule), grouped by state in display order, in arrival order in each group so the list works FIFO. Put-off decisions go last. */
 export function groupRuns(runs: readonly Run[]): { state: RunState; runs: Run[] }[] {
   const latest = latestRuns(runs);
-  return STATE_ORDER.map((state) => ({
-    state,
-    runs: [...latest.values()].filter((run) => run.state === state).sort(byArrival),
-  })).filter((group) => group.runs.length);
+  return STATE_ORDER.map((state) => {
+    const rows = [...latest.values()].filter((run) => run.state === state);
+    return { state, runs: state === "needs-decision" ? laterLast(rows) : rows.sort(byArrival) };
+  }).filter((group) => group.runs.length);
 }
 
 /**

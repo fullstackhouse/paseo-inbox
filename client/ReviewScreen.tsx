@@ -1,4 +1,5 @@
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
+import { useToast } from "@getpaseo/plugin/client/ui";
 import { useRpc } from "@getpaseo/plugin/client";
 import { useQuery } from "@tanstack/react-query";
 import { deployRefetch, getPrDeployments, getPrUpstream } from "../shared/upstream";
@@ -34,8 +35,12 @@ import {
   type PrFile,
   type ReviewDraft,
   type Severity,
+  type Verdict,
 } from "../shared/review";
 import { reviewRecap, type Recap } from "../shared/recap";
+import { cardBrief, staleText, verdictWords } from "../shared/deck";
+import { useDeckActions } from "./deckActions";
+import { BriefBand } from "./ReviewBrief";
 import { reanchorReview, type Since } from "../shared/rereview";
 import { RecapView, showsRecap, SINCE_FROM } from "./Recap";
 import { askMessage } from "../shared/selection";
@@ -44,7 +49,7 @@ import { HandoffPanel, PreviewPane } from "./Decide";
 import { FileDiff, type DiffActions } from "./FileDiff";
 import { FileIndex } from "./FileIndex";
 import { Markdown } from "./Markdown";
-import { openReviewerChat } from "./nav";
+import { openReviewerChat, openScreen } from "./nav";
 import { PrPreview } from "./PrPreview";
 import { SelectionAsk } from "./SelectionAsk";
 import { useOpenUrl } from "./openUrl";
@@ -75,7 +80,23 @@ function ageLabel(what: string, iso: string): string {
   return `${what} ${agoText(iso)}`;
 }
 
-export function ReviewScreen({ theme, layout, navigation, params, setTitle }: PluginScreenProps) {
+/**
+ * The split view's hold on the review it shows on the right: the queue on the left moves between reviews, the
+ * brief band heads the screen, and the bottom bar posts (after the deck's wait) or puts the draft off.
+ */
+export interface SplitHooks {
+  onPost(verdict: Verdict): void;
+  onLater(): void;
+  /** Bumped by the A key: opens Ask about the summary. */
+  askSignal: number;
+  /** Bumped by the P key: posts the drafted verdict, or says why it can't. */
+  postSignal: number;
+}
+
+/** Where the deck's cards screen lives; the review screen goes back there after a post that came from a card. */
+const INBOX_SCREEN = "inbox";
+
+export function ReviewScreen({ theme, layout, navigation, params, setTitle, split }: PluginScreenProps & { split?: SplitHooks }) {
   const { view, refresh } = useInbox(10_000);
   const [runId, setRunId] = useState(params.runId ?? "");
   useEffect(() => setRunId(params.runId ?? ""), [params.runId]);
@@ -118,6 +139,10 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle }: Pl
   const [handingOff, setHandingOff] = useState(false);
   const [askingSummary, setAskingSummary] = useState(false);
   const openUrl = useOpenUrl();
+  // Opened from a card: Post waits 6 seconds with Undo, like the card's, and brings the next card up.
+  const fromDeck = params.from === "deck" && !split;
+  const deckActions = useDeckActions();
+  const toast = useToast();
 
   const [draft, setDraft] = useState<ReviewDraft | null>(null);
   const [details, setDetails] = useState<PrDetails | null>(null);
@@ -184,7 +209,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle }: Pl
     setNotice(carried.current);
     carried.current = null;
     setTab("summary");
-    setAskingSummary(false);
+    setAskingSummary(params.ask === "summary");
     setOpenFiles(new Set());
     setClosedChapters(new Set());
     setCurrent(null);
@@ -433,6 +458,32 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle }: Pl
     const timer = setTimeout(() => jumping() && scrollToFile(jump.current!.path), 60);
     return () => clearTimeout(timer);
   });
+  /** A comment's file from What to check: the Files tab, scrolled to it. */
+  const openFile = (path: string) => {
+    setTab("files");
+    jumpTo(path);
+  };
+  // Opened from a card's comment (`{ file }`): straight to that file once the diff is in.
+  const fileParam = params.file;
+  const jumpedTo = useRef<string | null>(null);
+  useEffect(() => {
+    if (!fileParam || !details || detailsFor !== itemKey || jumpedTo.current === `${runId} ${fileParam}`) return;
+    jumpedTo.current = `${runId} ${fileParam}`;
+    openFile(fileParam);
+  }, [fileParam, details, detailsFor, itemKey, runId]);
+  // The split view's A and P keys.
+  const askSignal = split?.askSignal ?? 0;
+  useEffect(() => {
+    if (!askSignal) return;
+    setTab("summary");
+    setAskingSummary(true);
+  }, [askSignal]);
+  const postSignal = split?.postSignal ?? 0;
+  useEffect(() => {
+    if (!postSignal || !split || !draft || draft.postedUrl || !pr) return;
+    if (stale) toast.show(staleText(pr.number));
+    else split.onPost(effectiveVerdict(draft, own));
+  }, [postSignal]);
 
   // Desktop keys for the Files tab: j/k next/previous file, v ticks the file on screen.
   const keys = useRef<(key: string) => boolean>(() => false);
@@ -540,6 +591,8 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle }: Pl
       })
       .catch(fail);
   keys.current = (key) => {
+    // Beside the split view's queue, j/k move through the queue instead.
+    if (split && (key === "j" || key === "k")) return false;
     if (tab !== "files" || !details) return false;
     if (key === "j" || key === "k") {
       jumpTo(stepFile(paths, currentRef.current, key === "j" ? 1 : -1));
@@ -628,9 +681,9 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle }: Pl
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <Text style={{ ...muted, flex: 1 }} numberOfLines={1}>
               {pr.repo}#{pr.number}
-              {queue.length > 1 && position >= 0 ? `  ·  ${position + 1} of ${queue.length}` : ""}
+              {!split && queue.length > 1 && position >= 0 ? `  ·  ${position + 1} of ${queue.length}` : ""}
             </Text>
-            {queue.length > 1 ? (
+            {!split && queue.length > 1 ? (
               <>
                 <Chip theme={theme} label="‹" accessibilityLabel="Previous review" disabled={position <= 0} onPress={() => goTo(-1)} />
                 <Chip theme={theme} label="›" accessibilityLabel="Next review" disabled={position < 0 || position >= queue.length - 1} onPress={() => goTo(1)} />
@@ -686,6 +739,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle }: Pl
               <Chip theme={theme} active label={busy === "restore" ? "Restoring…" : "Restore"} disabled={Boolean(busy)} onPress={() => void restore()} />
             </View>
           ) : null}
+          {split && draft && verdict && !draft.postedUrl ? <BriefBand theme={theme} verdict={verdict} draft={draft} brief={cardBrief(draft)} stale={stale} onOpen={(item) => openFile(item.where.replace(/:\d+$/, ""))} /> : null}
           {notice ? <Text style={{ color: theme.colors.statusSuccess, fontSize: 13 }}>{notice}</Text> : null}
           {error ? <Text style={{ color: theme.colors.statusDanger, fontSize: 13 }}>{error}</Text> : null}
         </View>
@@ -973,32 +1027,63 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle }: Pl
               <Chip theme={theme} label={busy === "done" ? "…" : next ? "Dismiss, next" : "Dismiss"} disabled={Boolean(busy)} style={small} textStyle={{ fontSize: 12 }} onPress={() => void done()} />
             </View>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+              {split && editable ? (
+                <Pressable accessibilityRole="button" onPress={() => { setTab("summary"); setAskingSummary(true); }} style={{ borderWidth: 1, borderColor: theme.colors.border, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10 }}>
+                  <Text style={{ color: theme.colors.foreground, fontWeight: "600", fontSize: 14 }}>Ask the reviewer</Text>
+                </Pressable>
+              ) : null}
               <Text style={{ ...muted, flex: 1 }} numberOfLines={2}>
                 {stale ? `Posts on ${draft.version.slice(0, 7)}, where it was drafted; GitHub marks comments outdated where the code changed since. ` : ""}{`${live.length} comment${live.length === 1 ? "" : "s"}${folded ? ` (${folded} in the body)` : ""}${draft.comments.length > live.length ? ` · ${draft.comments.length - live.length} dropped` : ""}`}
               </Text>
-              {/* Most reviews end with the post, so Post & archive leads; plain Post keeps the reviewer to talk to. */}
-              {run.workspaceId ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Post the review to GitHub as ${verdict} and keep the workspace`}
-                  disabled={!editable || Boolean(busy)}
-                  onPress={() => void submit(false)}
-                  style={{ borderWidth: 1, borderColor: theme.colors.border, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10, opacity: !editable || busy ? 0.5 : 1 }}
-                >
-                  <Text style={{ color: theme.colors.foreground, fontWeight: "600", fontSize: 14 }}>{busy === "post" ? "Posting…" : "Post"}</Text>
-                </Pressable>
-              ) : null}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={run.workspaceId ? `Post the review to GitHub as ${verdict} and archive the workspace` : `Post the review to GitHub as ${verdict}`}
-                disabled={!editable || Boolean(busy)}
-                onPress={() => void submit(Boolean(run.workspaceId))}
-                style={{ backgroundColor: verdictColor(theme, verdict), paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, opacity: !editable || busy ? 0.5 : 1 }}
-              >
-                <Text style={{ color: theme.colors.accentForeground, fontWeight: "600", fontSize: 14 }}>
-                  {busy === "post-archive" ? "Posting…" : run.workspaceId ? "Post & archive" : `Post as ${verdict}`}
-                </Text>
-              </Pressable>
+              {split || (fromDeck && !stale) ? (
+                <>
+                  {split ? (
+                    <Pressable accessibilityRole="button" accessibilityLabel="Later" disabled={!editable} onPress={split.onLater} style={{ borderWidth: 1, borderColor: theme.colors.border, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10, opacity: editable ? 1 : 0.5 }}>
+                      <Text style={{ color: theme.colors.foreground, fontWeight: "600", fontSize: 14 }}>Later</Text>
+                    </Pressable>
+                  ) : null}
+                  {/* Waits 6 seconds with Undo, then posts and archives, as the card's button does. A stale draft waits for Move or Re-draft above. */}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Post the review to GitHub as ${verdict} in 6 seconds`}
+                    disabled={!editable || Boolean(busy) || stale}
+                    onPress={() => {
+                      if (split) return split.onPost(verdict);
+                      deckActions.postLater(run, pr.number, verdict);
+                      openScreen({ screenId: INBOX_SCREEN, params: { view: "cards" } });
+                    }}
+                    style={{ backgroundColor: verdictColor(theme, verdict), paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, opacity: !editable || busy || stale ? 0.5 : 1 }}
+                  >
+                    <Text style={{ color: theme.colors.accentForeground, fontWeight: "600", fontSize: 14 }}>Post {verdictWords(verdict)}</Text>
+                  </Pressable>
+                </>
+              ) : (
+                <>
+                  {/* Most reviews end with the post, so Post & archive leads; plain Post keeps the reviewer to talk to. */}
+                  {run.workspaceId ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Post the review to GitHub as ${verdict} and keep the workspace`}
+                      disabled={!editable || Boolean(busy)}
+                      onPress={() => void submit(false)}
+                      style={{ borderWidth: 1, borderColor: theme.colors.border, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10, opacity: !editable || busy ? 0.5 : 1 }}
+                    >
+                      <Text style={{ color: theme.colors.foreground, fontWeight: "600", fontSize: 14 }}>{busy === "post" ? "Posting…" : "Post"}</Text>
+                    </Pressable>
+                  ) : null}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={run.workspaceId ? `Post the review to GitHub as ${verdict} and archive the workspace` : `Post the review to GitHub as ${verdict}`}
+                    disabled={!editable || Boolean(busy)}
+                    onPress={() => void submit(Boolean(run.workspaceId))}
+                    style={{ backgroundColor: verdictColor(theme, verdict), paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, opacity: !editable || busy ? 0.5 : 1 }}
+                  >
+                    <Text style={{ color: theme.colors.accentForeground, fontWeight: "600", fontSize: 14 }}>
+                      {busy === "post-archive" ? "Posting…" : run.workspaceId ? "Post & archive" : `Post as ${verdict}`}
+                    </Text>
+                  </Pressable>
+                </>
+              )}
             </View>
           </View>
         </View>

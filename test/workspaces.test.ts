@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyWorkspaceChange, idsWhere, isShown, isSnoozed } from "../shared/workspaces";
+import { applyWorkspaceChange, idsWhere, isShown, isSnoozed, isWorking } from "../shared/workspaces";
 
 describe("idsWhere", () => {
   it("keeps workspaces with snoozedAt set", () => {
@@ -14,6 +14,10 @@ describe("idsWhere", () => {
   it("keeps workspaces in the sidebar: not background, not being archived", () => {
     const ids = idsWhere([{ id: "a" }, { id: "b", background: false, archivingAt: null }, { id: "c", background: true }, { id: "d", archivingAt: "2026-11-09T10:00:00Z" }], isShown);
     expect([...ids]).toEqual(["a", "b"]);
+  });
+
+  it("keeps workspaces where an agent is working", () => {
+    expect([...idsWhere([{ id: "a", status: "running" }, { id: "b", status: "done" }, { id: "c" }], isWorking)]).toEqual(["a"]);
   });
 });
 

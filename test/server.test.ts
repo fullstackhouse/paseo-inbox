@@ -237,6 +237,23 @@ describe("Inbox", () => {
     expect(inbox.view().drafts).toEqual([]);
   });
 
+  it("puts off a decision and takes it back, keeping the run's place in time, and saves it", async () => {
+    const { inbox, saved } = harness({ review: [pr()] });
+    await inbox.poll();
+    const id = saved().runs[0]!.id;
+    expect(() => inbox.putOff(id, true)).toThrow(/Only a review waiting on your decision/);
+    inbox.markDrafted(id, "review drafted: approve · 90% · no inline comments");
+    const updatedAt = saved().runs[0]!.updatedAt;
+    inbox.putOff(id, true);
+    expect(saved().runs[0]).toMatchObject({ state: "needs-decision", updatedAt });
+    expect(saved().runs[0]!.putOffAt).toBeTruthy();
+    expect(inbox.view().runs[0]!.putOffAt).toBe(saved().runs[0]!.putOffAt);
+    inbox.putOff(id, false);
+    expect(JSON.parse(JSON.stringify(saved().runs[0]))).not.toHaveProperty("putOffAt");
+    expect(saved().runs[0]!.updatedAt).toBe(updatedAt);
+    expect(() => inbox.putOff("gone", true)).toThrow(/no longer in the inbox/);
+  });
+
   it("lists the rules that draft reviews, and none for an invalid config", () => {
     expect(harness({}).inbox.view().reviewRules).toEqual(["draft-review"]);
     const invalid = harness({}, { loadConfig: () => { throw new Error("bad"); } });
