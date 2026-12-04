@@ -44,16 +44,12 @@ flowchart LR
     - She changes the verdict and posts.
   - **(a) A chip row above the Post button.** As today: approve / comment / request-changes chips, plus Hand off and Dismiss on the same row. *Trade-off:* two footer rows; the verdict shows twice.
   - **(b) A split Post button (recommended).** "Post approve" with a caret that opens approve / comment / request changes; one footer row. *Trade-off:* changing the verdict is two clicks instead of one.
-- **Q3. Which tabs the review keeps.** Story: Ola checks CI and the PR description before posting.
-  - **Steps.**
-    - Ola looks at the tab bar.
-    - She opens the PR's description and checks.
-  - **(a) Seven tabs.** As today: Summary, Code tour, Files, Description, Checks & activity, Your comments, Preview. *Trade-off:* a wrapping chip bar; Preview duplicates the footer.
-  - **(b) Five tabs (recommended).** Summary, Code tour, Files, Comments, GitHub (description, checks and activity on one page). Preview opens from the footer's comment count. *Trade-off:* description and checks share a scrolling page.
 
 ## Decisions (2026-12-04)
 
 1. **Shortcuts live in button tooltips and a "?" sheet; the legend under the queue goes** (Q4, A4). Hovering Post shows "Post (P)"; `?` lists every key.
+
+2. **Five tabs: Summary, Code tour, Files, Comments, GitHub** (Q3, A3). GitHub holds the description, checks and activity on one page; Preview opens from the footer's comment count.
 
 ## Later phases (scope only)
 
