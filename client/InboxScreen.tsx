@@ -5,8 +5,10 @@ import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 
 import { addCheckout, addPr, bulkPostable, chatFor, doneStatus, drafted, failureStatus, findCheckout, type DoneTone, groupRuns, inboxSections, isMine, isUnconfigured, listedRuns, matchesQuery, SETTLED_STATES, whoseCounts, type Whose, opensReview, parsePrRef, runNow, runningDetail, skipRun, type Run, type SectionId } from "../shared/inbox";
 import { postReview } from "../shared/review";
 import { inboxSettings } from "../shared/settings";
+import { Avatar } from "./Avatar";
 import { openReviewerChat, openScreen } from "./nav";
 import { useOpenUrl } from "./openUrl";
+import { VerdictPill } from "./ReviewBrief";
 import { REVIEW_SCREEN } from "./ReviewScreen";
 import { ago, agoText, Chip, MONO, Pill, verdictColor } from "./ui";
 import { useInbox } from "./useInbox";
@@ -205,6 +207,9 @@ function InboxList({ theme, layout, navigation, onShowCards }: PluginScreenProps
   const Row = ({ run }: { run: Run }) => {
     const pr = view?.items[run.itemKey]?.pr;
     const draft = drafted(run);
+    const verdict = view?.postable?.[run.id];
+    // The verdict pill carries the confidence, so the detail drops its leading "80% · ".
+    const showsConfidence = Boolean(draft && run.state === "needs-decision" && verdict && draft.confidence !== null);
     const key = `${run.itemKey}|${run.rule}`;
     const rowBusy = busy === key || Boolean(busy?.startsWith(`${key}:`));
     const open = () => {
@@ -217,7 +222,7 @@ function InboxList({ theme, layout, navigation, onShowCards }: PluginScreenProps
     const running = run.state === "running";
     const ended = doneStatus(run);
     const failure = failureStatus(run);
-    const detail = draft ? draft.detail : ended ? (ended.detail ?? run.rule) : running ? runningDetail(run, view) : clone ? `Found a clone at ${clone}` : run.state === "no-checkout" && pr ? `No clone of ${pr.repo} on this machine. Add one under Settings → Inbox → Repos on this machine.` : (run.reason ?? run.rule);
+    const detail = draft ? (showsConfidence ? draft.detail.replace(/^\d+% · ?/, "") : draft.detail) : ended ? (ended.detail ?? run.rule) : running ? runningDetail(run, view) : clone ? `Found a clone at ${clone}` : run.state === "no-checkout" && pr ? `No clone of ${pr.repo} on this machine. Add one under Settings → Inbox → Repos on this machine.` : (run.reason ?? run.rule);
     const checked = picked.has(run.id);
     const chat = navigation ? chatFor(run, view?.runs ?? [], shownWorkspaces) : null;
     const openChat = () => {
@@ -249,6 +254,7 @@ function InboxList({ theme, layout, navigation, onShowCards }: PluginScreenProps
           <Pressable accessibilityRole={tappable ? "button" : undefined} disabled={!tappable} onPress={open} style={({ pressed }) => ({ flex: 1, minWidth: 0, gap: 4, opacity: pressed ? 0.6 : 1 })}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
               <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 }}>
+                <Avatar theme={theme} login={pr?.author ?? ""} size={20} />
                 <Text style={{ ...muted, fontFamily: MONO, fontSize: 12, flexShrink: 1 }} numberOfLines={1}>
                   {run.itemKey.replace(/^[^/]+\//, "")}
                   {pr?.author && !isMine(pr, view?.me) ? `  ·  ${pr.author}` : ""}
@@ -268,7 +274,9 @@ function InboxList({ theme, layout, navigation, onShowCards }: PluginScreenProps
             </Text>
             {failure ? null : (
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                {draft ? <Pill theme={theme} color={verdictColor(theme, draft.verdict)}>{draft.verdict}</Pill> : null}
+                {draft ? (
+                  showsConfidence && verdict && draft.confidence !== null ? <VerdictPill theme={theme} verdict={verdict} confidence={draft.confidence} /> : <Pill theme={theme} color={verdictColor(theme, draft.verdict)}>{draft.verdict}</Pill>
+                ) : null}
                 {run.state === "needs-decision" && run.putOffAt ? <Pill theme={theme} color={theme.colors.foregroundMuted} outlined>later</Pill> : null}
                 {ended ? <Pill theme={theme} color={toneColor(theme, ended.tone)} outlined={ended.tone === "muted"}>{ended.label}</Pill> : null}
                 {running ? <ActivityIndicator size="small" color={theme.colors.foregroundMuted} accessibilityLabel="Running" /> : null}
