@@ -25,10 +25,9 @@ flowchart LR
 
 ## I — Inbox split view
 
-- **I1 Queue** (P1) — the left column: tabs To decide / In progress / Other, one row per run. Rows gain the author's avatar and lose the "needs decision" pill (the tab already says it); the keyboard legend leaves the column. Get here: sidebar → Inbox on a wide window. Permission: none (local plugin).
-- **I2 Review** (P1) — the right pane for a drafted review: header, brief, tabs, post bar. One meta line with the author's avatar; one place for the verdict (the Post button); five tabs instead of seven; one footer row. Get here: select a row in I1 that has a draft. Permission: none.
-- **I3 Run detail** (P1) — the right pane for a run without a review (queued, drafting, failed, skipped): title, reason, Open chat, Open on GitHub. Gains the author line with avatar. Get here: select such a row in I1. Permission: none.
-- **I4 Nothing to decide** (P1) — the right pane when the To decide tab is empty. Unchanged. Get here: post or put off the last row. Permission: none.
+Views: I1 Queue, I2 Review, I3 Run detail, I4 Nothing to decide.
+
+Cards: [inbox-ui-split.md](./inbox-ui-split.md).
 
 ## Decisions (2026-12-04)
 
