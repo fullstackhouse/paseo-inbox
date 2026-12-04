@@ -106,17 +106,17 @@ export function SinceYourReview({ theme, draft, recap }: { theme: PluginTheme; d
 }
 
 /**
- * The split view's band over the review screen: the verdict, the reviewer's deciding reason and What to check,
- * so the decision reads before the tabs.
+ * The brief at the top of the Summary tab: the verdict, the reviewer's deciding reason, how long ago it was
+ * drafted, and What to check.
  */
-export function BriefBand({ theme, verdict, draft, brief, stale, onOpen }: { theme: PluginTheme; verdict: Verdict; draft: ReviewDraft; brief: Brief; stale: boolean; onOpen?: (item: CheckItem) => void }) {
+export function BriefBand({ theme, verdict, draft, brief, drafted, onOpen }: { theme: PluginTheme; verdict: Verdict; draft: ReviewDraft; brief: Brief; drafted: string; onOpen?: (item: CheckItem) => void }) {
   return (
     <View style={{ gap: 8, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface1, borderRadius: 10, padding: 12 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         <VerdictPill theme={theme} verdict={verdict} confidence={draft.confidence} />
         {brief.reason ? <Text style={{ flex: 1, minWidth: 200, color: theme.colors.foreground, fontSize: 13 }}>{brief.reason}</Text> : null}
+        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{drafted}</Text>
       </View>
-      {stale ? <Text style={{ color: theme.colors.statusWarning, fontSize: 13 }}>New commits since this draft</Text> : null}
       <CheckList theme={theme} items={brief.check} onOpen={onOpen} compact />
     </View>
   );

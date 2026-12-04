@@ -6,6 +6,7 @@ import { highlightLine, languageFor, type Token } from "../shared/highlight";
 import { addedText, isMarkdownPath } from "../shared/markdown";
 import type { Placement, PrFile, PrThread, Severity, StoredComment } from "../shared/review";
 import { CommentCard, Composer, type CommentChange } from "./CommentCard";
+import { Avatar } from "./Avatar";
 import { Markdown } from "./Markdown";
 import { hasTextSelection } from "./SelectionAsk";
 import { Chip, MONO, STICKY, tint } from "./ui";
@@ -95,10 +96,13 @@ export function FileDiff({
   const otherThreads = open && !showDoc ? threads.filter((thread) => !shownThreads.has(thread.id)) : [];
   const threadCard = (thread: PrThread) => (
     <View key={thread.id} style={{ borderLeftWidth: 3, borderLeftColor: theme.colors.foregroundMuted, backgroundColor: theme.colors.surface1, borderRadius: 6, padding: 10, gap: 4 }}>
-      <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
-        @{thread.author}
-        {thread.inReplyTo ? " · reply" : ""} · on GitHub
-      </Text>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+        <Avatar theme={theme} login={thread.author} size={20} />
+        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
+          @{thread.author}
+          {thread.inReplyTo ? " · reply" : ""} · on GitHub
+        </Text>
+      </View>
       <Markdown text={thread.body} theme={theme} size={13} />
     </View>
   );
