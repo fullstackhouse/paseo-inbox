@@ -15,7 +15,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runAtlas } from './atlas.mjs'
-import { inboxStates } from './mockups-i.mjs'
+import { inboxStates, INBOX_ICONS } from './mockups-i.mjs'
 
 const OUT = path.dirname(fileURLToPath(import.meta.url))
 
@@ -37,6 +37,6 @@ runAtlas({
   frameLabel: '1440 desktop',
   // CSS variable → frame width it must fit; the atlas sets it to scale frames to the column.
   frameScales: { '--ka-scale': 1444 },
-  icons: {},
+  icons: INBOX_ICONS,
   states: [inboxStates],
 })
