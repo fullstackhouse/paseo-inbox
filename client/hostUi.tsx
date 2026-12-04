@@ -47,13 +47,14 @@ export const useBlockPanelSwipes = (hostClient as { useBlockPanelSwipes?: (block
  * A button that opens a menu: the host's popover (a bottom sheet on a phone), or on hosts without one a dialog
  * listing the same items. `label` shows beside the icon.
  */
-export function ActionMenu({ items, icon, label, accessibilityLabel, theme, disabled }: { items: readonly MenuEntry[]; icon: string; label?: string; accessibilityLabel: string; theme: PluginTheme; disabled?: boolean }) {
+/** `iconColor` is for a trigger on a filled button: the host Menu draws only a muted trigger, so a tinted one opens the plugin's own list. */
+export function ActionMenu({ items, icon, iconColor, label, accessibilityLabel, theme, disabled }: { items: readonly MenuEntry[]; icon: string; iconColor?: string; label?: string; accessibilityLabel: string; theme: PluginTheme; disabled?: boolean }) {
   const [open, setOpen] = useState(false);
-  if (HostMenu) return <HostMenu items={items} compactMode="sheet" disabled={disabled} trigger={{ icon, label, accessibilityLabel }} />;
+  if (HostMenu && !iconColor) return <HostMenu items={items} compactMode="sheet" disabled={disabled} trigger={{ icon, label, accessibilityLabel }} />;
   return (
     <>
       <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} disabled={disabled} onPress={() => setOpen(true)} hitSlop={6} style={{ flexDirection: "row", alignItems: "center", gap: 4, padding: 6, opacity: disabled ? 0.5 : 1 }}>
-        <hostUi.Icon name={icon} size={16} color={theme.colors.foregroundMuted} />
+        <hostUi.Icon name={icon} size={16} color={iconColor ?? theme.colors.foregroundMuted} />
         {label ? <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13 }}>{label}</Text> : null}
       </Pressable>
       <hostUi.Modal title={accessibilityLabel} open={open} onOpenChange={setOpen}>
