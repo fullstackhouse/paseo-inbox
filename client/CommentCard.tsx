@@ -69,6 +69,8 @@ export function CommentCard({
       setBusy(false);
     }
   };
+  const save = () => run(() => onChange({ body: text }));
+  const sendKeys = useSendKeys(() => void save(), { disabled: busy || !text.trim() });
   const small = { paddingVertical: 4, paddingHorizontal: 10 };
   const smallText = { fontSize: 12 };
   const note = PLACEMENT_NOTE[where];
@@ -104,6 +106,7 @@ export function CommentCard({
           <TextInput
             value={text}
             onChangeText={setText}
+            onKeyPress={sendKeys.onKeyPress}
             multiline
             autoFocus
             style={{ color: theme.colors.foreground, fontSize: 15, minHeight: 90, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 8, padding: 10, textAlignVertical: "top" }}
@@ -117,7 +120,7 @@ export function CommentCard({
         <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
           {editing ? (
             <>
-              <Chip theme={theme} active label="Save" disabled={busy} style={small} textStyle={smallText} onPress={() => void run(() => onChange({ body: text }))} />
+              <Chip theme={theme} active label="Save" disabled={busy} style={small} textStyle={smallText} onPress={() => void save()} />
               <Chip
                 theme={theme}
                 label="Cancel"
