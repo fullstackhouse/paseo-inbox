@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { isHeld, SEVERITIES, type CommentChange, type Placement, type PrThread, type Severity, type StoredComment } from "../shared/review";
 import { Avatar } from "./Avatar";
+import { useSendKeys } from "./hostUi";
 import { Markdown } from "./Markdown";
 import { Chip, Pill, severityColor } from "./ui";
 
@@ -198,11 +199,13 @@ export function AskBox({ theme, onAsk, onCancel }: { theme: PluginTheme; onAsk: 
   const small = { paddingVertical: 4, paddingHorizontal: 10 };
   const smallText = { fontSize: 12 };
   const question = text.trim();
+  const sendKeys = useSendKeys(() => void send(), { disabled: busy || !question });
   return (
     <View style={{ gap: 8 }}>
       <TextInput
         value={text}
         onChangeText={setText}
+        onKeyPress={sendKeys.onKeyPress}
         multiline
         autoFocus
         placeholder="Your question for the reviewer"
@@ -232,12 +235,14 @@ export function Composer({ theme, target, onAdd, onAsk, onCancel }: { theme: Plu
     }
   };
   const add = () => busyWhile(() => onAdd(text.trim(), severity));
+  const sendKeys = useSendKeys(() => void add(), { disabled: busy || !text.trim() });
   return (
     <View style={{ backgroundColor: theme.colors.surface1, borderRadius: 10, borderWidth: 1, borderColor: theme.colors.accent, padding: 12, gap: 8 }}>
       <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{target}</Text>
       <TextInput
         value={text}
         onChangeText={setText}
+        onKeyPress={sendKeys.onKeyPress}
         multiline
         autoFocus
         placeholder="Your comment, or a question for the reviewer"
