@@ -1,0 +1,44 @@
+# Inbox review UI: map
+
+Simplify the Inbox's desktop split view (queue on the left, review on the right) and show PR authors' avatars. Today the review pane stacks about 25 controls above and below the content, and states the verdict four times (pill, brief, verdict chips, Post button).
+
+## Baseline
+
+paseo-inbox `main` at b21fa22 (2026-12-04): the split view from #83 (`client/InboxSplit.tsx`, `client/ReviewScreen.tsx` with `split`, `client/ReviewBrief.tsx`).
+
+## Navigation
+
+Unchanged. The sidebar's Inbox row (with the needs-decision count) opens the Inbox screen. On a wide window it opens as the split view; the queue's List button switches to the list (`InboxScreen`), and a phone gets the cards deck. Settings stay under Settings → Plugins → paseo-inbox.
+
+## Flow
+
+```mermaid
+flowchart LR
+  I1[I1 Queue] -->|select a drafted run| I2[I2 Review]
+  I1 -->|select a run without a review| I3[I3 Run detail]
+  I1 -->|queue empty| I4[I4 Nothing to decide]
+  I2 -->|Post or Later: next row| I2
+  I2 -->|last row posted| I4
+  I3 -->|review saved| I2
+  I4 -->|In progress tab| I1
+```
+
+## I — Inbox split view
+
+Views: I1 Queue, I2 Review, I3 Run detail, I4 Nothing to decide.
+
+Cards: [inbox-ui-split.md](./inbox-ui-split.md).
+
+## Decisions (2026-12-04)
+
+1. **Shortcuts live in button tooltips and a "?" sheet; the legend under the queue goes** (Q4, A4). Hovering Post shows "Post (P)"; `?` lists every key.
+
+2. **Five tabs: Summary, Code tour, Files, Comments, GitHub** (Q3, A3). GitHub holds the description, checks and activity on one page; Preview opens from the footer's comment count.
+
+3. **A split Post button picks the verdict** (Q2, A2). "Post approve ▾" lists approve / comment / request changes; Hand off and Dismiss move to a `⋯` menu; the footer is one row.
+
+4. **The brief moves to the top of the Summary tab** (Q1, A1, recommended option taken on stage approval A5). The pane opens on Summary; other tabs start at the top; "What to check" items still jump to their file.
+
+## Later phases (scope only)
+
+- The phone cards deck (`InboxDeck`) and the list view get the same avatars and verdict pill in a later pass.
