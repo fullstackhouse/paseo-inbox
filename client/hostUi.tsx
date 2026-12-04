@@ -1,7 +1,7 @@
 import * as hostClient from "@getpaseo/plugin/client";
 import * as hostUi from "@getpaseo/plugin/client/ui";
-import type { ComponentType } from "react";
-import { Pressable, Text, View } from "react-native";
+import { useState, type ComponentType } from "react";
+import { Platform, Pressable, Text, View } from "react-native";
 import type { PluginTheme } from "@getpaseo/plugin";
 
 export type MenuEntry = { id: string; label: string; icon?: string; destructive?: boolean; disabled?: boolean; onSelect(): void } | { id: string; separator: true };
@@ -42,3 +42,43 @@ export const useRevealInScroll: () => Reveal = (hostUi as { useRevealInScroll?: 
 // COMPAT(pluginPanelSwipes): FSH apps from fullstackhouse/paseo#318 stop phone swipes from opening the sidebar while the
 // deck is up; typed locally until the npm SDK has it. Remove after 2027-05-01.
 export const useBlockPanelSwipes = (hostClient as { useBlockPanelSwipes?: (blocked: boolean) => void }).useBlockPanelSwipes;
+
+/**
+ * A button that opens a menu: the host's popover (a bottom sheet on a phone), or on hosts without one a dialog
+ * listing the same items. `label` shows beside the icon.
+ */
+export function ActionMenu({ items, icon, label, accessibilityLabel, theme, disabled }: { items: readonly MenuEntry[]; icon: string; label?: string; accessibilityLabel: string; theme: PluginTheme; disabled?: boolean }) {
+  const [open, setOpen] = useState(false);
+  if (HostMenu) return <HostMenu items={items} compactMode="sheet" disabled={disabled} trigger={{ icon, label, accessibilityLabel }} />;
+  return (
+    <>
+      <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} disabled={disabled} onPress={() => setOpen(true)} hitSlop={6} style={{ flexDirection: "row", alignItems: "center", gap: 4, padding: 6, opacity: disabled ? 0.5 : 1 }}>
+        <hostUi.Icon name={icon} size={16} color={theme.colors.foregroundMuted} />
+        {label ? <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13 }}>{label}</Text> : null}
+      </Pressable>
+      <hostUi.Modal title={accessibilityLabel} open={open} onOpenChange={setOpen}>
+        <hostUi.Modal.Content>
+          {items.map((item) =>
+            "separator" in item ? null : (
+              <Pressable
+                key={item.id}
+                accessibilityRole="button"
+                disabled={item.disabled}
+                onPress={() => {
+                  setOpen(false);
+                  item.onSelect();
+                }}
+                style={{ paddingVertical: 10, opacity: item.disabled ? 0.5 : 1 }}
+              >
+                <Text style={{ color: item.destructive ? theme.colors.statusDanger : theme.colors.foreground, fontSize: 14 }}>{item.label}</Text>
+              </Pressable>
+            ),
+          )}
+        </hostUi.Modal.Content>
+      </hostUi.Modal>
+    </>
+  );
+}
+
+/** A hover tooltip naming the key, where the platform has hover (web `title`); the accessibility hint everywhere. */
+export const tip = (text: string) => ({ accessibilityHint: text, ...(Platform.OS === "web" ? { title: text } : {}) }) as { accessibilityHint: string };

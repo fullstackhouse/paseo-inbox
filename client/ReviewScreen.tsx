@@ -1,5 +1,5 @@
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
-import { useToast } from "@getpaseo/plugin/client/ui";
+import { Icon, Modal, useToast } from "@getpaseo/plugin/client/ui";
 import { useRpc } from "@getpaseo/plugin/client";
 import { useQuery } from "@tanstack/react-query";
 import { deployRefetch, getPrDeployments, getPrUpstream } from "../shared/upstream";
@@ -39,6 +39,9 @@ import {
 } from "../shared/review";
 import { reviewRecap, type Recap } from "../shared/recap";
 import { cardBrief, staleText, verdictWords } from "../shared/deck";
+import { commentsLine, prRefLabel, reviewTabs, type ReviewTab } from "../shared/pane";
+import { Avatar } from "./Avatar";
+import { ActionMenu, tip, type MenuEntry } from "./hostUi";
 import { useDeckActions } from "./deckActions";
 import { BriefBand } from "./ReviewBrief";
 import { reanchorReview, type Since } from "../shared/rereview";
@@ -53,14 +56,14 @@ import { openReviewerChat, openScreen } from "./nav";
 import { PrPreview } from "./PrPreview";
 import { SelectionAsk } from "./SelectionAsk";
 import { useOpenUrl } from "./openUrl";
-import { agoText, Chip, MONO, Pill, PrStatePill, STICKY, verdictColor } from "./ui";
+import { agoText, Chip, MONO, Pill, PrStatePill, STICKY, tint, verdictColor } from "./ui";
 import { useInbox } from "./useInbox";
 import { useReloadWhenPrMoves } from "./useReloadWhenPrMoves";
 import { useScreenKeys } from "./useScreenKeys";
 
 export { REVIEW_SCREEN } from "./nav";
 
-type Tab = "summary" | "walkthrough" | "since" | "files" | "description" | "github" | "comments" | "preview";
+type Tab = ReviewTab;
 
 /** Runs whose review draft is waiting for the human, in arrival order: the prev/next order. The Inbox list sorts each section the same way, but this queue ignores its sections and filter chips. */
 export const reviewQueue = (runs: readonly Run[]) =>
@@ -138,6 +141,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
   const [sinceOpen, setSinceOpen] = useState<Set<string>>(new Set());
   const [handingOff, setHandingOff] = useState(false);
   const [askingSummary, setAskingSummary] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
   const openUrl = useOpenUrl();
   // Opened from a card: Post waits 6 seconds with Undo, like the card's, and brings the next card up.
   const fromDeck = params.from === "deck" && !split;
@@ -210,6 +214,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
     carried.current = null;
     setTab("summary");
     setAskingSummary(params.ask === "summary");
+    setPreviewing(false);
     setOpenFiles(new Set());
     setClosedChapters(new Set());
     setCurrent(null);
@@ -560,16 +565,12 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
   const verdict = draft ? effectiveVerdict(draft, own) : null;
   const mismatch = draft ? verdictMismatch(draft, own) : null;
   const threadsFor = (path: string) => details?.threads.filter((thread) => thread.path === path) ?? [];
-  const tabs: { id: Tab; label: string }[] = [
-    { id: "summary", label: "Summary" },
-    ...(chapters.length ? [{ id: "walkthrough" as const, label: `Code tour ${chapters.length}` }] : []),
-    ...(since && since.kind !== "none" ? [{ id: "since" as const, label: `Since ${since.base.slice(0, 7)}${since.kind === "changes" ? ` · ${since.files.length}` : ""}` }] : []),
-    { id: "files", label: `Files ${details ? files.length : pr.files.length}` },
-    { id: "description", label: "Description" },
-    { id: "github", label: "Checks & activity" },
-    { id: "comments", label: `Your comments ${live.length}` },
-    ...(draft && !draft.postedUrl ? [{ id: "preview" as const, label: draft.bodyOverride !== undefined ? "Preview (edited)" : "Preview" }] : []),
-  ];
+  const tabs = reviewTabs({
+    chapters: chapters.length,
+    files: details ? files.length : pr.files.length,
+    comments: live.length,
+    since: since && since.kind !== "none" ? { base: since.base, files: since.kind === "changes" ? since.files.length : undefined } : null,
+  });
 
   const viewedCount = files.filter((file) => isViewed(draft, file)).length;
   const canMarkViewed = Boolean(draft && !draft.postedUrl);
@@ -605,6 +606,33 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
     }
     return false;
   };
+  const setVerdictTo = (option: Verdict) =>
+    void act("verdict", async (here) => {
+      // Picked at once; the saved draft replaces it (the chat pill's Post item names the verdict, via the refresh).
+      const before = draft;
+      setDraft((current) => (current ? { ...current, verdictOverride: option } : current));
+      try {
+        const saved = await setVerdict({ runId, verdict: option });
+        if (here()) setDraft(saved);
+      } catch (caught) {
+        if (here()) setDraft(before);
+        throw caught;
+      }
+    });
+  // The caret's menu: the verdicts you can post as (only comment on your own PR, with why), and Post without archiving where Post archives.
+  const verdictItems: MenuEntry[] = [
+    ...verdictChoices(own).map((option) => ({ id: option, label: verdictWords(option), icon: verdict === option ? "Check" : undefined, onSelect: () => setVerdictTo(option) })),
+    ...(own ? [{ id: "own", label: "Your own PR: GitHub only allows comment", disabled: true, onSelect: () => {} }] : []),
+    ...(!split && !fromDeck && run.workspaceId ? [{ id: "keep", label: "Post, keep the workspace", disabled: !editable || stale, onSelect: () => void submit(false) }] : []),
+  ];
+  // The ⋯ menu: Hand off and Dismiss.
+  const moreItems: MenuEntry[] = [
+    { id: "handoff", label: handingOff ? "Cancel hand off" : "Hand off", icon: "UserRoundPlus", disabled: !run.agentId, onSelect: () => setHandingOff(!handingOff) },
+    { id: "dismiss", label: next ? "Dismiss, next" : "Dismiss", icon: "X", destructive: true, onSelect: () => void done() },
+  ];
+  const author = details?.author || pr.author;
+  // The keys only work beside the split view's queue.
+  const key = (letter: string) => (split ? ` (${letter})` : "");
   const fileIndex = (
     <FileIndex
       files={files}
@@ -679,8 +707,10 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
         {/* Header */}
         <View style={{ paddingHorizontal: pad, paddingTop: pad, paddingBottom: 10, gap: 8, width: "100%", maxWidth, alignSelf: "center" }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Avatar theme={theme} login={author} size={24} />
             <Text style={{ ...muted, flex: 1 }} numberOfLines={1}>
-              {pr.repo}#{pr.number}
+              <Text style={{ color: theme.colors.foreground, fontWeight: "600" }}>{author || "?"}</Text>
+              {`  ·  ${prRefLabel(pr)}  ·  ${agoText(run.createdAt ?? run.updatedAt)}`}
               {!split && queue.length > 1 && position >= 0 ? `  ·  ${position + 1} of ${queue.length}` : ""}
             </Text>
             {!split && queue.length > 1 ? (
@@ -689,76 +719,79 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
                 <Chip theme={theme} label="›" accessibilityLabel="Next review" disabled={position < 0 || position >= queue.length - 1} onPress={() => goTo(1)} />
               </>
             ) : null}
+            <IconButton theme={theme} icon="ExternalLink" label={`Open on GitHub${key("O")}`} onPress={() => openUrl(pr.url)} />
+            {run.agentId && navigation ? <IconButton theme={theme} icon="MessageSquare" label="Reviewer chat" onPress={() => openReviewerChat(navigation, { ...run, agentId: run.agentId! }, layout.compact)} /> : null}
           </View>
           <Text style={{ color: theme.colors.foreground, fontSize: layout.compact ? 18 : 22, fontWeight: "700", lineHeight: layout.compact ? 24 : 28 }}>{pr.title}</Text>
-          <Text style={muted}>
-            {details?.author || pr.author || "?"}
-            {details ? `  ·  ${details.headRef} → ${details.baseRef}` : ""}
-            {"  ·  "}
-            <Text style={{ fontFamily: MONO }}>{(headSha ?? "").slice(0, 7)}</Text>
-            {"  ·  "}
-            <Text style={{ color: theme.colors.statusSuccess }}>+{details?.additions ?? pr.additions}</Text> <Text style={{ color: theme.colors.statusDanger }}>−{details?.deletions ?? pr.deletions}</Text>
-            {`  ·  ${details?.changedFiles ?? pr.files.length} files`}
-            {"  ·  "}
-            <Text accessibilityRole="button" accessibilityLabel={`Open GitHub checks: ${pr.checks}`} onPress={() => setTab("github")} style={{ color: pr.checks === "passing" ? theme.colors.statusSuccess : pr.checks === "failing" ? theme.colors.statusDanger : pr.checks === "pending" ? theme.colors.statusWarning : theme.colors.foregroundMuted }}>
-              {pr.checks === "none" ? "No checks" : `checks ${pr.checks}`}
+          <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 4, rowGap: 6 }}>
+            <Text style={muted}>
+              {details ? `${details.headRef} → ${details.baseRef}  ·  ` : ""}
+              <Text style={{ color: theme.colors.statusSuccess }}>+{details?.additions ?? pr.additions}</Text> <Text style={{ color: theme.colors.statusDanger }}>−{details?.deletions ?? pr.deletions}</Text>
+              {`  ·  ${details?.changedFiles ?? pr.files.length} files  ·  `}
+              <Text accessibilityRole="button" accessibilityLabel={`Open GitHub checks: ${pr.checks}`} onPress={() => setTab("github")} style={{ color: pr.checks === "passing" ? theme.colors.statusSuccess : pr.checks === "failing" ? theme.colors.statusDanger : pr.checks === "pending" ? theme.colors.statusWarning : theme.colors.foregroundMuted }}>
+                {pr.checks === "none" ? "No checks" : `checks ${pr.checks}`}
+              </Text>
+              {pr.isDraft ? "  ·  draft PR" : ""}
             </Text>
-            {pr.isDraft ? "  ·  draft PR" : ""}
-          </Text>
-          <Deployments theme={theme} entries={deployments.data} onOpen={openUrl} />
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            {draft && verdict ? (
-              <Pill theme={theme} color={verdictColor(theme, verdict)}>
-                {verdict} · {draft.confidence}%{!own && draft.verdictOverride ? " (yours)" : ""}
-              </Pill>
-            ) : null}
-            {draft ? <Pill theme={theme} color={theme.colors.foregroundMuted}>{ageLabel("drafted", draft.createdAt)}{draft.reanchored ? ` · ${ageLabel("moved", draft.reanchored.at)}` : ""}</Pill> : null}
-            {drafting ? <Pill theme={theme} color={theme.colors.foregroundMuted}>{run.state === "queued" ? "queued" : "drafting…"}</Pill> : null}
-            {stale ? <Pill theme={theme} color={theme.colors.statusWarning}>new commits since this draft</Pill> : null}
-            {draft?.reviewedVersion && draft.reviewedVersion !== draft.version ? <Pill theme={theme} color={theme.colors.foregroundMuted}>summary written for {draft.reviewedVersion.slice(0, 7)}</Pill> : null}
-            {draft?.postedUrl ? <Pill theme={theme} color={theme.colors.statusSuccess}>posted</Pill> : null}
-            {details ? <PrStatePill theme={theme} details={details} /> : null}
-            {run.trusted === false ? <Pill theme={theme} color={theme.colors.statusWarning}>read-only run: author not trusted</Pill> : null}
-            {details?.threads.length ? <Pill theme={theme} color={theme.colors.foregroundMuted}>{details.threads.length} comments from others</Pill> : null}
-            <View style={{ flex: 1 }} />
-            <Chip theme={theme} label="Open on GitHub ↗" onPress={() => openUrl(pr.url)} />
-            {run.agentId && navigation ? <Chip theme={theme} label="Reviewer chat" onPress={() => openReviewerChat(navigation, { ...run, agentId: run.agentId! }, layout.compact)} /> : null}
+            <Deployments theme={theme} entries={deployments.data} onOpen={openUrl} collapse />
           </View>
           {stale && run.state !== "running" ? (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <Banner theme={theme} color={theme.colors.statusWarning}>
               <Text style={{ ...muted, flex: 1, minWidth: 220 }}>
-                The PR moved on since this was drafted ({draft?.version.slice(0, 7)} → {headSha?.slice(0, 7)}). Move the comments to the new head to keep your decisions (no AI run; the summary stays as written), re-draft from scratch, or post it as is on {draft?.version.slice(0, 7)}.
+                New commits since this draft ({draft?.version.slice(0, 7)} → {headSha?.slice(0, 7)}). Move the comments to the new head to keep your decisions (no AI run; the summary stays as written), re-draft from scratch, or post it as is on {draft?.version.slice(0, 7)}.
               </Text>
               {draft && !draft.postedUrl ? <Chip theme={theme} active label={busy === "reanchor" ? "Moving…" : "Move comments to the new head"} disabled={Boolean(busy)} onPress={() => void carry()} /> : null}
               <Chip theme={theme} label={busy === "redraft" ? "Re-drafting…" : "Re-draft at the new head"} disabled={Boolean(busy)} onPress={() => void rerun()} />
-            </View>
+            </Banner>
           ) : null}
           {dismissed ? (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <Banner theme={theme} color={theme.colors.foregroundMuted}>
               <Text style={{ ...muted, flex: 1, minWidth: 220 }}>You dismissed this review ({agoText(run.updatedAt)}). Restore it to edit and post it.</Text>
               <Chip theme={theme} active label={busy === "restore" ? "Restoring…" : "Restore"} disabled={Boolean(busy)} onPress={() => void restore()} />
-            </View>
+            </Banner>
           ) : null}
-          {split && draft && verdict && !draft.postedUrl ? <BriefBand theme={theme} verdict={verdict} draft={draft} brief={cardBrief(draft)} stale={stale} onOpen={(item) => openFile(item.where.replace(/:\d+$/, ""))} /> : null}
+          {run.trusted === false ? (
+            <Banner theme={theme} color={theme.colors.statusWarning}>
+              <Text style={{ ...muted, flex: 1 }}>Read-only run: the author is not trusted, so the reviewer could only read.</Text>
+            </Banner>
+          ) : null}
           {notice ? <Text style={{ color: theme.colors.statusSuccess, fontSize: 13 }}>{notice}</Text> : null}
           {error ? <Text style={{ color: theme.colors.statusDanger, fontSize: 13 }}>{error}</Text> : null}
         </View>
 
         {/* Sticky tabs */}
         <View onLayout={(event) => setTabsHeight(Math.round(event.nativeEvent.layout.height))} style={{ backgroundColor: theme.colors.surface0, borderBottomWidth: 1, borderBottomColor: theme.colors.border, zIndex: 3 }}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: pad, paddingVertical: 8, gap: 6, flexGrow: 1, justifyContent: layout.compact ? "flex-start" : "center" }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: pad, gap: 20, flexGrow: 1, width: "100%", maxWidth, alignSelf: "center" }}>
             {tabs.map((item) => (
-              <Chip key={item.id} theme={theme} label={item.label} active={tab === item.id} onPress={() => setTab(item.id)} />
+              <Pressable
+                key={item.id}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: tab === item.id }}
+                onPress={() => setTab(item.id)}
+                style={{ paddingTop: 10, paddingBottom: 9, borderBottomWidth: 2, borderBottomColor: tab === item.id ? theme.colors.accent : "transparent" }}
+              >
+                <Text style={{ color: tab === item.id ? theme.colors.foreground : theme.colors.foregroundMuted, fontSize: 14, fontWeight: "600" }}>{item.label}</Text>
+              </Pressable>
             ))}
           </ScrollView>
         </View>
 
         {/* Content */}
         <View ref={content} onLayout={(event) => (contentY.current = event.nativeEvent.layout.y)} style={{ paddingHorizontal: pad, paddingTop: 14, gap: 12, width: "100%", maxWidth, alignSelf: "center" }}>
+          {tab === "summary" && draft && verdict ? (
+            <BriefBand
+              theme={theme}
+              verdict={verdict}
+              draft={draft}
+              brief={cardBrief(draft)}
+              drafted={`${ageLabel("drafted", draft.createdAt)}${draft.reanchored ? ` · ${ageLabel("moved", draft.reanchored.at)}` : ""}${!own && draft.verdictOverride ? " · verdict changed by you" : ""}`}
+              onOpen={(item) => openFile(item.where.replace(/:\d+$/, ""))}
+            />
+          ) : null}
           {tab === "summary" && showsRecap(recap, draft?.recap ?? recap?.ai ?? null) ? (
             <RecapView recap={recap} ai={draft?.recap ?? recap.ai} theme={theme} onOpen={openUrl} onSince={() => setTab("since")} onFiles={() => setTab("files")} />
           ) : null}
-          {!draft && tab !== "description" && tab !== "files" && tab !== "github" ? (
+          {!draft && tab !== "files" && tab !== "github" ? (
             drafting ? (
               <View style={{ gap: 10, alignItems: "flex-start", backgroundColor: theme.colors.surface1, borderRadius: 10, padding: 14 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
@@ -766,7 +799,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
                   <Text style={{ color: theme.colors.foreground, fontSize: 14, fontWeight: "600" }}>{run.state === "queued" ? "Waiting for a free slot" : "The reviewer is drafting this review"}</Text>
                 </View>
                 <Text style={muted}>
-                  The summary, verdict and comments appear here when the draft is saved{run.state === "running" ? ` (started ${agoText(run.updatedAt)})` : ""}. Read the Files and Description in the meantime.
+                  The summary, verdict and comments appear here when the draft is saved{run.state === "running" ? ` (started ${agoText(run.updatedAt)})` : ""}. Read the Files and the GitHub tab in the meantime.
                 </Text>
                 <View style={{ flexDirection: "row", gap: 8 }}>
                   <Chip theme={theme} label="Files" style={small} textStyle={{ fontSize: 12 }} onPress={() => setTab("files")} />
@@ -904,36 +937,27 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
             )
           ) : null}
 
-          {tab === "description" ? (
-            details ? (
-              <>
-                <Text style={muted}>
-                  by {details.author} · opened {agoText(details.createdAt)}
-                </Text>
-                <Markdown text={details.body} theme={theme} />
-              </>
-            ) : (
-              <ActivityIndicator color={theme.colors.foregroundMuted} />
-            )
-          ) : null}
-
           {tab === "github" ? (
-            <GitHubTab key={run.itemKey} data={upstream.data} error={upstream.error} loading={upstream.isFetching} onRefresh={() => {
-              void upstream.refetch();
-              void deployments.refetch();
-            }} pr={pr} theme={theme} />
-          ) : null}
-
-          {tab === "preview" && draft ? (
-            <PreviewPane
-              theme={theme}
-              runId={runId}
-              stamp={JSON.stringify(draft)}
-              editable={editable}
-              onDraft={setDraft}
-              load={() => preview({ runId })}
-              saveBody={(body) => saveBody({ runId, body })}
-            />
+            <>
+              {details ? (
+                <>
+                  <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                    <Text style={muted}>
+                      by {details.author} · opened {agoText(details.createdAt)}
+                    </Text>
+                    <PrStatePill theme={theme} details={details} />
+                    {details.threads.length ? <Pill theme={theme} color={theme.colors.foregroundMuted}>{details.threads.length} comments from others</Pill> : null}
+                  </View>
+                  <Markdown text={details.body} theme={theme} />
+                </>
+              ) : (
+                <ActivityIndicator color={theme.colors.foregroundMuted} />
+              )}
+              <GitHubTab key={run.itemKey} data={upstream.data} error={upstream.error} loading={upstream.isFetching} onRefresh={() => {
+                void upstream.refetch();
+                void deployments.refetch();
+              }} pr={pr} theme={theme} />
+            </>
           ) : null}
 
           {tab === "comments" && draft ? (
@@ -962,7 +986,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
         </View>
       </ScrollView>
 
-      {/* Decision bar */}
+      {/* Decision bar: one row. */}
       {draft && !draft.postedUrl && verdict ? (
         <View style={{ borderTopWidth: 1, borderTopColor: theme.colors.border, backgroundColor: theme.colors.surface1, paddingHorizontal: pad, paddingVertical: 10 }}>
           <View style={{ gap: 8, width: "100%", maxWidth, alignSelf: "center" }}>
@@ -991,108 +1015,74 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
                 </Text>
               </Text>
             ) : null}
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-              {verdictChoices(own).map((option) => (
-                <Chip
-                  key={option}
-                  theme={theme}
-                  label={option}
-                  active={verdict === option}
-                  disabled={!editable}
-                  style={small}
-                  textStyle={{ fontSize: 12 }}
-                  onPress={() =>
-                    void act("verdict", async (here) => {
-                      // Picked at once; the saved draft replaces it (the chat pill's Post item names the verdict, via the refresh).
-                      const before = draft;
-                      setDraft((current) => (current ? { ...current, verdictOverride: option } : current));
-                      try {
-                        const saved = await setVerdict({ runId, verdict: option });
-                        if (here()) setDraft(saved);
-                      } catch (caught) {
-                        if (here()) setDraft(before);
-                        throw caught;
-                      }
-                    })
-                  }
-                />
-              ))}
-              {own ? (
-                <Text style={{ ...muted, flexShrink: 1 }} numberOfLines={2}>
-                  Your own PR: GitHub doesn't let you approve it or request changes on it.
-                </Text>
-              ) : null}
-              <View style={{ flex: 1 }} />
-              <Chip theme={theme} label="Hand off" active={handingOff} disabled={Boolean(busy) || !run.agentId} style={small} textStyle={{ fontSize: 12 }} onPress={() => setHandingOff(!handingOff)} />
-              <Chip theme={theme} label={busy === "done" ? "…" : next ? "Dismiss, next" : "Dismiss"} disabled={Boolean(busy)} style={small} textStyle={{ fontSize: 12 }} onPress={() => void done()} />
-            </View>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-              {split && editable ? (
-                <Pressable accessibilityRole="button" onPress={() => { setTab("summary"); setAskingSummary(true); }} style={{ borderWidth: 1, borderColor: theme.colors.border, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+              {editable ? (
+                <Pressable accessibilityRole="button" {...tip(`Ask the reviewer${key("A")}`)} onPress={() => { setTab("summary"); setAskingSummary(true); }} style={{ borderWidth: 1, borderColor: theme.colors.border, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10 }}>
                   <Text style={{ color: theme.colors.foreground, fontWeight: "600", fontSize: 14 }}>Ask the reviewer</Text>
                 </Pressable>
               ) : null}
-              <Text style={{ ...muted, flex: 1 }} numberOfLines={2}>
-                {stale ? `Posts on ${draft.version.slice(0, 7)}, where it was drafted; GitHub marks comments outdated where the code changed since. ` : ""}{`${live.length} comment${live.length === 1 ? "" : "s"}${folded ? ` (${folded} in the body)` : ""}${draft.comments.length > live.length ? ` · ${draft.comments.length - live.length} dropped` : ""}`}
-              </Text>
-              {split || (fromDeck && !stale) ? (
-                <>
-                  {split ? (
-                    <Pressable accessibilityRole="button" accessibilityLabel="Later" disabled={!editable} onPress={split.onLater} style={{ borderWidth: 1, borderColor: theme.colors.border, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10, opacity: editable ? 1 : 0.5 }}>
-                      <Text style={{ color: theme.colors.foreground, fontWeight: "600", fontSize: 14 }}>Later</Text>
-                    </Pressable>
-                  ) : null}
-                  {/* Waits 6 seconds with Undo, then posts and archives, as the card's button does. A stale draft waits for Move or Re-draft above. */}
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Post the review to GitHub as ${verdict} in 6 seconds`}
-                    disabled={!editable || Boolean(busy) || stale}
-                    onPress={() => {
-                      if (split) return split.onPost(verdict);
+              <Pressable accessibilityRole="button" accessibilityLabel="Preview what will post" onPress={() => setPreviewing(true)} hitSlop={6}>
+                <Text style={{ ...muted, textDecorationLine: "underline" }} numberOfLines={2}>
+                  {commentsLine(live.length, folded, draft.bodyOverride !== undefined)}
+                </Text>
+              </Pressable>
+              <View style={{ flex: 1 }} />
+              <ActionMenu theme={theme} icon="Ellipsis" accessibilityLabel="More actions" disabled={Boolean(busy)} items={moreItems} />
+              {split ? (
+                <Pressable accessibilityRole="button" accessibilityLabel="Later" {...tip(`Later${key("L")}`)} disabled={!editable} onPress={split.onLater} style={{ borderWidth: 1, borderColor: theme.colors.border, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10, opacity: editable ? 1 : 0.5 }}>
+                  <Text style={{ color: theme.colors.foreground, fontWeight: "600", fontSize: 14 }}>Later</Text>
+                </Pressable>
+              ) : null}
+              {/* A split button: Post with the drafted verdict, and a caret that picks another one. In the split view and from a card it waits 6 seconds with Undo, then posts and archives; a stale draft waits for Move or Re-draft. */}
+              <View style={{ flexDirection: "row", borderRadius: 10, overflow: "hidden", backgroundColor: verdictColor(theme, verdict), opacity: !editable || busy || stale ? 0.5 : 1 }}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Post the review to GitHub as ${verdict}${split || fromDeck ? " in 6 seconds" : run.workspaceId ? " and archive the workspace" : ""}`}
+                  {...tip(`Post ${verdictWords(verdict)}${key("P")}`)}
+                  disabled={!editable || Boolean(busy) || stale}
+                  onPress={() => {
+                    if (split) return split.onPost(verdict);
+                    if (fromDeck) {
                       deckActions.postLater(run, pr.number, verdict);
                       openScreen({ screenId: INBOX_SCREEN, params: { view: "cards" } });
-                    }}
-                    style={{ backgroundColor: verdictColor(theme, verdict), paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, opacity: !editable || busy || stale ? 0.5 : 1 }}
-                  >
-                    <Text style={{ color: theme.colors.accentForeground, fontWeight: "600", fontSize: 14 }}>Post {verdictWords(verdict)}</Text>
-                  </Pressable>
-                </>
-              ) : (
-                <>
-                  {/* Most reviews end with the post, so Post & archive leads; plain Post keeps the reviewer to talk to. */}
-                  {run.workspaceId ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`Post the review to GitHub as ${verdict} and keep the workspace`}
-                      disabled={!editable || Boolean(busy)}
-                      onPress={() => void submit(false)}
-                      style={{ borderWidth: 1, borderColor: theme.colors.border, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10, opacity: !editable || busy ? 0.5 : 1 }}
-                    >
-                      <Text style={{ color: theme.colors.foreground, fontWeight: "600", fontSize: 14 }}>{busy === "post" ? "Posting…" : "Post"}</Text>
-                    </Pressable>
-                  ) : null}
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={run.workspaceId ? `Post the review to GitHub as ${verdict} and archive the workspace` : `Post the review to GitHub as ${verdict}`}
-                    disabled={!editable || Boolean(busy)}
-                    onPress={() => void submit(Boolean(run.workspaceId))}
-                    style={{ backgroundColor: verdictColor(theme, verdict), paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, opacity: !editable || busy ? 0.5 : 1 }}
-                  >
-                    <Text style={{ color: theme.colors.accentForeground, fontWeight: "600", fontSize: 14 }}>
-                      {busy === "post-archive" ? "Posting…" : run.workspaceId ? "Post & archive" : `Post as ${verdict}`}
-                    </Text>
-                  </Pressable>
-                </>
-              )}
+                      return;
+                    }
+                    void submit(Boolean(run.workspaceId));
+                  }}
+                  style={{ paddingHorizontal: 16, paddingVertical: 10 }}
+                >
+                  <Text style={{ color: theme.colors.accentForeground, fontWeight: "600", fontSize: 14 }}>
+                    {busy === "post" || busy === "post-archive" ? "Posting…" : `Post ${verdictWords(verdict)}${!split && !fromDeck && run.workspaceId ? " & archive" : ""}`}
+                  </Text>
+                </Pressable>
+                <View style={{ width: 1, backgroundColor: tint(theme.colors.accentForeground, 0.35) }} />
+                <ActionMenu theme={theme} icon="ChevronDown" accessibilityLabel="Choose the verdict" disabled={!editable || Boolean(busy)} items={verdictItems} />
+              </View>
             </View>
           </View>
         </View>
       ) : draft?.postedUrl ? (
         <View style={{ borderTopWidth: 1, borderTopColor: theme.colors.border, padding: 12, flexDirection: "row", gap: 10, justifyContent: "center", backgroundColor: theme.colors.surface1 }}>
-          <Chip theme={theme} label={`Posted as ${draft.postedVerdict ?? draft.verdict} ↗`} onPress={() => openUrl(draft.postedUrl!)} />
+          <Chip theme={theme} label={`Posted ${draft.postedVerdict ?? draft.verdict} ↗`} onPress={() => openUrl(draft.postedUrl!)} />
           {next ? <Chip theme={theme} active label="Next review ›" onPress={() => setRunId(next)} /> : null}
         </View>
       ) : null}
+
+      <Modal title="Preview" open={previewing && Boolean(draft)} onOpenChange={setPreviewing}>
+        <Modal.Content>
+          {draft ? (
+            <PreviewPane
+              theme={theme}
+              runId={runId}
+              stamp={JSON.stringify(draft)}
+              editable={editable}
+              onDraft={setDraft}
+              load={() => preview({ runId })}
+              saveBody={(body) => saveBody({ runId, body })}
+            />
+          ) : null}
+        </Modal.Content>
+      </Modal>
     </View>
   );
 }
@@ -1102,10 +1092,8 @@ const TAB_ABOUT: Record<Tab, string> = {
   walkthrough: "your code tour",
   since: "the changes since your last look",
   files: "the files",
-  description: "the PR description",
-  github: "the checks and activity",
+  github: "the PR description, checks and activity",
   comments: "your comments",
-  preview: "the review as it will post",
 };
 
 // The client compiles without the DOM lib; the two DOM shapes `fileTop` reads on web.
@@ -1176,4 +1164,18 @@ function chapterViewed(draft: ReviewDraft | null, files: PrDetails["files"], pat
 /** Indexes of the chapters whose every file passes `viewed`; those start (or become) folded. */
 function chapterIndexes(chapters: { files: string[] }[], viewed: (path: string) => boolean) {
   return chapters.flatMap((chapter, index) => (chapter.files.length && chapter.files.every(viewed) ? [index] : []));
+}
+
+/** A square icon button for the header: Open on GitHub, Reviewer chat. */
+function IconButton({ theme, icon, label, onPress }: { theme: PluginScreenProps["theme"]; icon: string; label: string; onPress(): void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} {...tip(label)} onPress={onPress} hitSlop={4} style={{ padding: 7, borderRadius: 8, borderWidth: 1, borderColor: theme.colors.border }}>
+      <Icon name={icon} size={16} color={theme.colors.foregroundMuted} />
+    </Pressable>
+  );
+}
+
+/** A condition that changes what Post does, as one band under the header. */
+function Banner({ theme, color, children }: { theme: PluginScreenProps["theme"]; color: string; children: React.ReactNode }) {
+  return <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap", borderWidth: 1, borderColor: tint(color, 0.45), backgroundColor: tint(color, 0.08), borderRadius: 10, padding: 10 }}>{children}</View>;
 }

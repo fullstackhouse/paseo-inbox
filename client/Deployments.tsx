@@ -1,6 +1,7 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { Pressable, Text, View } from "react-native";
 import type { DeployEntry } from "../shared/upstream";
+import { ActionMenu } from "./hostUi";
 import { tint } from "./ui";
 
 const LOOK: Record<DeployEntry["state"], { mark: string; word: string }> = {
@@ -11,10 +12,22 @@ const LOOK: Record<DeployEntry["state"], { mark: string; word: string }> = {
 };
 
 /** Preview deployments as tappable chips (`● Ready · pr-12.example.dev`); nothing when there are none. */
-export function Deployments({ theme, entries, onOpen }: { theme: PluginTheme; entries: DeployEntry[] | undefined; onOpen(url: string): void }) {
+export function Deployments({ theme, entries, onOpen, collapse }: { theme: PluginTheme; entries: DeployEntry[] | undefined; onOpen(url: string): void; collapse?: boolean }) {
   if (!entries?.length) return null;
   const color = (state: DeployEntry["state"]) =>
     state === "ready" ? theme.colors.statusSuccess : state === "deploying" ? theme.colors.statusWarning : state === "failed" ? theme.colors.statusDanger : theme.colors.foregroundMuted;
+  // The review header's meta line: several previews fold into one "N previews ↗" menu; one stays a chip.
+  if (collapse && entries.length > 1) {
+    return (
+      <ActionMenu
+        theme={theme}
+        icon="ExternalLink"
+        label={`${entries.length} previews`}
+        accessibilityLabel={`${entries.length} preview deployments`}
+        items={entries.map((entry, index) => ({ id: String(index), label: `${LOOK[entry.state].word} · ${entry.label}`, disabled: !entry.link, onSelect: () => entry.link && onOpen(entry.link) }))}
+      />
+    );
+  }
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
       {entries.map((entry) => {

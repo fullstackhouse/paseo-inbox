@@ -1,21 +1,33 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
-import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
+import { Icon, Modal, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { PanResponder, Platform, Pressable, Text, View, type ViewStyle } from "react-native";
+import { PanResponder, Pressable, Text, View, type ViewStyle } from "react-native";
 import { clampQueueWidth, isPutOff, splitTabs, type SplitTab } from "../shared/deck";
-import { drafted, isMine, opensReview, type InboxView, type Run } from "../shared/inbox";
+import { drafted, isMine, opensReview, type InboxView, type Pr, type Run } from "../shared/inbox";
+import { prRefLabel } from "../shared/pane";
 import type { Verdict } from "../shared/review";
 import { useDeckActions, useDeckState } from "./deckActions";
-import { useRevealInScroll } from "./hostUi";
+import { Avatar } from "./Avatar";
+import { tip, useRevealInScroll } from "./hostUi";
 import { useRunMoves } from "./InboxDeck";
 import { rememberedQueueWidth, rememberQueueWidth } from "./queueWidth";
 import { VerdictPill } from "./ReviewBrief";
 import { ReviewScreen } from "./ReviewScreen";
-import { ago, MONO, Pill } from "./ui";
+import { ago, Pill } from "./ui";
 import { useInbox } from "./useInbox";
 import { useScreenKeys } from "./useScreenKeys";
 import { useSnoozedWorkspaceIds } from "./workspaces";
+
+/** Every key the split view answers to, for the "?" sheet. */
+const SHORTCUTS: { keys: string[]; what: string }[] = [
+  { keys: ["J", "K"], what: "Next / previous review (or ↓ ↑)" },
+  { keys: ["P"], what: "Post the drafted verdict (6 seconds to undo)" },
+  { keys: ["L"], what: "Later: put the review off" },
+  { keys: ["O"], what: "Open on GitHub" },
+  { keys: ["A"], what: "Ask the reviewer" },
+  { keys: ["?"], what: "This list" },
+];
 
 const TABS: { id: SplitTab; label: string }[] = [
   { id: "decide", label: "To decide" },
@@ -42,6 +54,7 @@ export function InboxSplit(props: PluginScreenProps & { onShowList(): void }) {
   const [revealPass, setRevealPass] = useState(0);
   const [askSignal, setAskSignal] = useState(0);
   const [postSignal, setPostSignal] = useState(0);
+  const [helpOpen, setHelpOpen] = useState(false);
   const root = useRef<View>(null);
   const [screenWidth, setScreenWidth] = useState(0);
   const [queueWidth, setQueueWidth] = useState(rememberedQueueWidth);
@@ -85,6 +98,7 @@ export function InboxSplit(props: PluginScreenProps & { onShowList(): void }) {
     const key = raw.length === 1 ? raw.toLowerCase() : raw;
     if (key === "j" || key === "ArrowDown") return select(rows[index + 1], true), true;
     if (key === "k" || key === "ArrowUp") return select(rows[index - 1], true), true;
+    if (key === "?") return setHelpOpen(true), true;
     if (!selected) return false;
     if (key === "o") return moves.openGitHub(), true;
     if (!deciding) return false;
@@ -102,7 +116,10 @@ export function InboxSplit(props: PluginScreenProps & { onShowList(): void }) {
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <Text style={styles.heading}>Inbox</Text>
             <View style={{ flex: 1 }} />
-            <Pressable accessibilityRole="button" accessibilityLabel="Show as list" onPress={onShowList} hitSlop={6} style={styles.listButton}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Keyboard shortcuts" {...tip("Keyboard shortcuts (?)")} onPress={() => setHelpOpen(true)} hitSlop={6} style={styles.helpButton}>
+              <Icon name="CircleHelp" size={15} color={theme.colors.foregroundMuted} />
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Show as list" {...tip("Show as a list")} onPress={onShowList} hitSlop={6} style={styles.listButton}>
               <Icon name="List" size={14} color={theme.colors.foregroundMuted} />
               <Text style={styles.muted}>List</Text>
             </Pressable>
@@ -133,30 +150,10 @@ export function InboxSplit(props: PluginScreenProps & { onShowList(): void }) {
             <Text style={[styles.muted, { padding: 16 }]}>{tab === "decide" ? "Nothing to decide" : "Nothing here"}</Text>
           ) : (
             rows.map((run) => (
-              <QueueRow key={run.id} run={run} view={view!} theme={theme} styles={styles} selected={run === selected} putOff={isPutOff(run, deck.overrides)} revealPass={run === selected ? revealPass : 0} onPress={() => select(run)} />
+              <QueueRow key={run.id} run={run} decide={tab === "decide"} view={view!} theme={theme} styles={styles} selected={run === selected} putOff={isPutOff(run, deck.overrides)} revealPass={run === selected ? revealPass : 0} onPress={() => select(run)} />
             ))
           )}
         </ScrollView>
-        {Platform.OS === "web" ? (
-          <View style={styles.keys}>
-            {[
-              ["J", "K", "move"],
-              ["P", "post"],
-              ["L", "later"],
-              ["O", "GitHub"],
-              ["A", "ask"],
-            ].map((group) => (
-              <View key={group.join()} style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-                {group.slice(0, -1).map((key) => (
-                  <Text key={key} style={styles.kbd}>
-                    {key}
-                  </Text>
-                ))}
-                <Text style={styles.keyText}>{group.at(-1)}</Text>
-              </View>
-            ))}
-          </View>
-        ) : null}
       </View>
       <ResizeHandle
         width={shownQueueWidth}
@@ -178,6 +175,7 @@ export function InboxSplit(props: PluginScreenProps & { onShowList(): void }) {
           />
         ) : selected && view ? (
           <View style={styles.empty}>
+            {view.items[selected.itemKey]?.pr ? <AuthorLine theme={theme} pr={view.items[selected.itemKey]!.pr} at={selected.createdAt ?? selected.updatedAt} /> : null}
             <Text style={styles.emptyTitle}>{view.items[selected.itemKey]?.pr.title ?? selected.itemKey}</Text>
             <Text style={[styles.muted, { textAlign: "center", maxWidth: 480 }]}>{selected.reason ?? selected.state}</Text>
             <View style={{ flexDirection: "row", gap: 10 }}>
@@ -194,6 +192,35 @@ export function InboxSplit(props: PluginScreenProps & { onShowList(): void }) {
           </View>
         )}
       </View>
+      <Modal title="Keyboard shortcuts" open={helpOpen} onOpenChange={setHelpOpen}>
+        <Modal.Content>
+          {SHORTCUTS.map((shortcut) => (
+            <View key={shortcut.keys.join()} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+              <View style={{ flexDirection: "row", gap: 4, width: 64 }}>
+                {shortcut.keys.map((key) => (
+                  <Text key={key} style={styles.kbd}>
+                    {key}
+                  </Text>
+                ))}
+              </View>
+              <Text style={{ color: theme.colors.foreground, fontSize: 14, flex: 1 }}>{shortcut.what}</Text>
+            </View>
+          ))}
+        </Modal.Content>
+      </Modal>
+    </View>
+  );
+}
+
+/** The run detail's first line: who wrote the PR, which one it is, how long ago the run came. */
+function AuthorLine({ theme, pr, at }: { theme: PluginTheme; pr: Pr; at: string }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      <Avatar theme={theme} login={pr.author} size={24} />
+      <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600" }}>{pr.author || "?"}</Text>
+      <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13 }}>
+        · {prRefLabel(pr)} · {ago(at)}
+      </Text>
     </View>
   );
 }
@@ -206,7 +233,7 @@ function Button({ theme, label, onPress, primary }: { theme: PluginTheme; label:
   );
 }
 
-function QueueRow({ run, view, theme, styles, selected, putOff, revealPass, onPress }: { run: Run; view: InboxView; theme: PluginTheme; styles: SplitStyles; selected: boolean; putOff: boolean; revealPass: number; onPress(): void }) {
+function QueueRow({ run, decide, view, theme, styles, selected, putOff, revealPass, onPress }: { run: Run; decide: boolean; view: InboxView; theme: PluginTheme; styles: SplitStyles; selected: boolean; putOff: boolean; revealPass: number; onPress(): void }) {
   const ref = useRef<View>(null);
   const reveal = useRevealInScroll();
   useEffect(() => {
@@ -214,23 +241,25 @@ function QueueRow({ run, view, theme, styles, selected, putOff, revealPass, onPr
   }, [revealPass, reveal]);
   const pr = view.items[run.itemKey]?.pr;
   const verdict = view.postable?.[run.id];
-  const confidence = Number(/· (\d+)%/.exec(drafted(run)?.detail ?? "")?.[1] ?? NaN);
+  const confidence = drafted(run)?.confidence ?? NaN;
   return (
     <Pressable ref={ref} accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress} style={[styles.row, selected && styles.rowSelected]}>
-      <Text style={styles.ref} numberOfLines={1}>
-        {pr ? `${pr.repo}#${pr.number}` : run.itemKey}
-        {pr && isMine(pr, view.me) ? "  ·  you" : ""}
-      </Text>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Avatar theme={theme} login={pr?.author ?? ""} size={20} />
+        <Text style={[styles.ref, { flex: 1 }]} numberOfLines={1}>
+          {pr ? prRefLabel(pr) : run.itemKey}
+          {pr && isMine(pr, view.me) ? "  ·  you" : ""}
+        </Text>
+        <Text style={styles.muted}>{ago(run.createdAt ?? run.updatedAt)}</Text>
+      </View>
       <Text style={styles.rowTitle} numberOfLines={2}>
         {pr?.title ?? run.itemKey}
       </Text>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-        {verdict && Number.isFinite(confidence) ? <VerdictPill theme={theme} verdict={verdict} confidence={confidence} /> : <Pill theme={theme} color={theme.colors.foregroundMuted} outlined>{run.state.replace("-", " ")}</Pill>}
+        {/* To decide shows the verdict (nothing while none is known); the other tabs show the run's state. */}
+        {verdict && Number.isFinite(confidence) ? <VerdictPill theme={theme} verdict={verdict} confidence={confidence} /> : decide ? null : <Pill theme={theme} color={theme.colors.foregroundMuted} outlined>{run.state.replace("-", " ")}</Pill>}
         {putOff ? <Pill theme={theme} color={theme.colors.foregroundMuted} outlined>later</Pill> : null}
-        <Text style={styles.muted}>
-          {pr ? `${pr.additions + pr.deletions} lines · ` : ""}
-          {ago(run.createdAt ?? run.updatedAt)}
-        </Text>
+        {pr ? <Text style={styles.muted}>{pr.additions + pr.deletions} lines</Text> : null}
       </View>
     </Pressable>
   );
@@ -308,11 +337,10 @@ function splitStyles(theme: PluginTheme) {
     tabTextActive: { color: colors.foreground },
     row: { gap: 4, paddingHorizontal: 14, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: colors.border, borderLeftWidth: 2, borderLeftColor: "transparent" },
     rowSelected: { backgroundColor: colors.surface2, borderLeftColor: colors.accent },
-    ref: { color: colors.foregroundMuted, fontSize: 12, fontFamily: MONO },
+    ref: { color: colors.foregroundMuted, fontSize: 12 },
+    helpButton: { padding: 5, borderRadius: 6, backgroundColor: colors.surface2 },
     rowTitle: { color: colors.foreground, fontSize: 14, fontWeight: "600" as const, lineHeight: 19 },
-    keys: { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 10, padding: 12, borderTopWidth: 1, borderTopColor: colors.border },
-    kbd: { color: colors.foreground, fontSize: 10, fontWeight: "700" as const, fontFamily: MONO, borderWidth: 1, borderColor: colors.border, borderRadius: 4, paddingHorizontal: 4, paddingVertical: 1, backgroundColor: colors.surface2, overflow: "hidden" as const },
-    keyText: { color: colors.foregroundMuted, fontSize: 11 },
+    kbd: { color: colors.foreground, fontSize: 10, fontWeight: "700" as const, borderWidth: 1, borderColor: colors.border, borderRadius: 4, paddingHorizontal: 4, paddingVertical: 1, backgroundColor: colors.surface2, overflow: "hidden" as const },
     empty: { flex: 1, alignItems: "center" as const, justifyContent: "center" as const, gap: 12, padding: 24 },
     emptyTitle: { color: colors.foreground, fontSize: 18, fontWeight: "700" as const, textAlign: "center" as const },
   };

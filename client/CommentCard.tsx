@@ -2,6 +2,7 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { isHeld, SEVERITIES, type CommentChange, type Placement, type PrThread, type Severity, type StoredComment } from "../shared/review";
+import { Avatar } from "./Avatar";
 import { Markdown } from "./Markdown";
 import { Chip, Pill, severityColor } from "./ui";
 
@@ -90,9 +91,12 @@ export function CommentCard({
         <Text style={{ color: theme.colors.statusWarning, fontSize: 12 }}>{note}</Text>
       ) : null}
       {raisedBy ? (
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, borderLeftWidth: 2, borderLeftColor: theme.colors.border, paddingLeft: 8 }} numberOfLines={3}>
-          @{raisedBy.author}: {raisedBy.body}
-        </Text>
+        <View style={{ flexDirection: "row", gap: 6, borderLeftWidth: 2, borderLeftColor: theme.colors.border, paddingLeft: 8 }}>
+          <Avatar theme={theme} login={raisedBy.author} size={20} />
+          <Text style={{ flex: 1, color: theme.colors.foregroundMuted, fontSize: 12 }} numberOfLines={3}>
+            @{raisedBy.author}: {raisedBy.body}
+          </Text>
+        </View>
       ) : null}
       {editing ? (
         <>

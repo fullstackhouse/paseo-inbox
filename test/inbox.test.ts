@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { caughtUpLine, cardBrief, clampQueueWidth, failureText, deckQueue, DelayedPosts, isPutOff, mainAction, newCommits, otherVerdicts, postingText, putOffCount, releasedSwipe, splitTabs } from "../shared/deck";
 import { ReviewDraftSchema, type ReviewDraft } from "../shared/review";
-import { bulkPostable, chatFor, inboxSections, moveRun, ConfigSchema, DISMISSED, doneStatus, failureStatus, draftsReviews, explainedReason, globToRegExp, groupRuns, isMine, listedRuns, runsFor, whoseCounts, matchesQuery, mismatch, needsDecisionCount, opensReview, plan, prLink, renderPrompt, requeue, reviewPill, reviewRunFor, runId, runningDetail, setRun, startable, type Run } from "../shared/inbox";
+import { bulkPostable, chatFor, drafted, inboxSections, moveRun, ConfigSchema, DISMISSED, doneStatus, failureStatus, draftsReviews, explainedReason, globToRegExp, groupRuns, isMine, listedRuns, runsFor, whoseCounts, matchesQuery, mismatch, needsDecisionCount, opensReview, plan, prLink, renderPrompt, requeue, reviewPill, reviewRunFor, runId, runningDetail, setRun, startable, type Run } from "../shared/inbox";
 import { config, emptyState, later, NOW, pr } from "./fixtures";
 
 const states = (state: ReturnType<typeof plan>) => state.runs.map((run) => [run.rule, run.version, run.state]);
@@ -785,5 +785,15 @@ describe("failureText", () => {
   it("drops the host's RPC wrapper", () => {
     expect(failureText(new Error("Request failed: the PR was closed requestType=plugin.rpc.invoke.request code=handler_error"))).toBe("the PR was closed");
     expect(failureText("plain")).toBe("plain");
+  });
+});
+
+describe("drafted", () => {
+  const run = (reason: string) => ({ reason }) as Run;
+  it("reads the verdict, the detail and the confidence the detail opens with", () => {
+    expect(drafted(run("review drafted: request-changes · 80% · 1 blocker, 1 minor"))).toEqual({ verdict: "request-changes", detail: "80% · 1 blocker, 1 minor", confidence: 80 });
+  });
+  it("has no confidence when the detail doesn't open with one", () => {
+    expect(drafted(run("review drafted: approve · no inline comments"))?.confidence).toBeNull();
   });
 });
