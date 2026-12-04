@@ -1,15 +1,33 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useState, type ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
-import { ADDRESSED_LABEL, lookLabel, preview, REVIEW_STATE, splitPath, STATUS_LABEL, type Recap, type ThreadStatus } from "../shared/recap";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ADDRESSED_LABEL, lookLabel, preview, REVIEW_STATE, splitPath, STATUS_LABEL, type Recap, type RecapPanel, type ThreadStatus } from "../shared/recap";
 import type { RecapInput } from "../shared/review";
 import { agoText, Chip, MONO, Pill } from "./ui";
 
 export const SINCE_FROM = { draft: "this draft's commit", reviewed: "the commit the summary was written for", posted: "your last review" } as const;
 
-/** Worth a block of its own: there's something about the last review to say beyond the Since tab's diff. */
-export const showsRecap = (recap: Recap | null, ai: RecapInput | null): recap is Recap =>
-  Boolean(recap && recap.since.kind !== "none" && (recap.reviews.length || recap.comments.length || ai || recap.since.kind === "rewritten" || recap.error));
+/** The recap while `inbox.review_recap` is out, or after it failed, so its absence doesn't read as "first review". */
+export function RecapStatus({ theme, panel, onRetry }: { theme: PluginTheme; panel: Extract<RecapPanel, { kind: "checking" | "failed" }>; onRetry: () => void }) {
+  return (
+    <View style={{ gap: 10, backgroundColor: theme.colors.surface1, borderRadius: 10, padding: 12 }}>
+      <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, fontWeight: "600", letterSpacing: 0.5 }}>SINCE YOUR REVIEW</Text>
+      {panel.kind === "checking" ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <ActivityIndicator size="small" color={theme.colors.foregroundMuted} />
+          <Text style={{ flex: 1, color: theme.colors.foregroundMuted, fontSize: 13 }}>
+            {panel.reviewed ? "Loading what changed since your last review and what happened to your comments…" : "Checking GitHub for your earlier reviews of this PR…"}
+          </Text>
+        </View>
+      ) : (
+        <View style={{ gap: 8, alignItems: "flex-start" }}>
+          <Text style={{ color: theme.colors.statusDanger, fontSize: 13 }} numberOfLines={3}>Couldn't check whether you reviewed this PR before: {panel.error}</Text>
+          <Chip theme={theme} label="Retry" onPress={onRetry} />
+        </View>
+      )}
+    </View>
+  );
+}
 
 /**
  * A path on one line that keeps the file name and line in view on narrow screens: the folders shrink

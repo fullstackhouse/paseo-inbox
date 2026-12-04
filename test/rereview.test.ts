@@ -11,7 +11,7 @@ import { callTool } from "../server/tools";
 import { DISMISSED, plan, reopen, runId, setRun, type Pr, type State } from "../shared/inbox";
 import { parsePatch } from "../shared/diff";
 import { unifiedPatch } from "../shared/linediff";
-import { buildRecap, lookLabel, preview, priorSection, splitPath, RecapSchema, threadCommits, threadStatus, touchedSince, type Thread } from "../shared/recap";
+import { buildRecap, lookLabel, preview, priorSection, recapPanel, splitPath, RecapSchema, threadCommits, threadStatus, touchedSince, type Thread } from "../shared/recap";
 import { anchorAt, askedAgain, locate, reanchorDraft, sideLines, sinceBase, sinceChanges, type Compare, type ReviewRequest, type Since } from "../shared/rereview";
 import { composeReview, effectiveVerdict, RecapInputSchema, toDraft, updateComment, ReviewInputSchema, type PrDetails, type PrFile } from "../shared/review";
 import { config, emptyState, later, NOW, pr } from "./fixtures";
@@ -416,6 +416,21 @@ describe("since your review: recap", () => {
     expect(text).toContain("changes requested on aaaaaaa (1 comment)");
     expect(text).toContain("+  return sum(items, discounts);");
     expect(priorSection(buildRecap({ kind: "none" }, [], [], me, null))).toEqual([]);
+  });
+
+  it("says the recap is on its way, or that it failed, instead of showing nothing", () => {
+    const ai = RecapInputSchema.parse({ look: "full", why: "Rewritten." });
+    // Before GitHub answers, a forgotten earlier review looks like a first one: the panel says it's checking.
+    expect(recapPanel({ state: "loading" }, null)).toEqual({ kind: "checking", reviewed: false });
+    expect(recapPanel({ state: "loading" }, ai)).toEqual({ kind: "checking", reviewed: true });
+    expect(recapPanel({ state: "failed", error: "HTTP 502" }, null)).toEqual({ kind: "failed", error: "HTTP 502" });
+    // Answered: shown when there's something to say beyond the Since tab, hidden on a first review.
+    const recap = buildRecap(changes, [thread("t1", { commit: A, originalLine: 4 })], [], me, null);
+    expect(recapPanel({ state: "loaded", recap }, ai)).toEqual({ kind: "recap", recap, ai });
+    expect(recapPanel({ state: "loaded", recap: buildRecap({ kind: "none" }, [], [], me, null) }, null)).toEqual({ kind: "hidden" });
+    expect(recapPanel({ state: "loaded", recap: buildRecap(changes, [], [], me, null) }, null)).toEqual({ kind: "hidden" });
+    // The draft's own recap wins over the one the server read, which can be older.
+    expect(recapPanel({ state: "loaded", recap: { ...recap, ai: RecapInputSchema.parse({ look: "check", check: ["x"] }) } }, ai)).toMatchObject({ ai: { look: "full" } });
   });
 
   it("counts what to check and flattens comment previews", () => {

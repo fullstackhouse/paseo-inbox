@@ -37,7 +37,7 @@ import {
   type Severity,
   type Verdict,
 } from "../shared/review";
-import { reviewRecap, type Recap } from "../shared/recap";
+import { recapPanel, reviewRecap, type RecapLoad } from "../shared/recap";
 import { cardBrief, staleText, verdictWords } from "../shared/deck";
 import { commentsLine, prRefLabel, reviewTabs, type ReviewTab } from "../shared/pane";
 import { Avatar } from "./Avatar";
@@ -45,7 +45,7 @@ import { ActionMenu, tip, type MenuEntry } from "./hostUi";
 import { useDeckActions } from "./deckActions";
 import { BriefBand } from "./ReviewBrief";
 import { reanchorReview, type Since } from "../shared/rereview";
-import { RecapView, showsRecap, SINCE_FROM } from "./Recap";
+import { RecapStatus, RecapView, SINCE_FROM } from "./Recap";
 import { askMessage } from "../shared/selection";
 import { AskBox, CommentCard } from "./CommentCard";
 import { HandoffPanel, PreviewPane } from "./Decide";
@@ -69,6 +69,7 @@ type Tab = ReviewTab;
 export const reviewQueue = (runs: readonly Run[]) =>
   runs.filter((run) => run.state === "needs-decision" && run.reason?.startsWith("review ")).sort(byArrival);
 
+const errorText = (caught: unknown) => (caught instanceof Error ? caught.message : String(caught));
 const rpcSeverity = (severity: Severity) => severity ?? ("none" as const);
 const rpcChange = (change: CommentChange) => ("severity" in change ? { severity: rpcSeverity(change.severity) } : change);
 
@@ -136,7 +137,9 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
   const handoff = useRpc(handoffReview);
   const reanchor = useRpc(reanchorReview);
   const fetchRecap = useRpc(reviewRecap);
-  const [recap, setRecap] = useState<Recap | null>(null);
+  const [recapLoad, setRecapLoad] = useState<RecapLoad>({ state: "loading" });
+  const [recapRetries, setRecapRetries] = useState(0);
+  const recap = recapLoad.state === "loaded" ? recapLoad.recap : null;
   const since: Since | null = recap?.since ?? null;
   const [sinceOpen, setSinceOpen] = useState<Set<string>>(new Set());
   const [handingOff, setHandingOff] = useState(false);
@@ -204,7 +207,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
   const queue = snapshot.current ?? [];
   const position = queue.indexOf(runId);
 
-  const fail = (caught: unknown) => setError(caught instanceof Error ? caught.message : String(caught));
+  const fail = (caught: unknown) => setError(errorText(caught));
 
   useEffect(() => {
     if (!runId) return;
@@ -250,7 +253,12 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
         setDetails(value);
         setDetailsFor(itemKey);
       })
-      .catch((caught) => live && fail(caught));
+      .catch((caught) => {
+        if (!live) return;
+        fail(caught);
+        // The recap waits for the live head these carry: say why it won't come instead of loading forever.
+        setRecapLoad({ state: "failed", error: errorText(caught) });
+      });
     return () => {
       live = false;
     };
@@ -260,20 +268,25 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
   const liveHead = details && detailsFor === itemKey ? details.headSha : null;
   const draftVersion = draft?.version;
   useEffect(() => {
+    setRecapLoad({ state: "loading" });
     if (!runId || !liveHead) return;
     let live = true;
-    setRecap(null);
     void fetchRecap({ runId })
       .then((value) => {
         if (!live) return;
-        setRecap(value);
+        setRecapLoad({ state: "loaded", recap: value });
         setSinceOpen(new Set(value.since.kind === "changes" ? value.since.files.map((file) => file.path) : []));
       })
-      .catch(() => live && setRecap(null));
+      .catch((caught) => live && setRecapLoad({ state: "failed", error: errorText(caught) }));
     return () => {
       live = false;
     };
-  }, [fetchRecap, runId, liveHead, draftVersion]);
+  }, [fetchRecap, runId, liveHead, draftVersion, recapRetries]);
+  const retryRecap = () => {
+    if (!liveHead) setDetailsReloads((count) => count + 1);
+    setRecapRetries((count) => count + 1);
+  };
+  const recapShown = runId ? recapPanel(recapLoad, draft?.recap ?? null) : null;
 
   const files = details?.files ?? [];
   // Like Cerber and GitHub, diffs (with their comments) start open; big uncommented files fold
@@ -791,9 +804,10 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
               onOpen={(item) => openFile(item.where.replace(/:\d+$/, ""))}
             />
           ) : null}
-          {tab === "summary" && showsRecap(recap, draft?.recap ?? recap?.ai ?? null) ? (
-            <RecapView recap={recap} ai={draft?.recap ?? recap.ai} theme={theme} onOpen={openUrl} onSince={() => setTab("since")} onFiles={() => setTab("files")} />
+          {tab === "summary" && recapShown?.kind === "recap" ? (
+            <RecapView recap={recapShown.recap} ai={recapShown.ai} theme={theme} onOpen={openUrl} onSince={() => setTab("since")} onFiles={() => setTab("files")} />
           ) : null}
+          {tab === "summary" && (recapShown?.kind === "checking" || recapShown?.kind === "failed") ? <RecapStatus theme={theme} panel={recapShown} onRetry={retryRecap} /> : null}
           {!draft && tab !== "files" && tab !== "github" ? (
             drafting ? (
               <View style={{ gap: 10, alignItems: "flex-start", backgroundColor: theme.colors.surface1, borderRadius: 10, padding: 14 }}>
