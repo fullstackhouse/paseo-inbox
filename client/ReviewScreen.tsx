@@ -90,7 +90,7 @@ function ageLabel(what: string, iso: string): string {
 export interface SplitHooks {
   onPost(verdict: Verdict): void;
   onLater(): void;
-  /** Bumped by the A key: opens Ask about the summary. */
+  /** Bumped by the A key: opens the ask box on Summary. */
   askSignal: number;
   /** Bumped by the P key: posts the drafted verdict, or says why it can't. */
   postSignal: number;
@@ -761,7 +761,9 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
 
         {/* Sticky tabs */}
         <View onLayout={(event) => setTabsHeight(Math.round(event.nativeEvent.layout.height))} style={{ backgroundColor: theme.colors.surface0, borderBottomWidth: 1, borderBottomColor: theme.colors.border, zIndex: 3 }}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: pad, gap: 20, flexGrow: 1, width: "100%", maxWidth, alignSelf: "center" }}>
+          {/* The bar's border spans the pane; its tabs sit on the content's column. A horizontal ScrollView ignores alignSelf on its content, so the column is a wrapper. */}
+          <View style={{ width: "100%", maxWidth, alignSelf: "center" }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: pad, gap: 20 }}>
             {tabs.map((item) => (
               <Pressable
                 key={item.id}
@@ -774,6 +776,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
               </Pressable>
             ))}
           </ScrollView>
+          </View>
         </View>
 
         {/* Content */}
@@ -833,8 +836,6 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
                     if (await ask(question, "your summary and verdict")) setAskingSummary(false);
                   }}
                 />
-              ) : editable ? (
-                <Chip theme={theme} label="Ask about the summary" style={{ ...small, alignSelf: "flex-start" }} textStyle={{ fontSize: 12 }} onPress={() => setAskingSummary(true)} />
               ) : null}
             </>
           ) : null}
@@ -1056,7 +1057,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
                   </Text>
                 </Pressable>
                 <View style={{ width: 1, backgroundColor: tint(theme.colors.accentForeground, 0.35) }} />
-                <ActionMenu theme={theme} icon="ChevronDown" accessibilityLabel="Choose the verdict" disabled={!editable || Boolean(busy)} items={verdictItems} />
+                <ActionMenu theme={theme} icon="ChevronDown" iconColor={theme.colors.accentForeground} accessibilityLabel="Choose the verdict" disabled={!editable || Boolean(busy)} items={verdictItems} />
               </View>
             </View>
           </View>

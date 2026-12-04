@@ -5,8 +5,10 @@ import { useMemo, useRef, useState } from "react";
 import { Animated, PanResponder, Pressable, Text, View } from "react-native";
 import { caughtUpLine, deckQueue, mainAction, newCommits, otherVerdicts, putOffCount, releasedSwipe, type CheckItem, type MainAction } from "../shared/deck";
 import { isMine, isUnconfigured, runNow, skipRun, type InboxView, type Run } from "../shared/inbox";
+import { prRefLabel } from "../shared/pane";
 import { effectiveVerdict, type Verdict } from "../shared/review";
 import { inboxSettings } from "../shared/settings";
+import { Avatar } from "./Avatar";
 import { useDeckActions, useDeckState } from "./deckActions";
 import { MoreMenu, useBlockPanelSwipes, type MenuEntry } from "./hostUi";
 import { openInboxSettings, openReviewerChat, openScreen, REVIEW_SCREEN } from "./nav";
@@ -229,10 +231,10 @@ function DeckCard(props: {
         <Animated.View {...responder.panHandlers} onLayout={(event) => setWidth(event.nativeEvent.layout.width)} style={[styles.card, { transform: [{ translateX: pan }, { rotate }] }]}>
           <View style={styles.band}>
             <View style={styles.kindRow}>
-              <Icon name="GitPullRequest" size={15} color={theme.colors.foreground} />
+              <Avatar theme={theme} login={pr?.author ?? ""} size={24} />
               <Text style={styles.kind}>{kind}</Text>
               <Text style={styles.ref} numberOfLines={1}>
-                {pr ? `${pr.repo}#${pr.number}` : run.itemKey}
+                {pr ? prRefLabel(pr) : run.itemKey}
               </Text>
             </View>
             <Text style={styles.age} numberOfLines={1}>
