@@ -50,11 +50,9 @@ flowchart LR
     - She opens the PR's description and checks.
   - **(a) Seven tabs.** As today: Summary, Code tour, Files, Description, Checks & activity, Your comments, Preview. *Trade-off:* a wrapping chip bar; Preview duplicates the footer.
   - **(b) Five tabs (recommended).** Summary, Code tour, Files, Comments, GitHub (description, checks and activity on one page). Preview opens from the footer's comment count. *Trade-off:* description and checks share a scrolling page.
-- **Q4. Where the keyboard shortcuts are shown.** Story: Ola wants to post with the keyboard.
-  - **Steps.**
-    - Ola looks for the post shortcut.
-  - **(a) A legend under the queue.** As today. *Trade-off:* always on screen, read once.
-  - **(b) In the buttons' tooltips and a "?" sheet (recommended).** Hovering Post shows "Post (P)"; "?" lists every key. *Trade-off:* not visible until you hover or press "?".
+## Decisions (2026-12-04)
+
+1. **Shortcuts live in button tooltips and a "?" sheet; the legend under the queue goes** (Q4, A4). Hovering Post shows "Post (P)"; `?` lists every key.
 
 ## Later phases (scope only)
 
