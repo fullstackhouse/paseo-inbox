@@ -38,18 +38,14 @@ flowchart LR
     - She opens the Files tab.
   - **(a) Above the tabs, always visible.** As today. *Trade-off:* the brief takes a third of the pane on every tab, so Files starts below the fold.
   - **(b) The top of the Summary tab (recommended).** The pane opens on Summary, so the brief is the first thing read; other tabs start at the top. "What to check" items still jump to their file. *Trade-off:* on Files the checklist is one tab away.
-- **Q2. How you pick the verdict.** Story: the reviewer drafted "approve"; Ola wants to post "comment" instead.
-  - **Steps.**
-    - Ola reads the footer.
-    - She changes the verdict and posts.
-  - **(a) A chip row above the Post button.** As today: approve / comment / request-changes chips, plus Hand off and Dismiss on the same row. *Trade-off:* two footer rows; the verdict shows twice.
-  - **(b) A split Post button (recommended).** "Post approve" with a caret that opens approve / comment / request changes; one footer row. *Trade-off:* changing the verdict is two clicks instead of one.
 
 ## Decisions (2026-12-04)
 
 1. **Shortcuts live in button tooltips and a "?" sheet; the legend under the queue goes** (Q4, A4). Hovering Post shows "Post (P)"; `?` lists every key.
 
 2. **Five tabs: Summary, Code tour, Files, Comments, GitHub** (Q3, A3). GitHub holds the description, checks and activity on one page; Preview opens from the footer's comment count.
+
+3. **A split Post button picks the verdict** (Q2, A2). "Post approve ▾" lists approve / comment / request changes; Hand off and Dismiss move to a `⋯` menu; the footer is one row.
 
 ## Later phases (scope only)
 
