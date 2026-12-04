@@ -40,6 +40,7 @@ export default function contribute(client: PluginClientContext) {
   setOpenScreen((input) => client.openScreen(input), {
     explorerTabs: screenTabLocations?.includes("explorer") ?? false,
     reviewLocation: () => snapshot()?.reviewLocation,
+    openSettings: (id) => client.openSettings(id),
   });
   client.addScreen({ id: INBOX_SCREEN, title: "Inbox", Component: InboxScreen });
   client.addScreen({ id: REVIEW_SCREEN, title: "Review", Component: ReviewScreen });
@@ -56,6 +57,14 @@ export default function contribute(client: PluginClientContext) {
     },
   });
   client.addTimelineRenderer({ ...DRAFT_CARD, schema: DraftCardSchema, Component: DraftChangeCard });
+  client.addCommandCenterItem({
+    id: "review-cards",
+    title: "Go through drafted reviews one card at a time",
+    icon: "Layers",
+    context: "global",
+    keywords: ["inbox", "reviews", "cards", "deck", "triage", "swipe"],
+    onSelect: ({ openScreen }) => openScreen({ screenId: INBOX_SCREEN, params: { view: "cards" } }),
+  });
   client.addCommandCenterItem({ id: "settings", title: "Inbox settings", icon: "Settings", context: "global", onSelect: ({ openSettings }) => openSettings("inbox") });
   client.addSidebarHeaderItem({ id: INBOX_SCREEN, title: "Inbox", Component: InboxItem });
   const stopPills = contributeReviewPills(client);

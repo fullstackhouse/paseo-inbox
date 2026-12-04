@@ -4,6 +4,8 @@ export interface ObservedWorkspace {
   readonly snoozedAt?: string | null;
   readonly background?: boolean;
   readonly archivingAt?: string | null;
+  /** The workspace's state bucket: `running` while an agent there works. */
+  readonly status?: string;
 }
 
 /** One change from the workspace subscription. */
@@ -19,6 +21,11 @@ export function isSnoozed(workspace: ObservedWorkspace): boolean {
 /** In the sidebar: not in the background and not being archived. Archived workspaces aren't sent at all. */
 export function isShown(workspace: ObservedWorkspace): boolean {
   return !workspace.background && workspace.archivingAt == null;
+}
+
+/** An agent there is working: on an inbox run's workspace, the reviewer is revising its draft. */
+export function isWorking(workspace: ObservedWorkspace): boolean {
+  return workspace.status === "running";
 }
 
 /** Ids of the workspaces `matches` keeps. */

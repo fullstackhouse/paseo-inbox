@@ -1,0 +1,263 @@
+import { groupRuns, laterLast, type Pr, type Run } from "./inbox";
+import { effectiveVerdict, SEVERITIES, VerdictSchema, verdictMismatch, type ReviewDraft, type Severity, type Verdict } from "./review";
+
+/** How long a Post from the cards or the split view waits, with Undo, before it goes to GitHub. */
+export const POST_DELAY_MS = 6_000;
+
+/** Later and Undo made on this device that the server's runs may not show yet: run id → put off or not. */
+export type PutOffOverrides = ReadonlyMap<string, boolean>;
+
+/** Put off with Later, here or on another device, and not taken back. */
+export const isPutOff = (run: Pick<Run, "id" | "putOffAt">, overrides: PutOffOverrides = new Map()) => overrides.get(run.id) ?? Boolean(run.putOffAt);
+
+export interface QueueOptions {
+  /** Snoozed workspaces: the sidebar badge leaves their runs out, so the deck does too. */
+  snoozed?: ReadonlySet<string>;
+  /** Runs whose post is waiting or on its way: out of the queue until the list shows them posted. */
+  hidden?: ReadonlySet<string>;
+  overrides?: PutOffOverrides;
+}
+
+/** Needs a decision as the sidebar badge counts it, with put-off runs at the back and `hidden` left out. */
+export function decisionQueue(runs: readonly Run[], { snoozed = new Set(), hidden = new Set(), overrides = new Map() }: QueueOptions = {}): Run[] {
+  const waiting = groupRuns(runs)
+    .find((group) => group.state === "needs-decision")
+    ?.runs.filter((run) => !hidden.has(run.id) && (!run.workspaceId || !snoozed.has(run.workspaceId)));
+  return laterLast(waiting ?? [], (run) => isPutOff(run, overrides));
+}
+
+/**
+ * The cards: Needs a decision, oldest arrival first, without put-off runs (unless `showPutOff`, for one
+ * pass after "Show put-off drafts"). `front` (a post that failed) comes first.
+ */
+export function deckQueue(runs: readonly Run[], options: QueueOptions & { showPutOff?: boolean; front?: string | null } = {}): Run[] {
+  const queue = decisionQueue(runs, options).filter((run) => options.showPutOff || !isPutOff(run, options.overrides));
+  const first = queue.find((run) => run.id === options.front);
+  return first ? [first, ...queue.filter((run) => run !== first)] : queue;
+}
+
+/** Put-off runs in Needs a decision, the ones the cards leave out. */
+export const putOffCount = (runs: readonly Run[], options: QueueOptions = {}) => decisionQueue(runs, options).filter((run) => isPutOff(run, options.overrides)).length;
+
+export type SplitTab = "decide" | "progress" | "other";
+
+/** The split view's queue tabs: To decide (as the badge counts it), In progress (running, queued), Other (the rest, skipped aside). */
+export function splitTabs(runs: readonly Run[], options: QueueOptions = {}): Record<SplitTab, Run[]> {
+  const groups = groupRuns(runs);
+  const of = (states: readonly Run["state"][]) => groups.filter((group) => states.includes(group.state)).flatMap((group) => group.runs);
+  return {
+    decide: decisionQueue(runs, options),
+    progress: of(["running", "queued"]),
+    other: of(["manual", "no-checkout", "failed", "stale", "done"]),
+  };
+}
+
+/** "2 running · 1 queued · 3 put off" under an empty deck; empty when nothing moves. */
+export function caughtUpLine(runs: readonly Run[], putOff: number): string {
+  const groups = groupRuns(runs);
+  const count = (state: Run["state"]) => groups.find((group) => group.state === state)?.runs.length ?? 0;
+  return [
+    [count("running"), "running"],
+    [count("queued"), "queued"],
+    [putOff, "put off"],
+  ]
+    .filter(([n]) => n)
+    .map(([n, word]) => `${n} ${word}`)
+    .join(" · ");
+}
+
+/** "request-changes" → "request changes", as buttons and toasts say it. */
+export const verdictWords = (verdict: Verdict) => (verdict === "request-changes" ? "request changes" : verdict);
+
+/** The PR's head moved past the run's draft: GitHub posting would land on an old commit, so the card opens the review. */
+export const newCommits = (run: Pick<Run, "version">, pr: Pick<Pr, "headSha"> | undefined) => Boolean(pr && pr.headSha !== run.version);
+
+/**
+ * What the card's big button (and swipe right) does. It always posts the drafted verdict, except on a
+ * draft the PR moved past or one still being revised, and a run without a draft, which open the review.
+ */
+export type MainAction = { kind: "post"; verdict: Verdict; label: string } | { kind: "open"; label: string; why: string | null } | { kind: "none"; why: string };
+
+export function mainAction(input: { verdict: Verdict | null; stale: boolean; revising: boolean }): MainAction {
+  if (input.revising) return { kind: "none", why: "The reviewer is revising this draft" };
+  if (input.stale) return { kind: "open", label: "Open review", why: "New commits since this draft" };
+  if (!input.verdict) return { kind: "open", label: "Open review", why: null };
+  return { kind: "post", verdict: input.verdict, label: `Post ${verdictWords(input.verdict)}` };
+}
+
+/** The toast while a post waits: "Posting approve on #212". */
+export const postingText = (verdict: Verdict, number: number) => `Posting ${verdictWords(verdict)} on #${number}`;
+
+/** Why P can't post a draft the PR moved past. */
+export const staleText = (number: number) => `#${number} has new commits since this draft. Move the comments or re-draft first.`;
+
+export interface CheckItem {
+  severity: Severity;
+  /** `path:line`, or the path for a comment on the whole file. */
+  where: string;
+  text: string;
+  commentId: string;
+}
+
+export interface Brief {
+  /** The reviewer's deciding reason: the first sentence of its reasoning. */
+  reason: string;
+  /** The summary's first paragraph, headings left out. */
+  excerpt: string;
+  /** What to check: blockers first, then other comments, dropped and held-back ones left out. */
+  check: CheckItem[];
+}
+
+const flat = (text: string) =>
+  text
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[*_`]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
+
+/** The first paragraph of markdown that isn't a heading, a rule or a table. */
+function firstParagraph(markdown: string): string {
+  for (const block of markdown.split(/\n\s*\n/)) {
+    const lines = block.split("\n").filter((line) => !/^\s*(#{1,6}\s|[-*_]{3,}\s*$|\|)/.test(line));
+    const text = flat(lines.map((line) => line.replace(/^\s*(?:[-*+]|\d+\.)\s+/, "")).join(" "));
+    if (text) return text;
+  }
+  return "";
+}
+
+const ORDER: readonly Severity[] = [...SEVERITIES, null];
+
+export function cardBrief(draft: Pick<ReviewDraft, "reasoning" | "summary" | "comments">): Brief {
+  const reasoning = firstParagraph(draft.reasoning);
+  const sentence = /^(.+?[.!?])(\s|$)/.exec(reasoning)?.[1] ?? reasoning;
+  const live = draft.comments.filter((comment) => comment.status !== "dropped" && !(comment.raised !== null && !comment.reply));
+  const check = [...live]
+    .sort((a, b) => ORDER.indexOf(a.severity) - ORDER.indexOf(b.severity))
+    .map((comment) => ({
+      severity: comment.severity,
+      where: comment.line === null ? comment.path : `${comment.path}:${comment.line}`,
+      text: clip(flat(comment.body.split("\n").find((line) => line.trim()) ?? ""), 160),
+      commentId: comment.id,
+    }));
+  return { reason: clip(sentence, 200), excerpt: clip(firstParagraph(draft.summary), 400), check };
+}
+
+/** The ⋯ menu's verdict items: the verdicts the draft doesn't post as, with a hint when one goes against the blockers. None on your own PR. */
+export function otherVerdicts(draft: ReviewDraft, own: boolean): { verdict: Verdict; label: string; hint: string | null }[] {
+  if (own) return [];
+  const current = effectiveVerdict(draft, own);
+  return VerdictSchema.options
+    .filter((verdict) => verdict !== current)
+    .map((verdict) => ({ verdict, label: `Post as ${verdictWords(verdict)}`, hint: verdict === "approve" ? verdictMismatch({ ...draft, verdictOverride: verdict }) : null }));
+}
+
+// ---------- Posting after a delay ----------
+
+export interface Timers {
+  set(run: () => void, ms: number): unknown;
+  clear(handle: unknown): void;
+}
+
+const realTimers: Timers = { set: (run, ms) => setTimeout(run, ms), clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>) };
+
+/**
+ * Posts that wait `delayMs` before they go, so Undo can still take them back. A run stays in `hidden()`
+ * from the moment it is scheduled until its post settles (the caller's `send` refreshes the list before it
+ * resolves), so the card doesn't flash back while GitHub answers. Undo works only while it waits.
+ */
+export class DelayedPosts {
+  private readonly waiting = new Map<string, unknown>();
+  private readonly sending = new Set<string>();
+  private readonly listeners = new Set<() => void>();
+  private ids: ReadonlySet<string> = new Set();
+
+  constructor(
+    private readonly delayMs = POST_DELAY_MS,
+    private readonly timers: Timers = realTimers,
+  ) {}
+
+  /** False when the run already has a post waiting or on its way. */
+  schedule(runId: string, send: () => Promise<void>, failed: (error: unknown) => void): boolean {
+    if (this.waiting.has(runId) || this.sending.has(runId)) return false;
+    const handle = this.timers.set(() => {
+      this.waiting.delete(runId);
+      this.sending.add(runId);
+      this.changed();
+      void send()
+        .catch(failed)
+        .finally(() => {
+          this.sending.delete(runId);
+          this.changed();
+        });
+    }, this.delayMs);
+    this.waiting.set(runId, handle);
+    this.changed();
+    return true;
+  }
+
+  /** Takes back a post that hasn't gone yet; false once it has. */
+  undo(runId: string): boolean {
+    const handle = this.waiting.get(runId);
+    if (handle === undefined) return false;
+    this.timers.clear(handle);
+    this.waiting.delete(runId);
+    this.changed();
+    return true;
+  }
+
+  isWaiting(runId: string): boolean {
+    return this.waiting.has(runId);
+  }
+
+  /** Runs with a post waiting or on its way; the same set until it changes. */
+  hidden(): ReadonlySet<string> {
+    return this.ids;
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private changed(): void {
+    this.ids = new Set([...this.waiting.keys(), ...this.sending]);
+    for (const listener of this.listeners) listener();
+  }
+}
+
+// ---------- Swipes ----------
+
+/** How far a card has to travel, as a share of its width, for a release to count as a swipe. */
+export const SWIPE_SHARE = 0.3;
+/** A quick flick counts as a swipe even when short (px/ms). */
+export const FLICK_VELOCITY = 0.5;
+
+/** The swipe a released drag makes, if any: far enough or fast enough, and right only when the card can post. */
+export function releasedSwipe(dx: number, vx: number, width: number, canSwipeRight: boolean): "left" | "right" | undefined {
+  const far = Math.abs(dx) > width * SWIPE_SHARE;
+  const flick = Math.abs(vx) > FLICK_VELOCITY && Math.abs(dx) > 24;
+  if (!far && !flick) return undefined;
+  if (dx < 0) return "left";
+  return canSwipeRight ? "right" : undefined;
+}
+
+// ---------- The split view's queue column ----------
+
+export const DEFAULT_QUEUE_WIDTH = 340;
+export const MIN_QUEUE_WIDTH = 260;
+const MAX_QUEUE_WIDTH = 640;
+/** The review always keeps at least this much of the window. */
+const MIN_DETAIL_WIDTH = 480;
+
+/** `width` kept between the column's bounds; a narrow window shrinks the upper bound, never below the lower one. */
+export function clampQueueWidth(width: number, screenWidth: number): number {
+  const max = Math.max(MIN_QUEUE_WIDTH, Math.min(MAX_QUEUE_WIDTH, screenWidth - MIN_DETAIL_WIDTH));
+  return Math.round(Math.min(max, Math.max(MIN_QUEUE_WIDTH, width)));
+}
+
+/** An RPC failure as a toast says it: the host's "Request failed: … requestType=… code=…" wrapper dropped. */
+export function failureText(error: unknown): string {
+  const text = error instanceof Error ? error.message : String(error);
+  return text.replace(/^Request failed:\s*/, "").replace(/\s+requestType=\S+(\s+code=\S+)?\s*$/, "").trim();
+}

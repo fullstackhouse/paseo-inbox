@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { caughtUpLine, cardBrief, clampQueueWidth, failureText, deckQueue, DelayedPosts, isPutOff, mainAction, newCommits, otherVerdicts, postingText, putOffCount, releasedSwipe, splitTabs } from "../shared/deck";
+import { ReviewDraftSchema, type ReviewDraft } from "../shared/review";
 import { bulkPostable, chatFor, inboxSections, moveRun, ConfigSchema, DISMISSED, doneStatus, failureStatus, draftsReviews, explainedReason, globToRegExp, groupRuns, isMine, listedRuns, runsFor, whoseCounts, matchesQuery, mismatch, needsDecisionCount, opensReview, plan, prLink, renderPrompt, requeue, reviewPill, reviewRunFor, runId, runningDetail, setRun, startable, type Run } from "../shared/inbox";
 import { config, emptyState, later, NOW, pr } from "./fixtures";
 
@@ -610,5 +612,178 @@ describe("prLink", () => {
     for (const url of ["https://github.com/o/r", "https://github.com/o/r/pulls", "https://github.com/o/r/pull/12x", "https://gitlab.com/o/r/pull/1", "http://github.com/o/r/pull/1"]) {
       expect(prLink(url)).toBeNull();
     }
+  });
+});
+
+describe("the cards and the split view", () => {
+  const run = (id: string, over: Partial<Run> = {}): Run => ({ id, itemKey: `o/r#${id}`, source: "review", rule: "draft-review", version: "a", state: "needs-decision", createdAt: later(Number(id)), updatedAt: later(Number(id)), ...over });
+  const ids = (runs: readonly Run[]) => runs.map((each) => each.id);
+
+  it("deals Needs a decision oldest first, without put-off runs, posting ones or snoozed workspaces", () => {
+    const runs = [run("3"), run("1", { putOffAt: later(20) }), run("2", { workspaceId: "w2" }), run("4"), run("5", { state: "running" })];
+    expect(ids(deckQueue(runs))).toEqual(["2", "3", "4"]);
+    expect(ids(deckQueue(runs, { snoozed: new Set(["w2"]), hidden: new Set(["4"]) }))).toEqual(["3"]);
+    expect(putOffCount(runs)).toBe(1);
+    expect(ids(deckQueue(runs, { showPutOff: true }))).toEqual(["2", "3", "4", "1"]);
+  });
+
+  it("follows a Later or Undo made here before the server shows it, and puts a failed post first", () => {
+    const runs = [run("1"), run("2"), run("3", { putOffAt: later(30) })];
+    const overrides = new Map([
+      ["1", true],
+      ["3", false],
+    ]);
+    expect(ids(deckQueue(runs, { overrides }))).toEqual(["2", "3"]);
+    expect(ids(deckQueue(runs, { overrides, front: "3" }))).toEqual(["3", "2"]);
+    expect(isPutOff(runs[0]!, overrides)).toBe(true);
+    expect(isPutOff(runs[2]!)).toBe(true);
+  });
+
+  it("keeps put-off decisions at the back of the list and the split view, in the order they were put off", () => {
+    const runs = [run("1", { putOffAt: later(50) }), run("2", { putOffAt: later(40) }), run("3"), run("4", { state: "queued" }), run("5", { state: "failed" }), run("6", { state: "skipped" })];
+    expect(ids(groupRuns(runs)[0]!.runs)).toEqual(["3", "2", "1"]);
+    const tabs = splitTabs(runs, { overrides: new Map([["3", true]]) });
+    expect(ids(tabs.decide)).toEqual(["2", "1", "3"]);
+    expect(ids(tabs.progress)).toEqual(["4"]);
+    expect(ids(tabs.other)).toEqual(["5"]);
+    expect(needsDecisionCount(runs, new Set())).toBe(3);
+  });
+
+  it("says what still moves under an empty deck", () => {
+    expect(caughtUpLine([run("1", { state: "running" }), run("2", { state: "running" }), run("3", { state: "queued" })], 3)).toBe("2 running · 1 queued · 3 put off");
+    expect(caughtUpLine([], 0)).toBe("");
+  });
+
+  it("always posts the drafted verdict, but opens the review for a stale or missing draft and offers nothing while it is revised", () => {
+    expect(mainAction({ verdict: "request-changes", stale: false, revising: false })).toEqual({ kind: "post", verdict: "request-changes", label: "Post request changes" });
+    expect(mainAction({ verdict: "approve", stale: true, revising: false })).toEqual({ kind: "open", label: "Open review", why: "New commits since this draft" });
+    expect(mainAction({ verdict: null, stale: false, revising: false })).toMatchObject({ kind: "open" });
+    expect(mainAction({ verdict: "approve", stale: false, revising: true })).toEqual({ kind: "none", why: "The reviewer is revising this draft" });
+    expect(newCommits(run("1"), pr({ headSha: "b" }))).toBe(true);
+    expect(newCommits(run("1"), pr({ headSha: "a" }))).toBe(false);
+    expect(postingText("approve", 212)).toBe("Posting approve on #212");
+  });
+
+  const draft = (over: Partial<ReviewDraft> = {}): ReviewDraft =>
+    ReviewDraftSchema.parse({
+      runId: "r",
+      itemKey: "o/r#1",
+      version: "a",
+      createdAt: NOW,
+      verdict: "request-changes",
+      confidence: 71,
+      reasoning: "Totals change for multi-currency carts and nothing covers it. The rest is fine.",
+      summary: "## What it does\n\nMoves **discount**, tax and rounding into one [totals](x) module.\n\nMore detail.",
+      comments: [
+        { id: "c1", path: "tests/totals.test.ts", line: 12, body: "No case for zero-decimal currencies.", severity: null },
+        { id: "c2", path: "src/checkout/totals.ts", line: 88, body: "Tax is applied after the discount.\nSecond line.", severity: "blocker" },
+        { id: "c3", path: "src/a.ts", line: 3, body: "Dropped", severity: "blocker", status: "dropped" },
+        { id: "c4", path: "src/b.ts", line: null, body: "Whole-file nit", severity: "nit" },
+        { id: "c5", path: "src/c.ts", line: 1, body: "Someone said it already", severity: "minor", raised: 9 },
+      ],
+      ...over,
+    });
+
+  it("briefs a draft: the deciding reason, the summary's first paragraph, blockers first", () => {
+    const brief = cardBrief(draft());
+    expect(brief.reason).toBe("Totals change for multi-currency carts and nothing covers it.");
+    expect(brief.excerpt).toBe("Moves discount, tax and rounding into one totals module.");
+    expect(brief.check.map((item) => [item.severity, item.where, item.text])).toEqual([
+      ["blocker", "src/checkout/totals.ts:88", "Tax is applied after the discount."],
+      ["nit", "src/b.ts", "Whole-file nit"],
+      [null, "tests/totals.test.ts:12", "No case for zero-decimal currencies."],
+    ]);
+  });
+
+  it("offers the other verdicts in the menu, flags approving over blockers, and none on your own PR", () => {
+    expect(otherVerdicts(draft(), false)).toEqual([
+      { verdict: "approve", label: "Post as approve", hint: "Approving over 1 blocker" },
+      { verdict: "comment", label: "Post as comment", hint: null },
+    ]);
+    expect(otherVerdicts(draft(), true)).toEqual([]);
+  });
+});
+
+describe("DelayedPosts", () => {
+  const timers = () => {
+    const pending = new Map<number, () => void>();
+    let next = 0;
+    return {
+      set: (fire: () => void) => {
+        pending.set(++next, fire);
+        return next;
+      },
+      clear: (handle: unknown) => pending.delete(handle as number),
+      fireAll: () => {
+        const fires = [...pending.values()];
+        pending.clear();
+        for (const fire of fires) fire();
+      },
+      size: () => pending.size,
+    };
+  };
+
+  it("waits before it posts, and Undo takes it back while it waits", async () => {
+    const clock = timers();
+    const posts = new DelayedPosts(6000, clock);
+    const send = vi.fn(async () => undefined);
+    expect(posts.schedule("a", send, () => undefined)).toBe(true);
+    expect(posts.schedule("a", send, () => undefined)).toBe(false);
+    expect([...posts.hidden()]).toEqual(["a"]);
+    expect(posts.undo("a")).toBe(true);
+    expect(posts.hidden().size).toBe(0);
+    expect(clock.size()).toBe(0);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("keeps the card hidden while the post is on its way, refuses Undo then, and hands a failure back", async () => {
+    const clock = timers();
+    const posts = new DelayedPosts(6000, clock);
+    let finish!: (value?: unknown) => void;
+    const failed = vi.fn();
+    posts.schedule("a", () => new Promise((resolve, reject) => (finish = (error) => (error ? reject(error) : resolve(undefined)))), failed);
+    clock.fireAll();
+    expect(posts.isWaiting("a")).toBe(false);
+    expect(posts.undo("a")).toBe(false);
+    expect([...posts.hidden()]).toEqual(["a"]);
+    finish(new Error("the PR was closed"));
+    await vi.waitFor(() => expect(posts.hidden().size).toBe(0));
+    expect(failed).toHaveBeenCalledWith(new Error("the PR was closed"));
+  });
+});
+
+describe("put off", () => {
+  it("is cleared when the human moves the comments to a new head", () => {
+    let state = plan({ config: config(), results: { review: [pr()] }, state: emptyState(), now: NOW });
+    const id = state.runs[0]!.id;
+    state = setRun(state, id, { state: "needs-decision", putOffAt: later(1) }, later(1));
+    const moved = moveRun(state, id, "bbbbbbb222", later(2));
+    expect(moved.state.runs.find((each) => each.id === moved.id)?.putOffAt).toBeUndefined();
+  });
+});
+
+describe("releasedSwipe", () => {
+  it("counts a long drag or a quick flick, and right only when the card can post", () => {
+    expect(releasedSwipe(-150, 0, 400, true)).toBe("left");
+    expect(releasedSwipe(150, 0, 400, true)).toBe("right");
+    expect(releasedSwipe(150, 0, 400, false)).toBeUndefined();
+    expect(releasedSwipe(40, 0.8, 400, true)).toBe("right");
+    expect(releasedSwipe(40, 0.1, 400, true)).toBeUndefined();
+  });
+});
+
+describe("clampQueueWidth", () => {
+  it("keeps the queue between its bounds and leaves the review room", () => {
+    expect(clampQueueWidth(100, 1400)).toBe(260);
+    expect(clampQueueWidth(900, 1400)).toBe(640);
+    expect(clampQueueWidth(600, 1000)).toBe(520);
+    expect(clampQueueWidth(400, 600)).toBe(260);
+  });
+});
+
+describe("failureText", () => {
+  it("drops the host's RPC wrapper", () => {
+    expect(failureText(new Error("Request failed: the PR was closed requestType=plugin.rpc.invoke.request code=handler_error"))).toBe("the PR was closed");
+    expect(failureText("plain")).toBe("plain");
   });
 });

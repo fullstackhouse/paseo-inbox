@@ -15,6 +15,8 @@ type NavOptions = {
   explorerTabs?: boolean;
   /** The human's `reviewLocation` setting; unknown means "main". */
   reviewLocation?: () => ReviewLocation | undefined;
+  /** Opens one of this plugin's settings screens. */
+  openSettings?: (id: string) => void;
 };
 
 // Screens get no openScreen prop; the client entry hands the context's one over at startup, with whether
@@ -26,6 +28,9 @@ export const setOpenScreen = (fn: (input: PluginOpenScreenInput) => void, next: 
   options = next;
 };
 export const openScreen = (input: OpenScreenInput) => open?.(input);
+
+/** Settings → Plugins → paseo-inbox. */
+export const openInboxSettings = () => options.openSettings?.("inbox");
 
 /** The host can put a review in the Explorer sidebar, so the `reviewLocation` setting means something. */
 export const canOpenReviewsInExplorer = () => Boolean(options.explorerTabs);
