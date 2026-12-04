@@ -30,15 +30,6 @@ flowchart LR
 - **I3 Run detail** (P1) — the right pane for a run without a review (queued, drafting, failed, skipped): title, reason, Open chat, Open on GitHub. Gains the author line with avatar. Get here: select such a row in I1. Permission: none.
 - **I4 Nothing to decide** (P1) — the right pane when the To decide tab is empty. Unchanged. Get here: post or put off the last row. Permission: none.
 
-## Open questions
-
-- **Q1. Where the brief (verdict, reason, what to check) sits.** Story: Ola opens #2456, reads the brief, then goes through the 20 files.
-  - **Steps.**
-    - Ola selects #2456.
-    - She opens the Files tab.
-  - **(a) Above the tabs, always visible.** As today. *Trade-off:* the brief takes a third of the pane on every tab, so Files starts below the fold.
-  - **(b) The top of the Summary tab (recommended).** The pane opens on Summary, so the brief is the first thing read; other tabs start at the top. "What to check" items still jump to their file. *Trade-off:* on Files the checklist is one tab away.
-
 ## Decisions (2026-12-04)
 
 1. **Shortcuts live in button tooltips and a "?" sheet; the legend under the queue goes** (Q4, A4). Hovering Post shows "Post (P)"; `?` lists every key.
@@ -46,6 +37,8 @@ flowchart LR
 2. **Five tabs: Summary, Code tour, Files, Comments, GitHub** (Q3, A3). GitHub holds the description, checks and activity on one page; Preview opens from the footer's comment count.
 
 3. **A split Post button picks the verdict** (Q2, A2). "Post approve ▾" lists approve / comment / request changes; Hand off and Dismiss move to a `⋯` menu; the footer is one row.
+
+4. **The brief moves to the top of the Summary tab** (Q1, A1, recommended option taken on stage approval A5). The pane opens on Summary; other tabs start at the top; "What to check" items still jump to their file.
 
 ## Later phases (scope only)
 
