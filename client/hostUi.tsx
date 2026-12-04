@@ -1,7 +1,7 @@
 import * as hostClient from "@getpaseo/plugin/client";
 import * as hostUi from "@getpaseo/plugin/client/ui";
 import { useState, type ComponentType } from "react";
-import { Platform, Pressable, Text, View } from "react-native";
+import { Platform, Pressable, Text, View, type TextInputProps } from "react-native";
 import type { PluginTheme } from "@getpaseo/plugin";
 
 export type MenuEntry = { id: string; label: string; icon?: string; destructive?: boolean; disabled?: boolean; onSelect(): void } | { id: string; separator: true };
@@ -83,3 +83,15 @@ export function ActionMenu({ items, icon, iconColor, label, accessibilityLabel, 
 
 /** A hover tooltip naming the key, where the platform has hover (web `title`); the accessibility hint everywhere. */
 export const tip = (text: string) => ({ accessibilityHint: text, ...(Platform.OS === "web" ? { title: text } : {}) }) as { accessibilityHint: string };
+
+interface SendKeys {
+  /** The keys that send here; null where only the button sends (phones, narrow windows, native apps, older hosts). */
+  shortcut: "enter" | "mod-enter" | null;
+  onKeyPress: TextInputProps["onKeyPress"];
+}
+const noSendKeys: SendKeys = { shortcut: null, onKeyPress: undefined };
+// COMPAT(pluginSendKeys): FSH apps from fullstackhouse/paseo#379 send a text box on the user's Send shortcut (Settings →
+// General → Sending), like the agent composer; typed locally until the npm SDK has it. Older hosts send from the button
+// only. Remove after 2027-05-01.
+export const useSendKeys: (onSend: () => void, options?: { disabled?: boolean }) => SendKeys =
+  (hostClient as { useSendKeys?: (onSend: () => void, options?: { disabled?: boolean }) => SendKeys }).useSendKeys ?? (() => noSendKeys);
