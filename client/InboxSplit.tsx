@@ -241,7 +241,7 @@ function QueueRow({ run, decide, view, theme, styles, selected, putOff, revealPa
   }, [revealPass, reveal]);
   const pr = view.items[run.itemKey]?.pr;
   const verdict = view.postable?.[run.id];
-  const confidence = Number(/· (\d+)%/.exec(drafted(run)?.detail ?? "")?.[1] ?? NaN);
+  const confidence = drafted(run)?.confidence ?? NaN;
   return (
     <Pressable ref={ref} accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress} style={[styles.row, selected && styles.rowSelected]}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>

@@ -640,9 +640,12 @@ export function chatFor(run: Run, runs: readonly Run[], shown: ReadonlySet<strin
 }
 
 /** `review drafted: approve · 90% · 2 nit` → verdict and the rest. */
-export function drafted(run: Run): { verdict: string; detail: string } | null {
+export function drafted(run: Run): { verdict: string; detail: string; confidence: number | null } | null {
   const match = /^review drafted: ([\w-]+) · (.*)$/.exec(run.reason ?? "");
-  return match ? { verdict: match[1]!, detail: match[2]! } : null;
+  if (!match) return null;
+  // The detail opens with the confidence: "80% · 1 blocker, 1 minor".
+  const confidence = /^(\d+)%/.exec(match[2]!)?.[1];
+  return { verdict: match[1]!, detail: match[2]!, confidence: confidence === undefined ? null : Number(confidence) };
 }
 
 /** What bulk Post can send: a drafted review waiting for the human, with no chat about its PR in the sidebar. */
