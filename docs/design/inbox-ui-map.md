@@ -50,6 +50,7 @@ flowchart LR
     - She opens the PR's description and checks.
   - **(a) Seven tabs.** As today: Summary, Code tour, Files, Description, Checks & activity, Your comments, Preview. *Trade-off:* a wrapping chip bar; Preview duplicates the footer.
   - **(b) Five tabs (recommended).** Summary, Code tour, Files, Comments, GitHub (description, checks and activity on one page). Preview opens from the footer's comment count. *Trade-off:* description and checks share a scrolling page.
+
 ## Decisions (2026-12-04)
 
 1. **Shortcuts live in button tooltips and a "?" sheet; the legend under the queue goes** (Q4, A4). Hovering Post shows "Post (P)"; `?` lists every key.
