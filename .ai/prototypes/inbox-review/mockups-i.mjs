@@ -129,8 +129,8 @@ export function inboxStates(kit) {
       {
         id: 's4',
         caption: 'The "?" sheet open',
-        html: win(decide([ROWS.r412, ROWS.r409, ROWS.r233, ROWS.r405, ROWS.r231, ROWS.r58, ROWS.r236, ROWS.r421, ROWS.r239], { selected: 0, marks: 0 }), P.review(PRS[412]), M.sheet()),
-        notes: ['Opens from the "?" key or the Inbox heading’s help button; Esc closes it.'],
+        html: win(decide([ROWS.r412, ROWS.r409, ROWS.r233, ROWS.r405, ROWS.r231, ROWS.r58, ROWS.r236, ROWS.r421, ROWS.r239], { selected: 0, marks: 0, sheetOpen: true }), P.review(PRS[412]), M.sheet()),
+        notes: ['Opens from the "?" button beside List or the ? key; Esc closes it.'],
       },
       {
         id: 's5',
@@ -157,7 +157,7 @@ export function inboxStates(kit) {
       { id: 's7', caption: 'Preview dialog', html: win(P.queue({ tab: 'decide', rows: queueRows(), selected: 0, counts: [10, 3, 124] }), P.review(PRS[412], { tab: 'summary' }), P.preview(PRS[412])) },
       { id: 's8', caption: 'New commits since the draft', html: win(P.queue({ tab: 'decide', rows: queueRows(), selected: 0, counts: [10, 3, 124] }), P.review(PRS[412], { tab: 'summary', banner: 'stale', post: 'disabled' })) },
       { id: 's9', caption: 'Your own PR', html: win(P.queue({ tab: 'decide', rows: [ROWS.r412, ROWS.r409, { ...ROWS.r417, you: true }, ROWS.r405, ROWS.r231, ROWS.r58, ROWS.r236, ROWS.r421, ROWS.r239], selected: 2, counts: [10, 3, 124] }), P.review(PRS[417], { tab: 'summary', menu: 'own', own: true })) },
-      { id: 's10', caption: 'Still drafting', html: win(P.queue({ tab: 'decide', rows: queueRows(), selected: 0, counts: [10, 3, 124] }), P.review(PRS[412], { tab: 'summary', banner: 'drafting', post: 'disabled' })) },
+      { id: 's10', caption: 'Re-drafting at the new head', html: win(P.queue({ tab: 'decide', rows: queueRows(), selected: 0, counts: [10, 3, 124] }), P.review(PRS[412], { tab: 'summary', banner: 'drafting', post: 'disabled' })) },
       { id: 's11', caption: 'Posted', html: win(P.queue({ tab: 'decide', rows: queueRows(), selected: 0, counts: [10, 3, 124] }), P.review(PRS[412], { tab: 'summary', post: 'posted' })) },
       { id: 's12', caption: 'Dismissed', html: win(P.queue({ tab: 'decide', rows: queueRows(), selected: 0, counts: [10, 3, 124] }), P.review(PRS[412], { tab: 'summary', banner: 'dismissed', post: 'dismissed' })) },
     ],
@@ -213,7 +213,7 @@ function build(k) {
     const tabs = [['decide', 'To decide'], ['progress', 'In progress'], ['other', 'Other']]
     const empty = o.rows.length === 0 ? `<div class="ib-q-empty">${o.tab === 'decide' ? 'Nothing to decide' : 'Nothing here'}</div>` : ''
     return `<aside class="ib-queue">
-      <div class="ib-q-head"><h2>Inbox</h2><span class="ib-btn ib-btn-sm">${ic('list')}List</span></div>
+      <div class="ib-q-head"><h2>Inbox</h2><span class="ib-q-btns"><span class="ib-btn ib-btn-sm ib-btn-icon-sm${o.sheetOpen ? ' is-active' : ''}"${o.marks === 0 ? '' : change('new')} title="Shortcuts (?)">${ic('help')}</span><span class="ib-btn ib-btn-sm">${ic('list')}List</span></span></div>
       <div class="ib-qtabs">${tabs.map(([id, label], i) => `<span class="ib-qtab${o.tab === id ? ' is-on' : ''}">${label} <i>${o.counts[i]}</i></span>`).join('')}</div>
       <div class="ib-rows">${o.rows.map((r, i) => row(r, i, o)).join('')}${empty}</div>
       <div class="ib-legend"${change('removed')}>${[['J K', 'move'], ['P', 'post'], ['L', 'later'], ['O', 'GitHub'], ['A', 'ask']].map(([key, what]) => `<span><kbd>${key}</kbd>${what}</span>`).join('')}</div>

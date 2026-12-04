@@ -675,3 +675,6 @@
 .ib-pv { border: 1px solid var(--app-border); border-radius: var(--app-radius-md); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
 .ib-pv-h { display: flex; align-items: center; gap: 8px; }
 .ka-state .ib-frame { display: inline-block; max-width: 100%; }
+.ib-q-btns { display: inline-flex; gap: 6px; }
+.ib-btn-icon-sm { width: 26px; padding: 0; justify-content: center; }
+.ib-btn.is-active { background: var(--app-surface-3); }
