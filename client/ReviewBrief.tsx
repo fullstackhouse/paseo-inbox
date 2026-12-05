@@ -2,12 +2,12 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
-import { Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { cardBrief, verdictWords, type Brief, type CheckItem } from "../shared/deck";
 import type { Run } from "../shared/inbox";
 import { lookLabel, reviewRecap, STATUS_LABEL, type Recap } from "../shared/recap";
 import { getReview, previewPrHead, type ReviewDraft, type Verdict } from "../shared/review";
-import { MONO, Pill, severityColor, verdictColor } from "./ui";
+import { Chip, MONO, Pill, severityColor, verdictColor } from "./ui";
 
 /** A run's draft and its brief, read again whenever the run changes (the reviewer revised it). */
 export function useBrief(run: Run | undefined): { draft: ReviewDraft | null; brief: Brief | null; loading: boolean; error: string | null } {
@@ -23,8 +23,10 @@ export function useBrief(run: Run | undefined): { draft: ReviewDraft | null; bri
   return { draft, brief: draft ? cardBrief(draft) : null, loading: query.isPending && Boolean(run), error: query.error ? query.error.message : null };
 }
 
+export type RecapQuery = { recap: Recap | null; loading: boolean; error: string | null; retry: () => void };
+
 /** On a re-review: what happened to your earlier comments (GitHub threads, no AI), for the card's Since your review. */
-export function useRecap(run: Run | undefined, draft: ReviewDraft | null): Recap | null {
+export function useRecap(run: Run | undefined, draft: ReviewDraft | null): RecapQuery {
   const fetchRecap = useRpc(reviewRecap);
   const query = useQuery({
     queryKey: ["inbox.review_recap", run?.id, draft?.version],
@@ -34,7 +36,7 @@ export function useRecap(run: Run | undefined, draft: ReviewDraft | null): Recap
     retry: false,
     refetchOnWindowFocus: false,
   });
-  return query.data ?? null;
+  return { recap: query.data ?? null, loading: query.isFetching, error: query.error ? query.error.message : null, retry: () => void query.refetch() };
 }
 
 /** "Request changes 71%". */
@@ -80,7 +82,7 @@ export function CheckList({ theme, items, onOpen, compact }: { theme: PluginThem
 }
 
 /** On a re-review: the reviewer's call and what happened to your earlier comments. */
-export function SinceYourReview({ theme, draft, recap }: { theme: PluginTheme; draft: ReviewDraft; recap: Recap | null }) {
+export function SinceYourReview({ theme, draft, recap: { recap, loading, error, retry } }: { theme: PluginTheme; draft: ReviewDraft; recap: RecapQuery }) {
   const ai = draft.recap;
   if (!ai) return null;
   const commits = recap?.since.kind === "changes" ? recap.since.commits.length : null;
@@ -91,6 +93,20 @@ export function SinceYourReview({ theme, draft, recap }: { theme: PluginTheme; d
         SINCE YOUR REVIEW{commits ? `  ·  ${commits} commit${commits === 1 ? "" : "s"}` : ""}
       </Text>
       <Text style={{ color: theme.colors.foreground, fontSize: 14, fontWeight: "600" }}>{lookLabel(ai)}</Text>
+      {/* Without these the card reads as if no earlier comment were left open: say they're coming, or that they won't. */}
+      {loading ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <ActivityIndicator size="small" color={theme.colors.foregroundMuted} />
+          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13 }}>Checking your earlier comments…</Text>
+        </View>
+      ) : error ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <Text style={{ flex: 1, minWidth: 160, color: theme.colors.statusDanger, fontSize: 13 }} numberOfLines={3}>Couldn't read your earlier comments: {error}</Text>
+          <Chip theme={theme} label="Retry" onPress={retry} />
+        </View>
+      ) : recap?.error ? (
+        <Text style={{ color: theme.colors.statusDanger, fontSize: 13 }}>{recap.error}</Text>
+      ) : null}
       {(recap?.comments ?? []).slice(0, 4).map((comment) => (
         <View key={comment.thread} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <Pill theme={theme} color={tone(comment.status)} outlined={comment.status !== "fixed" && comment.status !== "pushed-back"}>

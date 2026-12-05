@@ -44,6 +44,32 @@ export const RecapSchema = z.object({
 });
 export type Recap = z.infer<typeof RecapSchema>;
 
+/** Where the screen's `inbox.review_recap` call stands. */
+export type RecapLoad = { state: "loading" } | { state: "failed"; error: string } | { state: "loaded"; recap: Recap };
+
+/**
+ * What the Summary tab shows for "Since your review". While the call is out it says so: a PR you
+ * reviewed and forgot looks like a first review until the answer arrives, and its draft can be posted
+ * in the meantime. `reviewed`: the reviewer already wrote its recap, so this is a re-review.
+ */
+export type RecapPanel = { kind: "hidden" } | { kind: "checking"; reviewed: boolean } | { kind: "failed"; error: string } | { kind: "recap"; recap: Recap; ai: RecapInput | null };
+
+/**
+ * `details`: the PR details the call waits for, since it's asked at their live head. With no head and a
+ * details error the recap can't come, so that error shows instead of "checking" forever. Once a head is
+ * known, a later details reload failing leaves the recap alone.
+ */
+export function recapPanel(load: RecapLoad, draftAi: RecapInput | null, details: { head: string | null; error: string | null }): RecapPanel {
+  if (!details.head && details.error) return { kind: "failed", error: details.error };
+  if (load.state === "loading") return { kind: "checking", reviewed: Boolean(draftAi) };
+  if (load.state === "failed") return { kind: "failed", error: load.error };
+  const { recap } = load;
+  const ai = draftAi ?? recap.ai;
+  // Worth a block of its own: there's something about the last review to say beyond the Since tab's diff.
+  const worth = recap.since.kind !== "none" && (recap.reviews.length || recap.comments.length || ai || recap.since.kind === "rewritten" || recap.error);
+  return worth ? { kind: "recap", recap, ai } : { kind: "hidden" };
+}
+
 const same = (a: string | undefined, b: string) => a?.toLowerCase() === b.toLowerCase();
 const isBot = (login: string) => /\[bot\]$/i.test(login);
 
