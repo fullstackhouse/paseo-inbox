@@ -240,6 +240,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
   // Fetched at GitHub's live head when the screen opens, so "new commits" is never a poll behind; again when the inbox sees the PR move.
   const itemKey = run?.itemKey;
   const [detailsReloads, setDetailsReloads] = useState(0);
+  const [detailsError, setDetailsError] = useState<string | null>(null);
   useReloadWhenPrMoves(pr, details && detailsFor === itemKey ? details : null, () => setDetailsReloads((count) => count + 1));
   useEffect(() => {
     setDetails(null);
@@ -247,6 +248,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
   useEffect(() => {
     if (!itemKey) return;
     let live = true;
+    setDetailsError(null);
     void fetchDetails({ itemKey })
       .then((value) => {
         if (!live) return;
@@ -256,8 +258,8 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
       .catch((caught) => {
         if (!live) return;
         fail(caught);
-        // The recap waits for the live head these carry: say why it won't come instead of loading forever.
-        setRecapLoad({ state: "failed", error: errorText(caught) });
+        // Kept apart from the recap's own load: the recap waits for the live head these carry, and recapPanel says why it won't come.
+        setDetailsError(errorText(caught));
       });
     return () => {
       live = false;
@@ -286,7 +288,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
     if (!liveHead) setDetailsReloads((count) => count + 1);
     setRecapRetries((count) => count + 1);
   };
-  const recapShown = runId ? recapPanel(recapLoad, draft?.recap ?? null) : null;
+  const recapShown = runId ? recapPanel(recapLoad, draft?.recap ?? null, { head: liveHead, error: detailsError }) : null;
 
   const files = details?.files ?? [];
   // Like Cerber and GitHub, diffs (with their comments) start open; big uncommented files fold

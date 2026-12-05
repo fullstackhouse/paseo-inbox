@@ -420,17 +420,24 @@ describe("since your review: recap", () => {
 
   it("says the recap is on its way, or that it failed, instead of showing nothing", () => {
     const ai = RecapInputSchema.parse({ look: "full", why: "Rewritten." });
+    const ok = { head: B, error: null };
     // Before GitHub answers, a forgotten earlier review looks like a first one: the panel says it's checking.
-    expect(recapPanel({ state: "loading" }, null)).toEqual({ kind: "checking", reviewed: false });
-    expect(recapPanel({ state: "loading" }, ai)).toEqual({ kind: "checking", reviewed: true });
-    expect(recapPanel({ state: "failed", error: "HTTP 502" }, null)).toEqual({ kind: "failed", error: "HTTP 502" });
+    expect(recapPanel({ state: "loading" }, null, ok)).toEqual({ kind: "checking", reviewed: false });
+    expect(recapPanel({ state: "loading" }, ai, ok)).toEqual({ kind: "checking", reviewed: true });
+    expect(recapPanel({ state: "failed", error: "HTTP 502" }, null, ok)).toEqual({ kind: "failed", error: "HTTP 502" });
     // Answered: shown when there's something to say beyond the Since tab, hidden on a first review.
     const recap = buildRecap(changes, [thread("t1", { commit: A, originalLine: 4 })], [], me, null);
-    expect(recapPanel({ state: "loaded", recap }, ai)).toEqual({ kind: "recap", recap, ai });
-    expect(recapPanel({ state: "loaded", recap: buildRecap({ kind: "none" }, [], [], me, null) }, null)).toEqual({ kind: "hidden" });
-    expect(recapPanel({ state: "loaded", recap: buildRecap(changes, [], [], me, null) }, null)).toEqual({ kind: "hidden" });
+    expect(recapPanel({ state: "loaded", recap }, ai, ok)).toEqual({ kind: "recap", recap, ai });
+    expect(recapPanel({ state: "loaded", recap: buildRecap({ kind: "none" }, [], [], me, null) }, null, ok)).toEqual({ kind: "hidden" });
+    expect(recapPanel({ state: "loaded", recap: buildRecap(changes, [], [], me, null) }, null, ok)).toEqual({ kind: "hidden" });
     // The draft's own recap wins over the one the server read, which can be older.
-    expect(recapPanel({ state: "loaded", recap: { ...recap, ai: RecapInputSchema.parse({ look: "check", check: ["x"] }) } }, ai)).toMatchObject({ ai: { look: "full" } });
+    expect(recapPanel({ state: "loaded", recap: { ...recap, ai: RecapInputSchema.parse({ look: "check", check: ["x"] }) } }, ai, ok)).toMatchObject({ ai: { look: "full" } });
+    // The PR details failed before giving a head, so the call was never sent: say so, even after the draft moved and the call reset to loading.
+    expect(recapPanel({ state: "loading" }, ai, { head: null, error: "HTTP 500" })).toEqual({ kind: "failed", error: "HTTP 500" });
+    // Still waiting for the details: checking.
+    expect(recapPanel({ state: "loading" }, ai, { head: null, error: null })).toEqual({ kind: "checking", reviewed: true });
+    // A later details reload failed but the head from before is still known: the recap that loaded stays.
+    expect(recapPanel({ state: "loaded", recap }, ai, { head: B, error: "HTTP 500" })).toEqual({ kind: "recap", recap, ai });
   });
 
   it("counts what to check and flattens comment previews", () => {

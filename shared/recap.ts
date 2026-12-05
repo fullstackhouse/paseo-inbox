@@ -54,7 +54,13 @@ export type RecapLoad = { state: "loading" } | { state: "failed"; error: string 
  */
 export type RecapPanel = { kind: "hidden" } | { kind: "checking"; reviewed: boolean } | { kind: "failed"; error: string } | { kind: "recap"; recap: Recap; ai: RecapInput | null };
 
-export function recapPanel(load: RecapLoad, draftAi: RecapInput | null): RecapPanel {
+/**
+ * `details`: the PR details the call waits for, since it's asked at their live head. With no head and a
+ * details error the recap can't come, so that error shows instead of "checking" forever. Once a head is
+ * known, a later details reload failing leaves the recap alone.
+ */
+export function recapPanel(load: RecapLoad, draftAi: RecapInput | null, details: { head: string | null; error: string | null }): RecapPanel {
+  if (!details.head && details.error) return { kind: "failed", error: details.error };
   if (load.state === "loading") return { kind: "checking", reviewed: Boolean(draftAi) };
   if (load.state === "failed") return { kind: "failed", error: load.error };
   const { recap } = load;
