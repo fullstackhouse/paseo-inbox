@@ -1,4 +1,4 @@
-import { groupRuns, laterLast, type Pr, type Run } from "./inbox";
+import { chatFor, groupRuns, laterLast, type Pr, type Run } from "./inbox";
 import { effectiveVerdict, SEVERITIES, VerdictSchema, verdictMismatch, type ReviewDraft, type Severity, type Verdict } from "./review";
 
 /** How long a Post from the cards or the split view waits, with Undo, before it goes to GitHub. */
@@ -16,6 +16,8 @@ export interface QueueOptions {
   /** Runs whose post is waiting or on its way: out of the queue until the list shows them posted. */
   hidden?: ReadonlySet<string>;
   overrides?: PutOffOverrides;
+  /** Workspaces in the sidebar: the cards leave a decision whose PR has a chat there to that chat, as the list's In review does. */
+  shown?: ReadonlySet<string>;
 }
 
 /** Needs a decision as the sidebar badge counts it, with put-off runs at the back and `hidden` left out. */
@@ -28,16 +30,25 @@ export function decisionQueue(runs: readonly Run[], { snoozed = new Set(), hidde
 
 /**
  * The cards: Needs a decision, oldest arrival first, without put-off runs (unless `showPutOff`, for one
- * pass after "Show put-off drafts"). `front` (a post that failed) comes first.
+ * pass after "Show put-off drafts") or runs in review in a chat. `front` (a post that failed) comes first.
  */
 export function deckQueue(runs: readonly Run[], options: QueueOptions & { showPutOff?: boolean; front?: string | null } = {}): Run[] {
-  const queue = decisionQueue(runs, options).filter((run) => options.showPutOff || !isPutOff(run, options.overrides));
+  const queue = deckDecisions(runs, options).filter((run) => options.showPutOff || !isPutOff(run, options.overrides));
   const first = queue.find((run) => run.id === options.front);
   return first ? [first, ...queue.filter((run) => run !== first)] : queue;
 }
 
+/** A decision whose PR has a chat in the sidebar: the list shows it under In review and the cards skip it. */
+const inReview = (run: Run, runs: readonly Run[], shown: ReadonlySet<string> | undefined) => shown !== undefined && chatFor(run, runs, shown) !== null;
+
+/** Needs a decision as the cards deal it: the decision queue without runs in review in a chat. */
+const deckDecisions = (runs: readonly Run[], options: QueueOptions) => decisionQueue(runs, options).filter((run) => !inReview(run, runs, options.shown));
+
 /** Put-off runs in Needs a decision, the ones the cards leave out. */
-export const putOffCount = (runs: readonly Run[], options: QueueOptions = {}) => decisionQueue(runs, options).filter((run) => isPutOff(run, options.overrides)).length;
+export const putOffCount = (runs: readonly Run[], options: QueueOptions = {}) => deckDecisions(runs, options).filter((run) => isPutOff(run, options.overrides)).length;
+
+/** Decisions the cards leave to a chat in the sidebar. */
+export const inReviewCount = (runs: readonly Run[], options: QueueOptions = {}) => decisionQueue(runs, options).filter((run) => inReview(run, runs, options.shown)).length;
 
 export type SplitTab = "decide" | "progress" | "other";
 
@@ -52,11 +63,12 @@ export function splitTabs(runs: readonly Run[], options: QueueOptions = {}): Rec
   };
 }
 
-/** "2 running · 1 queued · 3 put off" under an empty deck; empty when nothing moves. */
-export function caughtUpLine(runs: readonly Run[], putOff: number): string {
+/** "1 in review · 2 running · 1 queued · 3 put off" under an empty deck; empty when nothing moves. */
+export function caughtUpLine(runs: readonly Run[], putOff: number, inReview = 0): string {
   const groups = groupRuns(runs);
   const count = (state: Run["state"]) => groups.find((group) => group.state === state)?.runs.length ?? 0;
   return [
+    [inReview, "in review"],
     [count("running"), "running"],
     [count("queued"), "queued"],
     [putOff, "put off"],
