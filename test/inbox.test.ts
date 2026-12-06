@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { caughtUpLine, cardBrief, clampQueueWidth, failureText, deckQueue, DelayedPosts, isPutOff, mainAction, newCommits, otherVerdicts, postingText, putOffCount, releasedSwipe, splitTabs } from "../shared/deck";
+import { caughtUpLine, cardBrief, clampQueueWidth, failureText, deckQueue, DelayedPosts, inReviewCount, isPutOff, mainAction, newCommits, otherVerdicts, postingText, putOffCount, releasedSwipe, splitTabs } from "../shared/deck";
 import { ReviewDraftSchema, type ReviewDraft } from "../shared/review";
 import { bulkPostable, chatFor, drafted, inboxSections, moveRun, ConfigSchema, DISMISSED, doneStatus, failureStatus, draftsReviews, explainedReason, globToRegExp, groupRuns, isMine, listedRuns, runsFor, whoseCounts, matchesQuery, mismatch, needsDecisionCount, opensReview, plan, prLink, renderPrompt, requeue, reviewPill, reviewRunFor, runId, runningDetail, setRun, startable, type Run } from "../shared/inbox";
 import { config, emptyState, later, NOW, pr } from "./fixtures";
@@ -625,6 +625,16 @@ describe("the cards and the split view", () => {
     expect(ids(deckQueue(runs, { snoozed: new Set(["w2"]), hidden: new Set(["4"]) }))).toEqual(["3"]);
     expect(putOffCount(runs)).toBe(1);
     expect(ids(deckQueue(runs, { showPutOff: true }))).toEqual(["2", "3", "4", "1"]);
+  });
+
+  it("skips decisions whose PR has a chat in the sidebar, an earlier run's chat too, and counts them under an empty deck", () => {
+    const runs = [run("1", { agentId: "a1", workspaceId: "w1" }), run("2", { agentId: "a2", workspaceId: "w2", putOffAt: later(20) }), run("3"), { ...run("4", { state: "done", rule: "fix", agentId: "a4", workspaceId: "w4" }), itemKey: "o/r#3" }];
+    const shown = new Set(["w1", "w2", "w4"]);
+    expect(ids(deckQueue(runs, { shown, showPutOff: true }))).toEqual([]);
+    expect(inReviewCount(runs, { shown })).toBe(3);
+    expect(putOffCount(runs, { shown })).toBe(0);
+    expect(ids(deckQueue(runs, { shown: new Set(["w2"]) }))).toEqual(["1", "3"]);
+    expect(caughtUpLine([run("5", { state: "running" })], 1, 2)).toBe("2 in review · 1 running · 1 put off");
   });
 
   it("follows a Later or Undo made here before the server shows it, and puts a failed post first", () => {

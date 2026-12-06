@@ -3,7 +3,7 @@ import { useRpc, useSettings, type PluginScreenProps } from "@getpaseo/plugin/cl
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useMemo, useRef, useState } from "react";
 import { Animated, PanResponder, Pressable, Text, View } from "react-native";
-import { caughtUpLine, deckQueue, mainAction, newCommits, otherVerdicts, putOffCount, releasedSwipe, type CheckItem, type MainAction } from "../shared/deck";
+import { caughtUpLine, deckQueue, inReviewCount, mainAction, newCommits, otherVerdicts, putOffCount, releasedSwipe, type CheckItem, type MainAction } from "../shared/deck";
 import { isMine, isUnconfigured, runNow, skipRun, type InboxView, type Run } from "../shared/inbox";
 import { prRefLabel } from "../shared/pane";
 import { effectiveVerdict, type Verdict } from "../shared/review";
@@ -16,7 +16,7 @@ import { useOpenUrl } from "./openUrl";
 import { CheckList, SinceYourReview, useBrief, useLiveHead, useRecap, VerdictPill } from "./ReviewBrief";
 import { ago, MONO } from "./ui";
 import { useInbox } from "./useInbox";
-import { useSnoozedWorkspaceIds, useWorkingWorkspaceIds } from "./workspaces";
+import { useShownWorkspaceIds, useSnoozedWorkspaceIds, useWorkingWorkspaceIds } from "./workspaces";
 
 type Navigation = PluginScreenProps["navigation"];
 
@@ -46,6 +46,7 @@ export function useRunMoves(run: Run | undefined, view: InboxView | null, naviga
 export function InboxDeck({ theme, layout, navigation, onShowList }: { theme: PluginTheme; layout: PluginScreenProps["layout"]; navigation: Navigation; onShowList(): void }) {
   const { view, error } = useInbox();
   const snoozed = useSnoozedWorkspaceIds();
+  const shown = useShownWorkspaceIds();
   const working = useWorkingWorkspaceIds();
   const settings = useSettings(inboxSettings);
   const deck = useDeckState();
@@ -54,9 +55,10 @@ export function InboxDeck({ theme, layout, navigation, onShowList }: { theme: Pl
   // A card swipe would otherwise open the app's sidebar or side panel on a phone.
   useBlockPanelSwipes?.(true);
 
-  const options = { snoozed, hidden: deck.hidden, overrides: deck.overrides, front: deck.front };
+  const options = { snoozed, shown, hidden: deck.hidden, overrides: deck.overrides, front: deck.front };
   const queue = view ? deckQueue(view.runs, { ...options, showPutOff }) : [];
   const putOff = view ? putOffCount(view.runs, options) : 0;
+  const inReview = view ? inReviewCount(view.runs, options) : 0;
   const [top, next] = queue;
   const styles = useMemo(() => deckStyles(theme), [theme]);
   // Settings win once they hold rules; a legacy inbox.json shows up as review rules in the view.
@@ -101,7 +103,7 @@ export function InboxDeck({ theme, layout, navigation, onShowList }: { theme: Pl
           theme={theme}
           styles={styles}
           unconfigured={unconfigured}
-          line={caughtUpLine(view.runs, putOff)}
+          line={caughtUpLine(view.runs, putOff, inReview)}
           putOff={putOff}
           onList={onShowList}
           onShowPutOff={() => setShowPutOff(true)}
