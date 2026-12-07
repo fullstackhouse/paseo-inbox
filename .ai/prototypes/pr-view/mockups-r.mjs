@@ -40,16 +40,16 @@ const BASE = {
   state: 'open', decision: 'required', checks: { ok: 12, total: 12 }, merge: 'clean', threads: 3,
   previews: ['pr-412.ledger.dev'],
   reviewers: [R.lena, R.sam, R.me, R.team],
-  assignee: 'mira-k', labels: ['billing', 'needs-qa'], linked: ['LED-218', '#398'],
+  assignee: 'mira-k', labels: ['billing', 'needs-qa'], linked: ['Task: Statement rounding', '#398'],
 }
 const PR = {
   typical: BASE,
   blocked: { ...BASE, decision: 'changes', checks: { ok: 10, fail: 2, total: 12 }, merge: 'conflicts', threads: 5 },
   ready: { ...BASE, decision: 'approved', merge: 'ready', threads: 0, reviewers: [R.lena, { ...R.sam, state: 'approved', stale: false }, { ...R.me, state: 'approved' }] },
-  nobody: { ...BASE, reviewers: [], assignee: null, labels: [], linked: [], threads: 0, merge: 'behind', behind: 3 },
+  nobody: { ...BASE, reviewers: [], assignee: null, labels: [], linked: [], threads: 0, merge: 'behind' },
   draft: { ...BASE, state: 'draft', decision: null, checks: { ok: 9, run: 3, total: 12 }, reviewers: [R.me], threads: 0, previews: [] },
   merged: { ...BASE, state: 'merged', decision: 'approved', merge: null, threads: 0, previews: [], reviewers: [R.lena, { ...R.sam, state: 'approved', stale: false }] },
-  own: { ...BASE, author: ME, n: 417, title: 'feat(reports): schedule a monthly statement per customer', branch: 'feat/monthly-statement', add: 640, del: 57, files: 14, reviewers: [R.tom, R.lena], linked: ['LED-230'], labels: ['reports'], assignee: ME, threads: 1, previews: [] },
+  own: { ...BASE, author: ME, n: 417, title: 'feat(reports): schedule a monthly statement per customer', branch: 'feat/monthly-statement', add: 640, del: 57, files: 14, reviewers: [R.tom, R.lena], linked: ['Task: Monthly statements'], labels: ['reports'], assignee: ME, threads: 1, previews: [] },
   seven: { ...BASE, reviewers: [R.lena, R.sam, R.me, R.team, R.tom, R.kai, R.ada] },
 }
 
@@ -77,7 +77,7 @@ export function prStates(kit) {
       { id: 's2', caption: 'Blocked: changes requested, 2 checks failing, conflicts with main', html: review(M, PR.blocked) },
       { id: 's3', caption: 'Ready to merge: approved, green, no conflicts', html: review(M, PR.ready),
         notes: ['"Ready to merge" shows only when the decision is Approved, every required check passed and GitHub says the branch merges cleanly.'] },
-      { id: 's4', caption: 'Nobody requested, no labels, 3 commits behind main', html: review(M, PR.nobody) },
+      { id: 's4', caption: 'Nobody requested, no labels, behind main', html: review(M, PR.nobody) },
       { id: 's5', caption: 'Reviewers popover open', html: review(M, PR.typical, { overlay: M.popover(PR.typical) }),
         notes: ['Each line links to that reviewer\'s review in the GitHub tab. Requested-but-silent reviewers show when they were requested.'] },
       { id: 's6', caption: 'Draft PR, checks still running', html: review(M, PR.draft) },
@@ -148,7 +148,7 @@ function build(k) {
     else parts.push(chip('okmute', 'check', `${c.total} checks`))
     if (pr.state !== 'merged') {
       if (pr.merge === 'conflicts') parts.push(chip('bad', 'warn', `Conflicts with ${esc(pr.base)}`))
-      else if (pr.merge === 'behind') parts.push(chip('mute', 'branch', `${pr.behind} commits behind ${esc(pr.base)}`))
+      else if (pr.merge === 'behind') parts.push(chip('mute', 'branch', `Behind ${esc(pr.base)}`))
       else if (pr.merge === 'ready') parts.push(chip('okstrong', 'merge', 'Ready to merge'))
       if (pr.threads) parts.push(chip('wait', 'threads', `${pr.threads} unresolved threads`))
     }
@@ -251,7 +251,7 @@ function build(k) {
 
   // ── R3 queue ─────────────────────────────────────────────────────────
   function queue(rows, selected) {
-    const blocker = (b) => b === 'conflicts' ? `<span class="rv-blk rv-bad" title="Conflicts with main">${ic('warn')}</span>` : b === 'checks' ? `<span class="rv-blk rv-bad" title="2 checks failing">${ic('x')}</span>` : `<span class="rv-blk rv-bad" title="Changes requested">${ic('alert-circle')}</span>`
+    const blocker = (b) => b === 'conflicts' ? `<span class="rv-blk rv-bad" title="Conflicts with main">${ic('warn')}</span>` : b === 'checks' ? `<span class="rv-blk rv-bad" title="2 checks failing">${ic('x')}</span>` : `<span class="rv-blk rv-bad" title="Changes requested by tbrandt">${ic('alert-circle')}</span>`
     const row = (r, i) => `<div class="ib-row${i === selected ? ' is-sel' : ''}">
       <div class="ib-row-top">${avatar(r.author, 20)}<span class="ib-repo">${esc(r.repo)} #${r.n}</span><span class="ib-age">${esc(r.age)}</span></div>
       <div class="ib-row-title">${esc(r.title)}</div>
