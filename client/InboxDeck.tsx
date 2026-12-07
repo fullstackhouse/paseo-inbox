@@ -13,7 +13,7 @@ import { Avatar } from "./Avatar";
 import { useDeckActions, useDeckState } from "./deckActions";
 import { MoreMenu, useBlockPanelSwipes, type MenuEntry } from "./hostUi";
 import { openInboxSettings, openReviewerChat, openScreen, REVIEW_SCREEN } from "./nav";
-import { useOpenUrl } from "./openUrl";
+import { openUrl } from "./openUrl";
 import { CheckList, SinceYourReview, useBrief, useLiveHead, useRecap, VerdictPill } from "./ReviewBrief";
 import { ago, MONO } from "./ui";
 import { useAllInboxes } from "./hosts";
@@ -27,7 +27,6 @@ export const openFromDeck = (runId: string, extra: Record<string, string> = {}) 
 export function useRunMoves(run: Run | undefined, view: InboxView | null, navigation: Navigation, compact: boolean) {
   const rerun = useRpc(runNow);
   const dismiss = useRpc(skipRun);
-  const openUrl = useOpenUrl();
   const { refresh } = useDeckActions();
   const pr = run ? view?.items[run.itemKey]?.pr : undefined;
   return {
