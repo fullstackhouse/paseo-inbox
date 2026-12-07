@@ -97,4 +97,26 @@ describe("AnswerOrder", () => {
     expect(first()).toBe(true);
     expect(second()).toBe(true);
   });
+
+  it("always uses a poll's answer, and drops a list asked while the poll ran", async () => {
+    const order = new AnswerOrder();
+    let finishPoll!: (view: string) => void;
+    let finishList!: (view: string) => void;
+    const poll = order.load("", () => new Promise<string>((resolve) => (finishPoll = resolve)), true);
+    const list = order.load("", () => new Promise<string>((resolve) => (finishList = resolve)));
+    finishPoll("polled");
+    expect(await poll).toBe("polled");
+    finishList("listed before the poll finished");
+    expect(await list).toBeUndefined();
+    expect(await order.load("", async () => "listed after")).toBe("listed after");
+  });
+
+  it("uses a poll's answer even when a list asked during it came back first", async () => {
+    const order = new AnswerOrder();
+    let finishPoll!: (view: string) => void;
+    const poll = order.load("", () => new Promise<string>((resolve) => (finishPoll = resolve)), true);
+    expect(await order.load("", async () => "listed")).toBe("listed");
+    finishPoll("polled");
+    expect(await poll).toBe("polled");
+  });
 });

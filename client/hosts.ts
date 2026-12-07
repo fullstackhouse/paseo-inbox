@@ -35,10 +35,9 @@ const absent = (error: unknown) => {
 const order = new AnswerOrder();
 
 async function fetchRemote(serverId: string, label: string, poll = false) {
-  const current = order.ask(serverId);
   try {
-    const view = await onHost(serverId).rpc(poll ? pollNow : listInbox, {});
-    if (!current()) return;
+    const view = await order.load(serverId, () => onHost(serverId).rpc(poll ? pollNow : listInbox, {}), poll);
+    if (!view) return;
     remotes = update(remotes, serverId, { label, view });
   } catch (error) {
     if (!absent(error)) console.error(`[inbox] ${label}: listing the inbox failed`, error);

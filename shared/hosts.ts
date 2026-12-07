@@ -108,4 +108,15 @@ export class AnswerOrder {
       return true;
     };
   }
+
+  /**
+   * Runs `load` for `key` and returns its answer, or `undefined` when a later-asked answer was already used. A poll
+   * (Poll now) answers with state newer than any list asked while it ran, so with `poll` its ticket is taken when the
+   * answer arrives: it is always used, and lists still in flight are dropped.
+   */
+  async load<T>(key: string, load: () => Promise<T>, poll = false): Promise<T | undefined> {
+    const asked = poll ? undefined : this.ask(key);
+    const answer = await load();
+    return (asked ?? this.ask(key))() ? answer : undefined;
+  }
 }
