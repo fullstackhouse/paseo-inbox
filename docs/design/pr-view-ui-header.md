@@ -29,7 +29,7 @@
 - **Change.** Changed — gains R1's author line, status row and right column; the "no review yet" text and the state pill go into the status row; the head SHA goes.
 - **Extended.** The preview reads the same facts as R1 through `inbox.pr_upstream_preview`. Start review and Open on GitHub stay where they are, under the status row.
 - **Get here.** Paste a PR link into the Inbox search, or open a PR link from a chat.
-- **Shows.** Author line, title, status row starting with "No review yet", Start review, Open on GitHub ↗, tabs Description / Files / Checks & activity; the right column beside the description.
+- **Shows.** Author line with the Open on GitHub icon, title, status row, underlined tabs Description / Files / Checks & activity, the right column beside the description, and a bottom bar with "No review yet" and Start review, where the review screen keeps Post. Both screens share the tabs and the icon button, so the tabs never read as buttons.
 - **Variants.** An open PR waiting on you; a merged PR; on a phone, laid out as R4 with Start review under the reviewer line.
 - **Edge cases.** The PR can't be read → "Can't read northwind/ledger#412: <GitHub's message>" in place of the rows, Retry.
 

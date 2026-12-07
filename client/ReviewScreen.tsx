@@ -43,6 +43,7 @@ import { recapPanel, reviewRecap, type RecapLoad } from "../shared/recap";
 import { cardBrief, staleText, verdictWords } from "../shared/deck";
 import { commentsLine, prRefLabel, reviewTabs, type ReviewTab } from "../shared/pane";
 import { Avatar } from "./Avatar";
+import { IconButton, PaneTabs } from "./paneControls";
 import { ActionMenu, tip, type MenuEntry } from "./hostUi";
 import { useDeckActions } from "./deckActions";
 import { BriefBand } from "./ReviewBrief";
@@ -712,7 +713,8 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
   };
 
   return (
-    <View ref={root} style={{ flex: 1, backgroundColor: theme.colors.surface0 }} onLayout={(event) => setPaneWidth(Math.round(event.nativeEvent.layout.width))}>
+    // Keyed so it mounts fresh: react-native-web starts measuring a View only if it has onLayout when it mounts, and React would otherwise reuse the spinner's View above.
+    <View key="review" ref={root} style={{ flex: 1, backgroundColor: theme.colors.surface0 }} onLayout={(event) => setPaneWidth(Math.round(event.nativeEvent.layout.width))}>
       <View style={{ flex: 1, flexDirection: "row" }}>
       <ScrollView
         ref={scroll}
@@ -787,24 +789,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
         </View>
 
         {/* Sticky tabs */}
-        <View onLayout={(event) => setTabsHeight(Math.round(event.nativeEvent.layout.height))} style={{ backgroundColor: theme.colors.surface0, borderBottomWidth: 1, borderBottomColor: theme.colors.border, zIndex: 3 }}>
-          {/* The bar's border spans the pane; its tabs sit on the content's column. A horizontal ScrollView ignores alignSelf on its content, so the column is a wrapper. */}
-          <View style={{ width: "100%", maxWidth, alignSelf: "center" }}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: pad, gap: 20 }}>
-            {tabs.map((item) => (
-              <Pressable
-                key={item.id}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: tab === item.id }}
-                onPress={() => setTab(item.id)}
-                style={{ paddingTop: 10, paddingBottom: 9, borderBottomWidth: 2, borderBottomColor: tab === item.id ? theme.colors.accent : "transparent" }}
-              >
-                <Text style={{ color: tab === item.id ? theme.colors.foreground : theme.colors.foregroundMuted, fontSize: 14, fontWeight: "600" }}>{item.label}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-          </View>
-        </View>
+        <PaneTabs<Tab> theme={theme} tabs={tabs} selected={tab} onSelect={setTab} pad={pad} maxWidth={maxWidth} onHeight={setTabsHeight} />
 
         {/* Content */}
         <View ref={content} onLayout={(event) => (contentY.current = event.nativeEvent.layout.y)} style={{ paddingHorizontal: pad, paddingTop: 14, gap: 12, width: "100%", maxWidth, alignSelf: "center" }}>
@@ -1198,14 +1183,6 @@ function chapterIndexes(chapters: { files: string[] }[], viewed: (path: string) 
 }
 
 /** A square icon button for the header: Open on GitHub, Reviewer chat. */
-function IconButton({ theme, icon, label, onPress }: { theme: PluginScreenProps["theme"]; icon: string; label: string; onPress(): void }) {
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} {...tip(label)} onPress={onPress} hitSlop={4} style={{ padding: 7, borderRadius: 8, borderWidth: 1, borderColor: theme.colors.border }}>
-      <Icon name={icon} size={16} color={theme.colors.foregroundMuted} />
-    </Pressable>
-  );
-}
-
 /** A condition that changes what Post does, as one band under the header. */
 function Banner({ theme, color, children }: { theme: PluginScreenProps["theme"]; color: string; children: React.ReactNode }) {
   return <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap", borderWidth: 1, borderColor: tint(color, 0.45), backgroundColor: tint(color, 0.08), borderRadius: 10, padding: 10 }}>{children}</View>;
