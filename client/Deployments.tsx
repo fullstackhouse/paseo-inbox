@@ -43,7 +43,7 @@ export function Deployments({ theme, entries, onOpen, collapse }: { theme: Plugi
             hitSlop={4}
             style={{ flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "100%", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: tint(color(entry.state), 0.12) }}
           >
-            <Text style={{ color: color(entry.state), fontSize: 12, fontWeight: "600" }}>
+            <Text style={{ color: color(entry.state), fontSize: 12, fontWeight: "600", flexShrink: 0 }}>
               {mark} {word}
             </Text>
             <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: 12, flexShrink: 1 }}>
