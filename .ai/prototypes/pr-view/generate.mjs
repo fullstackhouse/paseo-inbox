@@ -17,6 +17,8 @@ runAtlas({
   mockupAreas: ['R'],
   frameLabel: '1080 review pane',
   frameScales: { '--ka-scale': 1084, '--rq-scale': 364, '--rp-scale': 394 },
+  // Paseo's light theme, switched on by the toolbar's Theme button (html.light).
+  stylesheets: ['tokens.css', 'theme-light.css', 'components.css', 'screens.css', 'atlas.css', 'prototype.css'],
   icons: PR_ICONS,
   states: [prStates],
 })

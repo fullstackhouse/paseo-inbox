@@ -1,0 +1,37 @@
+/* Paseo's light theme (packages/app/src/styles/theme.ts: lightSemanticColors, lightStatusColors,
+   statusTints at 1f). tokens.css draws the default dark theme; the toolbar's Theme button adds
+   html.light, which swaps the --app-* values below. Everything else reads them through tokens.css. */
+html.light {
+  color-scheme: light;
+  --app-surface-0: #ffffff;
+  --app-surface-1: #fafafa;
+  --app-surface-2: #f4f4f5;
+  --app-surface-3: #e4e4e7;
+  --app-surface-4: #d4d4d8;
+  --app-sidebar: #f4f4f5;
+  --app-foreground: #1a1a1e;
+  --app-foreground-muted: #71717a;
+  --app-foreground-extra-muted: #a1a1aa;
+  --app-border: #e4e4e7;
+  --app-border-accent: #ececf1;
+  --app-accent: #20744A;
+  --app-accent-bright: #239956;
+  --app-destructive: #b04138;
+  --app-status-success: #3e704a;
+  --app-status-danger: #9d433b;
+  --app-status-warning: #7b5d39;
+  --app-status-running: #3b6692;
+  --app-status-merged: #7347af;
+  --app-success-tint: #3e704a1f;
+  --app-danger-tint: #9d433b1f;
+  --app-warning-tint: #7b5d391f;
+  --app-running-tint: #3b66921f;
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.06);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.08);
+  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+  --shadow-lg: 0 12px 16px -4px rgb(0 0 0 / 0.12);
+  --shadow-xl: 0 20px 24px -4px rgb(0 0 0 / 0.12);
+  --shadow-2xl: 0 20px 24px -4px rgb(0 0 0 / 0.12);
+}
+/* Label chips are drawn from a hue; on white they need dark text and a pale fill. */
+html.light .rv-label { color: hsl(var(--h) 55% 30%); background: hsl(var(--h) 60% 92%); border-color: hsl(var(--h) 45% 75%); }

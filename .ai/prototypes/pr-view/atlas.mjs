@@ -810,7 +810,7 @@ ${files.map((f) => [...(f.cfg.overview ? [] : [areaSection(f)]), ...f.cards.view
 </main>
 </div>
 <script>
-(function () { var btn = document.getElementById('theme-toggle'); btn.addEventListener('click', function () { document.documentElement.classList.toggle('dark'); }); })();
+(function () { var root = document.documentElement, btn = document.getElementById('theme-toggle'), key = 'design-atlas:light:' + root.dataset.prototypeId; try { if (localStorage.getItem(key) === '1') root.classList.add('light'); } catch (e) {} btn.addEventListener('click', function () { var on = root.classList.toggle('light'); try { localStorage.setItem(key, on ? '1' : '0'); } catch (e) {} }); })();
 (function () {
   var root = document.documentElement, btn = document.getElementById('changes-toggle'), key = 'design-atlas:changes';
   function set(on) { root.classList.toggle('ka-changes', on); btn.setAttribute('aria-pressed', String(on)); try { localStorage.setItem(key, on ? '1' : '0'); } catch (e) {} }
