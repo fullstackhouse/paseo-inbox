@@ -273,9 +273,10 @@ export class Inbox {
   }
 
   /**
-   * A turn the human started after the run's own (a message, an ask's Send, "Ask about this"): they
-   * took over, so its workspace leaves the background and shows in the sidebar. Turns anyone else
-   * starts don't count: a background subagent's hand-back, another agent's message, a plugin's nudge.
+   * A turn the human started after the run's own (a message, an ask's Send): they took over, so its
+   * workspace leaves the background and shows in the sidebar. Turns anyone else starts don't count:
+   * a background subagent's hand-back, another agent's message, a plugin's nudge. "Ask about this"
+   * arrives here with plugin origin; its RPC handler calls `takeOver` itself.
    */
   turnStarted(agentId: string, origin?: TurnOrigin): void {
     if (origin?.kind !== "human") return;
