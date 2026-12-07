@@ -9,7 +9,7 @@ import { inboxSettings } from "../shared/settings";
 import { Avatar } from "./Avatar";
 import { useAllInboxes } from "./hosts";
 import { openAgentChat, openReviewerChat, openScreen, setPluginNavigation } from "./nav";
-import { useOpenUrl } from "./openUrl";
+import { openUrl } from "./openUrl";
 import { VerdictPill } from "./ReviewBrief";
 import { REVIEW_SCREEN } from "./ReviewScreen";
 import { ago, agoText, Chip, HostTag, MONO, Pill, verdictColor } from "./ui";
@@ -102,7 +102,6 @@ function InboxList({ theme, layout, navigation, host, onShowCards }: PluginScree
   const find = useRpc(findCheckout);
   const addToFile = useRpc(addCheckout);
   const settings = useSettings(inboxSettings);
-  const openUrl = useOpenUrl();
   // Repo → a clone found on disk (null: none), for the runs waiting on a checkout.
   const [clones, setClones] = useState<Record<string, string | null>>({});
   const post = useRpc(postReview);

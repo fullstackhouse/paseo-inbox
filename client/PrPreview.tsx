@@ -10,7 +10,7 @@ import { Deployments } from "./Deployments";
 import { FileDiff, type DiffActions } from "./FileDiff";
 import { GitHubTab } from "./GitHubTab";
 import { Markdown } from "./Markdown";
-import { useOpenUrl } from "./openUrl";
+import { openUrl } from "./openUrl";
 import { usePrTabTitle } from "./prTabTitle";
 import { useReloadWhenPrMoves } from "./useReloadWhenPrMoves";
 import { agoText, Chip, MONO, PrStatePill } from "./ui";
@@ -43,7 +43,6 @@ export function PrPreview(props: {
 }) {
   const { theme, compact, prRef, prLabel } = props;
   const load = useRpc(previewPr);
-  const openUrl = useOpenUrl();
   const [preview, setPreview] = useState<Preview | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("description");

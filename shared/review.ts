@@ -625,7 +625,6 @@ export const deleteReviewComment = defineRpc({ name: "inbox.review_comment_delet
 export const setReviewVerdict = defineRpc({ name: "inbox.review_verdict", input: z.object({ runId: z.string(), verdict: VerdictSchema.nullable() }), output: ReviewDraftSchema });
 export const setFileViewed = defineRpc({ name: "inbox.review_viewed", input: z.object({ runId: z.string(), path: z.string(), patch: z.string().optional(), viewed: z.boolean() }), output: ReviewDraftSchema });
 /** Opens an http(s) link in the system browser on the daemon's machine (the desktop app's own window isn't signed in). */
-export const openExternal = defineRpc({ name: "inbox.open_url", input: z.object({ url: z.string().regex(/^https?:\/\//) }), output: ok });
 /** With `archive`, the run's workspace is archived once the review is on GitHub; `kept` says why it wasn't. */
 export const postReview = defineRpc({
   name: "inbox.review_post",

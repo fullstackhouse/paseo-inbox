@@ -6,7 +6,6 @@ import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { AgentTrust } from "./server/agent-trust";
 import { fetchAvatar } from "./server/avatar";
 import { installBridge } from "./server/bridge";
-import { openInBrowser } from "./server/open";
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -38,7 +37,6 @@ import {
   getReview,
   handoffReview,
   INSTRUCTIONS,
-  openExternal,
   patchPrint,
   postReview,
   previewReview,
@@ -491,11 +489,6 @@ export default function contribute(server: PluginServerContext) {
       else delete next[path];
       return { ...draft, viewed: next };
     });
-  });
-  server.handle(openExternal, async ({ url }, { paseo: api }) => {
-    capture(api);
-    await openInBrowser(url);
-    return { ok: true as const };
   });
   server.handle(discussReview, async ({ runId, message }, { paseo: api }) => {
     capture(api);

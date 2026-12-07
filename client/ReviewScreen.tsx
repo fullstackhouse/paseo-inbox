@@ -56,7 +56,7 @@ import { Markdown } from "./Markdown";
 import { openReviewerChat, openScreen } from "./nav";
 import { PrPreview } from "./PrPreview";
 import { SelectionAsk } from "./SelectionAsk";
-import { useOpenUrl } from "./openUrl";
+import { openUrl } from "./openUrl";
 import { agoText, Chip, MONO, Pill, PrStatePill, STICKY, tint, verdictColor } from "./ui";
 import { useInbox } from "./useInbox";
 import { useReloadWhenPrMoves } from "./useReloadWhenPrMoves";
@@ -153,7 +153,6 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
   const [handingOff, setHandingOff] = useState(false);
   const [askingSummary, setAskingSummary] = useState(false);
   const [previewing, setPreviewing] = useState(false);
-  const openUrl = useOpenUrl();
   // Opened from a card: Post waits 6 seconds with Undo, like the card's, and brings the next card up.
   const fromDeck = params.from === "deck" && !split;
   const deckActions = useDeckActions();
