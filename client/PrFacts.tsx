@@ -146,7 +146,7 @@ function Reviewers({ theme, reviewers, me }: { theme: PluginTheme; reviewers: Re
       {reviewers.map((reviewer) => {
         const badge = BADGE[reviewer.state];
         return (
-          <View key={`${reviewer.team ? "team" : "user"}:${reviewer.name}`} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <View key={`${reviewer.team ? "team" : "user"}:${reviewer.name}`} {...tip(describe(reviewer, me))} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             {reviewer.team ? (
               <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: theme.colors.surface2, alignItems: "center", justifyContent: "center" }}>
                 <Icon name="Users" size={13} color={theme.colors.foregroundMuted} />
@@ -154,16 +154,9 @@ function Reviewers({ theme, reviewers, me }: { theme: PluginTheme; reviewers: Re
             ) : (
               <Avatar theme={theme} login={reviewer.name} size={24} />
             )}
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "500" }}>
-                {who(reviewer, me)}
-              </Text>
-              <Text numberOfLines={2} style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
-                {badge.words}
-                {reviewer.at ? ` ${agoText(reviewer.at)}` : ""}
-                {reviewer.stale ? " · before last push" : ""}
-              </Text>
-            </View>
+            <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: theme.colors.foreground, fontSize: 13, fontWeight: "500" }}>
+              {who(reviewer, me)}
+            </Text>
             <Icon name={badge.icon} size={14} color={toneColor(theme, badge.tone)} />
           </View>
         );

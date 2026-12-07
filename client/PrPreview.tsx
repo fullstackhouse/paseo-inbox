@@ -4,7 +4,7 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, ScrollView, Text, View } from "react-native";
-import { previewPr, previewPrHead, type PrDetails } from "../shared/review";
+import { previewPr, previewPrHead, prState, type PrDetails } from "../shared/review";
 import { deployRefetch, previewPrDeployments, previewPrUpstream } from "../shared/upstream";
 import { reviewersOf, statusChips } from "../shared/prFacts";
 import { Avatar } from "./Avatar";
@@ -104,6 +104,8 @@ export function PrPreview(props: {
   const width = { width: "100%" as const, maxWidth: 980, alignSelf: "center" as const };
   const details = preview?.details;
   const files = details?.files ?? [];
+  const lifecycle = details ? prState(details) : null;
+  const closed = lifecycle && lifecycle.state !== "open" ? lifecycle : null;
   const column = Platform.OS === "web" && !compact && paneWidth >= COLUMN_MIN_WIDTH;
   const failedAt = upstream.error && upstream.data ? upstream.data.fetchedAt : null;
   const reviewers = upstream.data && details ? reviewersOf(upstream.data, details.author) : [];
@@ -209,15 +211,15 @@ export function PrPreview(props: {
       {column ? <PeopleColumn {...people} /> : null}
       </View>
       <ActionBar theme={theme} pad={pad} maxWidth={width.maxWidth}>
-        <Text style={{ ...muted, flex: 1 }}>No review yet</Text>
-        <Pressable
+        <Text style={{ ...muted, flex: 1 }}>{closed ? `${closed.state === "merged" ? "Merged" : "Closed"} ${agoText(closed.at)}` : "No review yet"}</Text>
+        {closed ? null : <Pressable
           accessibilityRole="button"
           disabled={props.starting}
           onPress={props.onStart}
           style={{ backgroundColor: theme.colors.accent, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, opacity: props.starting ? 0.5 : 1 }}
         >
           <Text style={{ color: theme.colors.accentForeground, fontWeight: "600", fontSize: 14 }}>{props.starting ? "Starting…" : "Start review"}</Text>
-        </Pressable>
+        </Pressable>}
       </ActionBar>
     </View>
   );
