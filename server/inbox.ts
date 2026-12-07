@@ -273,14 +273,26 @@ export class Inbox {
   }
 
   /**
-   * A turn the human started after the run's own (a message, an ask's Send, "Ask about this"): they
-   * took over, so its workspace leaves the background and shows in the sidebar. Turns anyone else
-   * starts don't count: a background subagent's hand-back, another agent's message, a plugin's nudge.
+   * A turn the human started after the run's own (a message, an ask's Send): they took over, so its
+   * workspace leaves the background and shows in the sidebar. Turns anyone else starts don't count:
+   * a background subagent's hand-back, another agent's message, a plugin's nudge. "Ask about this"
+   * arrives here with plugin origin; its RPC handler calls `takeOver` itself.
    */
   turnStarted(agentId: string, origin?: TurnOrigin): void {
     if (origin?.kind !== "human") return;
     const run = this.runForAgent(agentId);
-    if (!run?.workspaceId || run.state === "running") return;
+    if (!run || run.state === "running") return;
+    this.takeOver(run.id);
+  }
+
+  /**
+   * The human took the run over: it remembers that, and its workspace leaves the background. "Ask
+   * about this" calls it before sending, because the plugin sends that question, so its turn's
+   * origin is this plugin, not the human who pressed the button.
+   */
+  takeOver(runId: string): void {
+    const run = this.run(runId);
+    if (!run?.workspaceId) return;
     const { workspaceId } = run;
     if (!run.takenOver) this.commit(patchRun(this.state, run.id, { takenOver: true }));
     void this.deps.reveal?.(workspaceId).catch((error) => console.error("reveal failed", workspaceId, error));

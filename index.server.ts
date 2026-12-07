@@ -494,6 +494,7 @@ export default function contribute(server: PluginServerContext) {
     capture(api);
     const agentId = inbox.run(runId)?.agentId;
     if (!agentId) throw new Error("This run has no reviewer agent");
+    inbox.takeOver(runId);
     await api.agents.ref(agentId).send(message);
     return { ok: true as const };
   });

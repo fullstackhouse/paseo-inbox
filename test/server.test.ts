@@ -126,6 +126,20 @@ describe("Inbox", () => {
     expect(saved().runs[0]).toMatchObject({ takenOver: true, updatedAt });
   });
 
+  it("takes the run over for \"Ask about this\", whose turn the plugin sends", async () => {
+    const revealed: string[] = [];
+    const { inbox, saved } = harness({ review: [pr()] }, { reveal: async (workspaceId) => void revealed.push(workspaceId) });
+    await inbox.poll();
+    inbox.turnEnded("agent-1", { kind: "completed" });
+    const runId = saved().runs[0]!.id;
+    inbox.turnStarted("agent-1", { kind: "plugin", pluginId: "paseo-inbox" });
+    expect(revealed).toEqual([]);
+    inbox.takeOver(runId);
+    inbox.takeOver("no-such-run");
+    expect(revealed).toEqual(["ws"]);
+    expect(saved().runs[0]!.takenOver).toBe(true);
+  });
+
   it("archives the workspaces of runs a newer push replaced, keeping running ones and ones the human took over", async () => {
     const results: Record<string, Pr[]> = { review: [pr({ headSha: "sha1" })] };
     const archived: string[] = [];
