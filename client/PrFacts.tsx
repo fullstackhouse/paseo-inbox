@@ -281,7 +281,7 @@ function StatusSections({ theme, status }: { theme: PluginTheme; status: StatusP
       ) : null}
       <Section theme={theme} title="Checks">
         {checks.length ? checks.map((chip) => <ChipLine key={chip.id} theme={theme} chip={chip} onOpen={status.onOpen} />) : <Text style={muted}>None</Text>}
-        {status.previews ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>{status.previews}</View> : null}
+        {status.previews}
         {status.failedAt ? (
           <Text style={muted}>
             updated {agoText(status.failedAt)} ·{" "}
