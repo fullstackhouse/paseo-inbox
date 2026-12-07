@@ -2,6 +2,7 @@ import type { PluginButton, PluginButtonRegistration, PluginClientContext } from
 import { isMine, listInbox, reviewPill } from "../shared/inbox";
 import { getPrDetails, getReview, postReview, type PrFile, type Verdict } from "../shared/review";
 import { openReview } from "./nav";
+import { forgetReview } from "./reviewCache";
 import { makePostPopover, type PostStore, type PostTarget } from "./PostReviewPopover";
 import { publish, snapshot, subscribe } from "./useInbox";
 
@@ -47,6 +48,8 @@ export function contributeReviewPills(client: PluginClientContext): () => void {
     },
     async post(runId, archive) {
       const { kept } = await client.rpc(postReview, { runId, archive });
+      // The pills post on the rendering host, whose runs the cache keys untagged.
+      forgetReview(runId);
       void refresh().catch(() => undefined);
       return kept ?? null;
     },

@@ -87,9 +87,10 @@ export function InboxSplit(props: PluginScreenProps & { onShowList(): void }) {
   const upNext = selected && deciding ? neighbour(selected) : undefined;
   const upNextId = upNext?.state === "needs-decision" ? upNext.id : undefined;
   const upNextItem = upNextId ? upNext!.itemKey : undefined;
+  const upNextStamp = upNextId ? upNext!.updatedAt : undefined;
   useEffect(() => {
-    if (upNextId && upNextItem) prefetch(upNextId, upNextItem);
-  }, [upNextId, upNextItem, prefetch]);
+    if (upNextId && upNextItem) prefetch(upNextId, upNextItem, upNextStamp ?? "");
+  }, [upNextId, upNextItem, upNextStamp, prefetch]);
   const post = (verdict: Verdict) => {
     if (!selected || !view) return;
     const next = neighbour(selected);

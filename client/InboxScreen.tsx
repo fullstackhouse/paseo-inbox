@@ -4,7 +4,6 @@ import { useRpc } from "./rpc";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { addCheckout, addPr, bulkPostable, chatFor, doneStatus, drafted, failureStatus, findCheckout, type DoneTone, groupRuns, inboxSections, isMine, isUnconfigured, listedRuns, matchesQuery, SETTLED_STATES, whoseCounts, type Whose, opensReview, parsePrRef, runNow, runningDetail, skipRun, type Run, type SectionId } from "../shared/inbox";
-import { postReview } from "../shared/review";
 import { inboxSettings } from "../shared/settings";
 import { Avatar } from "./Avatar";
 import { useAllInboxes } from "./hosts";
@@ -16,6 +15,7 @@ import { ago, agoText, Chip, HostTag, MONO, Pill, verdictColor } from "./ui";
 import { untag } from "../shared/hosts";
 import { InboxDeck } from "./InboxDeck";
 import { InboxSplit } from "./InboxSplit";
+import { usePostReview } from "./reviewCache";
 
 export const INBOX_SCREEN = "inbox";
 
@@ -104,7 +104,7 @@ function InboxList({ theme, layout, navigation, host, onShowCards }: PluginScree
   const settings = useSettings(inboxSettings);
   // Repo → a clone found on disk (null: none), for the runs waiting on a checkout.
   const [clones, setClones] = useState<Record<string, string | null>>({});
-  const post = useRpc(postReview);
+  const post = usePostReview();
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [posting, setPosting] = useState<string | null>(null);

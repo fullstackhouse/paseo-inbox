@@ -1,7 +1,8 @@
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { Icon, Modal, useToast } from "@getpaseo/plugin/client/ui";
 import { useHostScope, useRpc } from "./rpc";
-import { cachedDetails, cachedDraft, cachedRecap, hasCachedDraft, rememberDetails, rememberDraft, rememberRecap, useCacheKey, usePrefetchReview } from "./reviewCache";
+import { cachedDetails, cachedDraft, cachedRecap, hasCachedDraft, rememberDetails, rememberDraft, rememberRecap, useCacheKey, usePostReview, usePrefetchReview } from "./reviewCache";
+import { draftLoading as waitingForDraft } from "../shared/reviewCache";
 import { tag } from "../shared/hosts";
 import { useQuery } from "@tanstack/react-query";
 import { deployRefetch, getPrDeployments, getPrUpstream } from "../shared/upstream";
@@ -22,7 +23,6 @@ import {
   handoffReview,
   isViewed,
   placement,
-  postReview,
   previewReview,
   prPeople,
   setReviewBody,
@@ -134,7 +134,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
   const addComment = useRpc(addReviewComment);
   const deleteComment = useRpc(deleteReviewComment);
   const setVerdict = useRpc(setReviewVerdict);
-  const post = useRpc(postReview);
+  const post = usePostReview();
   const discuss = useRpc(discussReview);
   const redraft = useRpc(runNow);
   const startReview = useRpc(addPr);
@@ -170,6 +170,8 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
   const [draft, setDraft] = useState<ReviewDraft | null>(() => cachedDraft(keyOf(runId)) ?? null);
   // The run whose draft has been read (or seeded): until then a missing draft is still loading, not "no draft".
   const [draftFor, setDraftFor] = useState<string | null>(() => (hasCachedDraft(keyOf(runId)) ? runId : null));
+  // The run whose draft read failed: the screen stops waiting and shows the error with Rerun.
+  const [draftFailedFor, setDraftFailedFor] = useState<string | null>(null);
   const [details, setDetails] = useState<PrDetails | null>(() => (run ? (cachedDetails(keyOf(run.itemKey)) ?? null) : null));
   const [detailsFor, setDetailsFor] = useState<string | null>(() => (run && cachedDetails(keyOf(run.itemKey)) ? run.itemKey : null));
   const [error, setError] = useState<string | null>(null);
@@ -255,12 +257,16 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
     let live = true;
     void fetchDraft({ runId })
       .then((value) => {
-        rememberDraft(keyOf(runId), value);
+        rememberDraft(keyOf(runId), value, runStamp ?? "");
         if (!live) return;
         setDraft(value);
         setDraftFor(runId);
       })
-      .catch((caught) => live && fail(caught));
+      .catch((caught) => {
+        if (!live) return;
+        fail(caught);
+        setDraftFailedFor(runId);
+      });
     return () => {
       live = false;
     };
@@ -363,11 +369,13 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
   };
   const next = queue.slice(position + 1).find((id) => view?.runs.some((candidate) => candidate.id === id && candidate.state === "needs-decision"));
   // Read the next review ahead once this one is in, so Next and Dismiss, next land on a whole screen. The split view reads its own queue's next.
-  const nextItemKey = next ? view?.runs.find((candidate) => candidate.id === next)?.itemKey : undefined;
+  const nextRun = next ? view?.runs.find((candidate) => candidate.id === next) : undefined;
+  const nextItemKey = nextRun?.itemKey;
+  const nextStamp = nextRun?.updatedAt;
   const loaded = draftFor === runId;
   useEffect(() => {
-    if (!split && loaded && next && nextItemKey) prefetch(next, nextItemKey);
-  }, [split, loaded, next, nextItemKey, prefetch]);
+    if (!split && loaded && next && nextItemKey) prefetch(next, nextItemKey, nextStamp ?? "");
+  }, [split, loaded, next, nextItemKey, nextStamp, prefetch]);
 
   /** True once the question reached the reviewer; on failure the error shows and the asker keeps its text. */
   const ask = useCallback(
@@ -617,7 +625,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
 
   // Opened from a running row: the screen fills in when the reviewer saves its draft (the run's updatedAt moves, so the draft is re-read).
   // Until the draft has been read, the screen waits for it: "no draft" here would offer Rerun on a drafted review.
-  const draftLoading = !draft && draftFor !== runId;
+  const draftLoading = waitingForDraft(Boolean(draft), runId, draftFor, draftFailedFor);
   const noDraft = draft || draftLoading ? null : draftless(run);
   const live = draft?.comments.filter((comment) => comment.status !== "dropped") ?? [];
   const folded = live.filter((comment) => details && placement(comment, files) !== "inline").length;
