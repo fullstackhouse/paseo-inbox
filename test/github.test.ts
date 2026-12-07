@@ -245,6 +245,58 @@ describe("fetchPrUpstream", () => {
     });
   });
 
+  it("reads the header's facts from the same pr view call, and the task from the Notion bot's comment", async () => {
+    const run = vi.fn(async (args: string[]) => {
+      if (args[0] === "pr")
+        return JSON.stringify({
+          headRefOid: "abc",
+          state: "OPEN",
+          isDraft: false,
+          baseRefName: "main",
+          reviewDecision: "CHANGES_REQUESTED",
+          mergeStateStatus: "BLOCKED",
+          mergeable: "CONFLICTING",
+          reviewRequests: [{ __typename: "User", login: "ola" }, { __typename: "Team", name: "Billing", slug: "billing" }],
+          assignees: [{ id: "x", login: "kim", name: "Kim" }],
+          labels: [{ id: "l", name: "needs-qa", description: "", color: "fbca04" }],
+          closingIssuesReferences: [
+            { id: "i", number: 12, url: "https://github.com/acme/shop/issues/12", repository: { id: "r", name: "shop", owner: { id: "o", login: "acme" } } },
+            { id: "j", number: 3, url: "https://github.com/acme/docs/issues/3", repository: { id: "r2", name: "docs", owner: { id: "o", login: "acme" } } },
+          ],
+        });
+      if (args.some((arg) => arg.includes("/reviews?")))
+        return JSON.stringify([[{ ...comment(1), state: "APPROVED", submitted_at: "2026-11-12T10:00:00Z", commit_id: "old" }]]);
+      if (args.some((arg) => arg.includes("/issues/")))
+        return JSON.stringify([
+          [
+            {
+              ...comment(4),
+              user: { login: "notion-workspace[bot]" },
+              body: '<a href="https://app.notion.com/p/Round-totals-once-abc?pvs=8&amp;n=github_linkback">Round totals once &amp; for all</a>',
+            },
+          ],
+        ]);
+      return empty(args);
+    });
+    const result = await fetchPrUpstream("acme/shop", 7, run);
+    expect(PrUpstreamSchema.safeParse(result).success).toBe(true);
+    expect(run.mock.calls.filter(([args]) => args[0] === "pr")).toHaveLength(1);
+    expect(result.reviews[0]?.commit).toBe("old");
+    expect(result.facts).toEqual({
+      baseRef: "main",
+      reviewDecision: "changes_requested",
+      mergeState: "conflicts",
+      requested: [{ kind: "user", name: "ola" }, { kind: "team", name: "billing" }],
+      assignees: ["kim"],
+      labels: [{ name: "needs-qa", color: "fbca04" }],
+      linked: [
+        { kind: "task", url: "https://app.notion.com/p/Round-totals-once-abc?pvs=8&n=github_linkback", label: "Round totals once & for all" },
+        { kind: "issue", url: "https://github.com/acme/shop/issues/12", label: "#12" },
+        { kind: "issue", url: "https://github.com/acme/docs/issues/3", label: "acme/docs#3" },
+      ],
+    });
+  });
+
   it("refetches unchanged heads and handles a PR without checks", async () => {
     const run = vi.fn(async (args: string[]) =>
       args.some((arg) => arg.includes("InboxChecks"))

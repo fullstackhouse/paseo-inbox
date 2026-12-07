@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { trackerTasks } from "../shared/prFacts";
 import { deployEntries, type DeployEntry, type PrUpstream } from "../shared/upstream";
 import { gh, type Gh } from "./github";
 
@@ -20,6 +21,7 @@ const RestReview = z.object({
   html_url: z.string(),
   state: z.string(),
   submitted_at: z.string().nullable(),
+  commit_id: z.string().nullish(),
 });
 const ThreadComment = z.object({
   id: z.string(),
@@ -237,44 +239,90 @@ export async function fetchThreads(repo: string, number: number, run: Gh = gh): 
   return result;
 }
 
+const PR_VIEW_FIELDS =
+  "headRefOid,state,isDraft,baseRefName,reviewDecision,mergeStateStatus,mergeable,reviewRequests,assignees,labels,closingIssuesReferences";
+const PrView = z.object({
+  headRefOid: z.string(),
+  state: z.enum(["OPEN", "CLOSED", "MERGED"]),
+  isDraft: z.boolean(),
+  baseRefName: z.string().default(""),
+  reviewDecision: z.string().nullish(),
+  mergeStateStatus: z.string().nullish(),
+  mergeable: z.string().nullish(),
+  reviewRequests: z
+    .array(z.object({ __typename: z.string().optional(), login: z.string().nullish(), name: z.string().nullish(), slug: z.string().nullish() }))
+    .default([]),
+  assignees: z.array(z.object({ login: z.string() })).default([]),
+  labels: z.array(z.object({ name: z.string(), color: z.string().default("") })).default([]),
+  closingIssuesReferences: z
+    .array(z.object({ number: z.number(), url: z.string(), repository: z.object({ name: z.string(), owner: z.object({ login: z.string() }) }).nullish() }))
+    .default([]),
+});
+
+const MERGE_STATES = ["clean", "behind", "blocked", "unstable", "draft"] as const;
+
+function factsOf(view: z.infer<typeof PrView>, repo: string, comments: PrUpstream["comments"]): NonNullable<PrUpstream["facts"]> {
+  const decision = view.reviewDecision?.toLowerCase();
+  const merge = view.mergeStateStatus?.toLowerCase();
+  return {
+    baseRef: view.baseRefName,
+    reviewDecision: decision === "approved" || decision === "changes_requested" || decision === "review_required" ? decision : null,
+    mergeState:
+      view.mergeable === "CONFLICTING" || merge === "dirty"
+        ? "conflicts"
+        : (MERGE_STATES as readonly string[]).includes(merge ?? "")
+          ? (merge as (typeof MERGE_STATES)[number])
+          : "unknown",
+    requested: view.reviewRequests.flatMap((request): NonNullable<PrUpstream["facts"]>["requested"] =>
+      request.login
+        ? [{ kind: "user" as const, name: request.login }]
+        : request.slug || request.name
+          ? [{ kind: "team" as const, name: request.slug ?? request.name! }]
+          : [],
+    ),
+    assignees: view.assignees.map((assignee) => assignee.login),
+    labels: view.labels.map(({ name, color }) => ({ name, color })),
+    linked: [
+      ...trackerTasks(comments),
+      ...view.closingIssuesReferences.map((issue) => {
+        const issueRepo = issue.repository ? `${issue.repository.owner.login}/${issue.repository.name}` : repo;
+        return { kind: "issue" as const, url: issue.url, label: issueRepo === repo ? `#${issue.number}` : `${issueRepo}#${issue.number}` };
+      }),
+    ],
+  };
+}
+
 /** Current published GitHub data; comments and checks can change without a new commit. */
 export async function fetchPrUpstream(
   repo: string,
   number: number,
   run: Gh = gh,
 ): Promise<PrUpstream> {
-  const {
-    headRefOid: headSha,
-    state,
-    isDraft,
-  } = z
-    .object({
-      headRefOid: z.string(),
-      state: z.enum(["OPEN", "CLOSED", "MERGED"]),
-      isDraft: z.boolean(),
-    })
-    .parse(
-      JSON.parse(
-        await run([
-          "pr",
-          "view",
-          String(number),
-          "--repo",
-          repo,
-          "--json",
-          "headRefOid,state,isDraft",
-        ]),
-      ),
-    );
+  const view = PrView.parse(
+    JSON.parse(await run(["pr", "view", String(number), "--repo", repo, "--json", PR_VIEW_FIELDS])),
+  );
+  const { headRefOid: headSha, state, isDraft } = view;
   const [checks, threads, reviewPages, commentPages] = await Promise.all([
     checksFor(repo, headSha, run),
     fetchThreads(repo, number, run),
     run(["api", "--paginate", "--slurp", `repos/${repo}/pulls/${number}/reviews?per_page=100`]),
     run(["api", "--paginate", "--slurp", `repos/${repo}/issues/${number}/comments?per_page=100`]),
   ]);
+  const comments = z
+    .array(z.array(RestComment))
+    .parse(JSON.parse(commentPages))
+    .flat()
+    .map((comment) => ({
+      id: String(comment.id),
+      author: comment.user?.login ?? "Deleted user",
+      body: comment.body,
+      url: comment.html_url,
+      at: comment.created_at,
+    }));
   return {
     fetchedAt: new Date().toISOString(),
     headSha,
+    facts: factsOf(view, repo, comments),
     state:
       state === "MERGED" ? "merged" : state === "CLOSED" ? "closed" : isDraft ? "draft" : "open",
     checks,
@@ -294,20 +342,11 @@ export async function fetchPrUpstream(
                 body: review.body,
                 url: review.html_url,
                 at: review.submitted_at,
+                ...(review.commit_id ? { commit: review.commit_id } : {}),
               },
             ],
       ),
-    comments: z
-      .array(z.array(RestComment))
-      .parse(JSON.parse(commentPages))
-      .flat()
-      .map((comment) => ({
-        id: String(comment.id),
-        author: comment.user?.login ?? "Deleted user",
-        body: comment.body,
-        url: comment.html_url,
-        at: comment.created_at,
-      })),
+    comments,
   };
 }
 

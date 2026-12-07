@@ -3,17 +3,21 @@ import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { useRpc } from "./rpc";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, ScrollView, Text, View } from "react-native";
-import { previewPr, previewPrHead, type PrDetails } from "../shared/review";
+import { ActivityIndicator, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { previewPr, previewPrHead, prState, type PrDetails } from "../shared/review";
 import { deployRefetch, previewPrDeployments, previewPrUpstream } from "../shared/upstream";
+import { reviewersOf, statusChips } from "../shared/prFacts";
+import { Avatar } from "./Avatar";
 import { Deployments } from "./Deployments";
+import { BranchLine, COLUMN_MIN_WIDTH, PeopleColumn, PrStateIcon, type StatusProps, PeopleRow, StatusRow } from "./PrFacts";
 import { FileDiff, type DiffActions } from "./FileDiff";
 import { GitHubTab } from "./GitHubTab";
 import { Markdown } from "./Markdown";
+import { ActionBar, IconButton, PaneTabs } from "./paneControls";
 import { openUrl } from "./openUrl";
 import { usePrTabTitle } from "./prTabTitle";
 import { useReloadWhenPrMoves } from "./useReloadWhenPrMoves";
-import { agoText, Chip, MONO, PrStatePill } from "./ui";
+import { agoText, Chip } from "./ui";
 
 type Preview = { repo: string; number: number; url: string; details: PrDetails };
 type Tab = "description" | "files" | "github";
@@ -28,8 +32,8 @@ const READ_ONLY: DiffActions = {
 };
 
 /**
- * A PR opened by link that has no review yet: its description and diff, read-only, with Start review
- * and Open on GitHub. Starting a review swaps this for the full review screen.
+ * A PR opened by link that has no review yet: its description and diff, read-only, with Open on GitHub
+ * in the header and Start review in the bottom bar, where the review screen keeps Post. Starting a review swaps this for the full review screen.
  */
 export function PrPreview(props: {
   theme: PluginTheme;
@@ -47,11 +51,11 @@ export function PrPreview(props: {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("description");
   const [openFiles, setOpenFiles] = useState<Set<string>>(new Set());
+  const [paneWidth, setPaneWidth] = useState(0);
   const loadUpstream = useRpc(previewPrUpstream);
   const upstream = useQuery({
     queryKey: ["inbox.pr_upstream_preview", prRef],
     queryFn: () => loadUpstream({ ref: prRef }),
-    enabled: tab === "github",
     staleTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
@@ -99,6 +103,19 @@ export function PrPreview(props: {
   const width = { width: "100%" as const, maxWidth: 980, alignSelf: "center" as const };
   const details = preview?.details;
   const files = details?.files ?? [];
+  const lifecycle = details ? prState(details) : null;
+  const closed = lifecycle && lifecycle.state !== "open" ? lifecycle : null;
+  const column = Platform.OS === "web" && !compact && paneWidth >= COLUMN_MIN_WIDTH;
+  const failedAt = upstream.error && upstream.data ? upstream.data.fetchedAt : null;
+  const reviewers = upstream.data && details ? reviewersOf(upstream.data, details.author) : [];
+  const status: StatusProps = {
+    chips: statusChips(upstream.data, { checks: "none", isDraft: false }),
+    onOpen: () => setTab("github"),
+    previews: <Deployments theme={theme} entries={deployments.data} onOpen={openUrl} />,
+    failedAt,
+    onRetry: () => void upstream.refetch(),
+  };
+  const people = { theme, facts: upstream.data?.facts, reviewers, stale: Boolean(failedAt), onOpenUrl: openUrl };
   const toggle = (path: string) =>
     setOpenFiles((current) => {
       const next = new Set(current);
@@ -108,38 +125,47 @@ export function PrPreview(props: {
     });
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.surface0 }}>
+    <View style={{ flex: 1, backgroundColor: theme.colors.surface0 }} onLayout={(event) => setPaneWidth(Math.round(event.nativeEvent.layout.width))}>
+      <View style={{ flex: 1, flexDirection: "row" }}>
       <ScrollView stickyHeaderIndices={[1]} contentContainerStyle={{ paddingBottom: 24 }}>
         <View style={{ paddingHorizontal: pad, paddingTop: pad, paddingBottom: 10, gap: 8, ...width }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <Text style={muted}>{prLabel} · no review yet</Text>
-            {details ? <PrStatePill theme={theme} details={details} /> : null}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            {lifecycle ? <PrStateIcon theme={theme} state={upstream.data?.state ?? lifecycle.state} /> : null}
+            {details ? <Avatar theme={theme} login={details.author} size={24} /> : null}
+            <Text style={{ ...muted, flex: 1 }} numberOfLines={1}>
+              {details ? <Text style={{ color: theme.colors.foreground, fontWeight: "600" }}>{details.author}</Text> : null}
+              {details ? `  ·  ${prLabel}  ·  opened ${agoText(details.createdAt)}` : prLabel}
+              {details ? (
+                <>
+                  {"  ·  "}
+                  <Text style={{ color: theme.colors.statusSuccess }}>+{details.additions}</Text> <Text style={{ color: theme.colors.statusDanger }}>−{details.deletions}</Text>
+                  {`  ·  ${details.changedFiles} files`}
+                </>
+              ) : null}
+            </Text>
+            {preview ? <IconButton theme={theme} icon="ExternalLink" label="Open on GitHub" onPress={() => openUrl(preview.url)} /> : null}
           </View>
           <Text style={{ color: theme.colors.foreground, fontSize: compact ? 18 : 22, fontWeight: "700", lineHeight: compact ? 24 : 28 }}>
             {details?.title || prLabel}
           </Text>
-          {details ? (
-            <Text style={muted}>
-              {details.author} · {details.headRef} → {details.baseRef} · <Text style={{ fontFamily: MONO }}>{details.headSha.slice(0, 7)}</Text> ·{" "}
-              <Text style={{ color: theme.colors.statusSuccess }}>+{details.additions}</Text>{" "}
-              <Text style={{ color: theme.colors.statusDanger }}>−{details.deletions}</Text> · {details.changedFiles} files · opened {agoText(details.createdAt)}
-            </Text>
-          ) : null}
-          <Deployments theme={theme} entries={deployments.data} onOpen={openUrl} />
-          <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-            <Chip theme={theme} active label={props.starting ? "Starting…" : "Start review"} disabled={props.starting} onPress={props.onStart} />
-            {preview ? <Chip theme={theme} label="Open on GitHub ↗" onPress={() => openUrl(preview.url)} /> : null}
-          </View>
+          {details ? <BranchLine theme={theme} base={details.baseRef} head={details.headRef} /> : null}
+          {column ? null : <StatusRow theme={theme} {...status} trailing={status.previews} />}
+          {column ? null : <PeopleRow {...people} />}
           {props.error ? <Text style={{ color: theme.colors.statusDanger, fontSize: 13 }}>{props.error}</Text> : null}
         </View>
 
-        <View style={{ backgroundColor: theme.colors.surface0, borderBottomWidth: 1, borderBottomColor: theme.colors.border }}>
-          <View style={{ flexDirection: "row", gap: 6, paddingHorizontal: pad, paddingVertical: 8, justifyContent: compact ? "flex-start" : "center" }}>
-            <Chip theme={theme} label="Description" active={tab === "description"} onPress={() => setTab("description")} />
-            <Chip theme={theme} label={details ? `Files ${files.length}` : "Files"} active={tab === "files"} onPress={() => setTab("files")} />
-            <Chip theme={theme} label="Checks & activity" active={tab === "github"} onPress={() => setTab("github")} />
-          </View>
-        </View>
+        <PaneTabs<Tab>
+          theme={theme}
+          tabs={[
+            { id: "description", label: "Description" },
+            { id: "files", label: details ? `Files ${files.length}` : "Files" },
+            { id: "github", label: "Checks & activity" },
+          ]}
+          selected={tab}
+          onSelect={setTab}
+          pad={pad}
+          maxWidth={width.maxWidth}
+        />
 
         <View style={{ paddingHorizontal: pad, paddingTop: 14, gap: 12, ...width }}>
           {loadError ? <Text style={{ color: theme.colors.statusDanger, fontSize: 13 }}>{loadError}</Text> : null}
@@ -182,6 +208,19 @@ export function PrPreview(props: {
           ) : null}
         </View>
       </ScrollView>
+      {column ? <PeopleColumn {...people} status={status} /> : null}
+      </View>
+      <ActionBar theme={theme} pad={pad} maxWidth={width.maxWidth}>
+        <Text style={{ ...muted, flex: 1 }}>{closed ? `${closed.state === "merged" ? "Merged" : "Closed"} ${agoText(closed.at)}` : "No review yet"}</Text>
+        {closed ? null : <Pressable
+          accessibilityRole="button"
+          disabled={props.starting}
+          onPress={props.onStart}
+          style={{ backgroundColor: theme.colors.accent, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, opacity: props.starting ? 0.5 : 1 }}
+        >
+          <Text style={{ color: theme.colors.accentForeground, fontWeight: "600", fontSize: 14 }}>{props.starting ? "Starting…" : "Start review"}</Text>
+        </Pressable>}
+      </ActionBar>
     </View>
   );
 }
