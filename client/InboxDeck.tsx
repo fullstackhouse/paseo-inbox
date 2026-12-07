@@ -1,5 +1,6 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import { useRpc, useSettings, type PluginScreenProps } from "@getpaseo/plugin/client";
+import { useSettings, type PluginScreenProps } from "@getpaseo/plugin/client";
+import { useRpc } from "./rpc";
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useMemo, useRef, useState } from "react";
 import { Animated, PanResponder, Pressable, Text, View } from "react-native";
@@ -15,8 +16,7 @@ import { openInboxSettings, openReviewerChat, openScreen, REVIEW_SCREEN } from "
 import { useOpenUrl } from "./openUrl";
 import { CheckList, SinceYourReview, useBrief, useLiveHead, useRecap, VerdictPill } from "./ReviewBrief";
 import { ago, MONO } from "./ui";
-import { useInbox } from "./useInbox";
-import { useShownWorkspaceIds, useSnoozedWorkspaceIds, useWorkingWorkspaceIds } from "./workspaces";
+import { useAllInboxes } from "./hosts";
 
 type Navigation = PluginScreenProps["navigation"];
 
@@ -43,11 +43,8 @@ export function useRunMoves(run: Run | undefined, view: InboxView | null, naviga
  * the card (a brief of the review), and Later and the main button under it. The main button and swipe right post
  * the drafted verdict after 6 seconds with Undo; swipe left or Later puts the draft off on every device.
  */
-export function InboxDeck({ theme, layout, navigation, onShowList }: { theme: PluginTheme; layout: PluginScreenProps["layout"]; navigation: Navigation; onShowList(): void }) {
-  const { view, error } = useInbox();
-  const snoozed = useSnoozedWorkspaceIds();
-  const shown = useShownWorkspaceIds();
-  const working = useWorkingWorkspaceIds();
+export function InboxDeck({ theme, layout, navigation, hostId, onShowList }: { theme: PluginTheme; layout: PluginScreenProps["layout"]; navigation: Navigation; hostId: string; onShowList(): void }) {
+  const { view, error, snoozed, shown, working, hostCount, labelOf } = useAllInboxes(hostId);
   const settings = useSettings(inboxSettings);
   const deck = useDeckState();
   const actions = useDeckActions();
@@ -89,6 +86,7 @@ export function InboxDeck({ theme, layout, navigation, onShowList }: { theme: Pl
           theme={theme}
           compact={layout.compact}
           navigation={navigation}
+          hostLabel={hostCount > 1 ? labelOf(top.id) : null}
           hasNext={Boolean(next)}
           revising={Boolean(top.workspaceId && working.has(top.workspaceId))}
           styles={styles}
@@ -153,6 +151,8 @@ function DeckCard(props: {
   theme: PluginTheme;
   compact: boolean;
   navigation: Navigation;
+  /** The run's host, when the Inbox shows more than one. */
+  hostLabel: string | null;
   hasNext: boolean;
   revising: boolean;
   styles: DeckStyles;
@@ -241,6 +241,7 @@ function DeckCard(props: {
             </View>
             <Text style={styles.age} numberOfLines={1}>
               {own ? "you" : (pr?.author ?? "")} · {ago(run.createdAt ?? run.updatedAt)}
+              {props.hostLabel ? ` · ${props.hostLabel}` : ""}
             </Text>
           </View>
           <ScrollView style={{ flex: 1 }}>

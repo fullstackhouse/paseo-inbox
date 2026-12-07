@@ -1,4 +1,4 @@
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRpc } from "./rpc";
 import { useCallback } from "react";
 import { Linking } from "react-native";
 import { openExternal } from "../shared/review";

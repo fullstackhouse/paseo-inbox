@@ -1,4 +1,5 @@
 import type { PluginOpenScreenInput, PluginPanelLocation, PluginScreenProps } from "@getpaseo/plugin/client";
+import { untag } from "../shared/hosts";
 import type { ReviewLocation } from "../shared/inbox";
 
 /** paseo-inbox's review screen. Other plugins open it by this id, so it is a public contract. */
@@ -27,7 +28,30 @@ export const setOpenScreen = (fn: (input: PluginOpenScreenInput) => void, next: 
   open = fn;
   options = next;
 };
-export const openScreen = (input: OpenScreenInput) => open?.(input);
+/** This plugin's id, which `navigation.openPluginScreen` needs to open one of its screens on another host. */
+const PLUGIN_ID = "paseo-inbox";
+type OpenPluginScreen = (input: OpenScreenInput & { pluginId: string; serverId: string }) => void;
+// The Inbox screen hands its navigation over, so a run from another host opens its review there.
+// COMPAT(openPluginScreen): typed locally until the npm SDK has it (Paseo v0.17 FSH). Remove after 2027-03-01.
+let openOnHost: OpenPluginScreen | null = null;
+export const setPluginNavigation = (navigation: PluginScreenProps["navigation"]) => {
+  openOnHost = (navigation as { openPluginScreen?: OpenPluginScreen } | undefined)?.openPluginScreen ?? null;
+};
+
+/** Opens one of this plugin's screens; a tagged `runId` (a run from another host, `shared/hosts.ts`) opens it on that host. */
+export const openScreen = (input: OpenScreenInput) => {
+  const runId = input.params?.runId;
+  const remote = runId ? untag(runId) : null;
+  if (!remote?.serverId) return open?.(input);
+  const { workspaceId, ...rest } = input;
+  openOnHost?.({ ...rest, pluginId: PLUGIN_ID, serverId: remote.serverId, params: { ...input.params, runId: remote.id }, ...(workspaceId ? { workspaceId: untag(workspaceId).id } : {}) });
+};
+
+/** Opens an agent's chat; a tagged id opens it on its host. */
+export function openAgentChat(navigation: NonNullable<PluginScreenProps["navigation"]>, agentId: string) {
+  const { serverId, id } = untag(agentId);
+  navigation.openAgent({ agentId: id, ...(serverId ? { serverId } : {}) });
+}
 
 /** Settings → Plugins → paseo-inbox. */
 export const openInboxSettings = () => options.openSettings?.("inbox");
@@ -60,6 +84,6 @@ export function openReviewerChat(
   run: { id: string; agentId: string; workspaceId?: string | null },
   compact: boolean,
 ) {
-  navigation.openAgent({ agentId: run.agentId });
+  openAgentChat(navigation, run.agentId);
   if (!compact && reviewsInExplorer() && run.workspaceId) openReview(run.id, run.workspaceId);
 }

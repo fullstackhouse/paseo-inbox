@@ -70,3 +70,23 @@ describe("openReviewerChat", () => {
     }
   });
 });
+
+describe("runs from another host", () => {
+  it("open their review and chat on that host, under the ids it knows", async () => {
+    const { setPluginNavigation, openScreen: open } = await import("../client/nav");
+    const { tag } = await import("../shared/hosts");
+    const local = vi.fn();
+    setOpenScreen(local, { explorerTabs: true, reviewLocation: () => "explorer" });
+    const calls: unknown[] = [];
+    const navigation = { openAgent: (input: unknown) => calls.push(["agent", input]), openWorkspace: vi.fn(), openPluginScreen: (input: unknown) => calls.push(["plugin", input]) };
+    setPluginNavigation(navigation);
+    open({ screenId: "review", params: { runId: tag("w", "run-1"), from: "deck" } });
+    openReviewerChat(navigation, { id: tag("w", "run-1"), agentId: tag("w", "agent-1"), workspaceId: tag("w", "ws-1") }, false);
+    expect(local).not.toHaveBeenCalled();
+    expect(calls).toEqual([
+      ["plugin", { screenId: "review", pluginId: "paseo-inbox", serverId: "w", params: { runId: "run-1", from: "deck" } }],
+      ["agent", { agentId: "agent-1", serverId: "w" }],
+      ["plugin", { screenId: "review", pluginId: "paseo-inbox", serverId: "w", params: { runId: "run-1" }, workspaceId: "ws-1", location: "explorer" }],
+    ]);
+  });
+});
