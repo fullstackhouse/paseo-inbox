@@ -280,7 +280,18 @@ export class Inbox {
   turnStarted(agentId: string, origin?: TurnOrigin): void {
     if (origin?.kind !== "human") return;
     const run = this.runForAgent(agentId);
-    if (!run?.workspaceId || run.state === "running") return;
+    if (!run || run.state === "running") return;
+    this.takeOver(run.id);
+  }
+
+  /**
+   * The human took the run over: it remembers that, and its workspace leaves the background. "Ask
+   * about this" calls it before sending, because the plugin sends that question, so its turn's
+   * origin is this plugin, not the human who pressed the button.
+   */
+  takeOver(runId: string): void {
+    const run = this.run(runId);
+    if (!run?.workspaceId) return;
     const { workspaceId } = run;
     if (!run.takenOver) this.commit(patchRun(this.state, run.id, { takenOver: true }));
     void this.deps.reveal?.(workspaceId).catch((error) => console.error("reveal failed", workspaceId, error));
