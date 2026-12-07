@@ -88,7 +88,7 @@ export function prStates(kit) {
       { id: 's9', caption: 'Facts loading', html: review(M, PR.typical, { loading: true }) },
       { id: 's10', caption: 'GitHub unreachable: last facts, muted, with Retry', html: review(M, PR.typical, { stale: true }) },
       { id: 's11', caption: 'A narrow pane (640px): no column, the people facts move under the title', html: review(M, PR.typical, { narrow: true }),
-        notes: ['Below 960px the column would squeeze the content, so reviewers, assignee, labels and linked issues fold into a row under the status row, still as a stack.'] },
+        notes: ['Below 720px the column would squeeze the content, so reviewers, assignee, labels and linked issues fold into a row under the status row, still as a stack.'] },
     ],
     R2: [
       { id: 's1', caption: 'An open PR with no review yet', html: pane(`<section class="ib-pane rv-pane">${M.header({ ...PR.typical, decision: 'required' }, { preview: true, rail: true })}${M.previewTabs()}${M.previewBody(PR.typical)}</section>`) },

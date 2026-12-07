@@ -9,7 +9,7 @@ import { tip } from "./hostUi";
 import { agoText, tint } from "./ui";
 
 /** Panes this wide get the people column beside the content; narrower ones get the people row under the status row. */
-export const COLUMN_MIN_WIDTH = 960;
+export const COLUMN_MIN_WIDTH = 720;
 export const COLUMN_WIDTH = 240;
 /** How many avatars the stack draws before "+N". */
 const STACK_MAX = 5;
