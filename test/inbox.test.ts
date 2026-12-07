@@ -775,6 +775,21 @@ describe("DelayedPosts", () => {
     await vi.waitFor(() => expect(posts.hidden().size).toBe(0));
     expect(failed).toHaveBeenCalledWith(new Error("the PR was closed"));
   });
+
+  it("keeps a posted card hidden until a list shows its run settled, so an older list can't bring it back", async () => {
+    const clock = timers();
+    const posts = new DelayedPosts(6000, clock);
+    posts.schedule("a", async () => undefined, () => undefined);
+    clock.fireAll();
+    await vi.waitFor(() => expect(posts.isWaiting("a")).toBe(false));
+    await Promise.resolve();
+    expect([...posts.hidden()]).toEqual(["a"]);
+    // A list fetched before the post still has the run waiting on a decision.
+    posts.settle(() => true);
+    expect([...posts.hidden()]).toEqual(["a"]);
+    posts.settle(() => false);
+    expect(posts.hidden().size).toBe(0);
+  });
 });
 
 describe("put off", () => {

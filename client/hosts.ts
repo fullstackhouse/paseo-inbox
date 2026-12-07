@@ -1,6 +1,6 @@
 import * as sdk from "@getpaseo/plugin/client";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { mergeIds, mergeViews, untag } from "../shared/hosts";
+import { AnswerOrder, mergeIds, mergeViews, untag } from "../shared/hosts";
 import { listInbox, pollNow, type InboxView } from "../shared/inbox";
 import { canReachHosts, onHost } from "./rpc";
 import { useInbox } from "./useInbox";
@@ -32,9 +32,13 @@ const absent = (error: unknown) => {
   return code === "plugin_unavailable" || code === "host_unknown" || code === "host_disconnected" || code === "connection_changed";
 };
 
+const order = new AnswerOrder();
+
 async function fetchRemote(serverId: string, label: string, poll = false) {
+  const current = order.ask(serverId);
   try {
     const view = await onHost(serverId).rpc(poll ? pollNow : listInbox, {});
+    if (!current()) return;
     remotes = update(remotes, serverId, { label, view });
   } catch (error) {
     if (!absent(error)) console.error(`[inbox] ${label}: listing the inbox failed`, error);

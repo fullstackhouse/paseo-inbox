@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeIds, mergeViews, rpcTarget, tag, untag, untagInput } from "../shared/hosts";
+import { AnswerOrder, mergeIds, mergeViews, rpcTarget, tag, untag, untagInput } from "../shared/hosts";
 import { chatFor, needsDecisionCount, type InboxView, type Run } from "../shared/inbox";
 
 const run = (id: string, extra: Partial<Run> = {}): Run => ({ id, itemKey: "acme/app#1", source: "s", rule: "review", version: "v1", state: "needs-decision", updatedAt: "2026-12-01T00:00:00Z", ...extra });
@@ -76,5 +76,25 @@ describe("mergeViews", () => {
   it("shows other hosts' runs when the rendering host's inbox hasn't answered yet", () => {
     const merged = mergeViews(null, [{ serverId: "w", label: "work-box", view: view([run("r1")]) }])!;
     expect(merged.runs.map((each) => each.id)).toEqual([tag("w", "r1")]);
+  });
+});
+
+describe("AnswerOrder", () => {
+  it("drops an answer that arrives after a later-asked one was used, per host", () => {
+    const order = new AnswerOrder();
+    const before = order.ask("");
+    const after = order.ask("");
+    const other = order.ask("work-box");
+    expect(after()).toBe(true);
+    expect(before()).toBe(false);
+    expect(other()).toBe(true);
+  });
+
+  it("uses answers that arrive in the order they were asked", () => {
+    const order = new AnswerOrder();
+    const first = order.ask("");
+    const second = order.ask("");
+    expect(first()).toBe(true);
+    expect(second()).toBe(true);
   });
 });

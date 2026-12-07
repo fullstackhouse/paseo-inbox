@@ -88,3 +88,24 @@ export function mergeIds(local: ReadonlySet<string>, remotes: ReadonlyMap<string
   for (const [serverId, ids] of remotes) for (const id of ids) out.add(tag(serverId, id));
   return out;
 }
+
+/**
+ * Keeps answers to repeated requests in the order they were asked, per key (a host). Several screens list the
+ * inbox on their own timers, so an answer can arrive after one asked for later: publishing it would bring back a
+ * run settled in between, such as a review just posted from a card. `ask` before the request; the function it
+ * returns says, once the answer is in, whether to use it (false: a later-asked answer was already used).
+ */
+export class AnswerOrder {
+  private readonly asked = new Map<string, number>();
+  private readonly used = new Map<string, number>();
+
+  ask(key: string): () => boolean {
+    const ticket = (this.asked.get(key) ?? 0) + 1;
+    this.asked.set(key, ticket);
+    return () => {
+      if ((this.used.get(key) ?? 0) > ticket) return false;
+      this.used.set(key, ticket);
+      return true;
+    };
+  }
+}

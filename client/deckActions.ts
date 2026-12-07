@@ -1,12 +1,12 @@
 import { refreshAllRemotes } from "./hosts";
 import { useHostScope, useRpc } from "./rpc";
 import { useToast } from "@getpaseo/plugin/client/ui";
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { usePostReview } from "./reviewCache";
 import { DelayedPosts, failureText, POST_DELAY_MS, postingText } from "../shared/deck";
 import { listInbox, putOffRun, type Run } from "../shared/inbox";
 import { setReviewVerdict, type Verdict } from "../shared/review";
-import { publish } from "./useInbox";
+import { loadAndPublish } from "./useInbox";
 
 /**
  * A toast button; FSH hosts from fullstackhouse/paseo#311 draw it and return a close function, older ones
@@ -49,9 +49,17 @@ function setOverride(runId: string, putOff: boolean | null) {
   changed();
 }
 
-/** What the queues leave out or reorder right now: posts waiting or on their way, Later not yet saved, a failed post. */
-export function useDeckState() {
+/**
+ * What the queues leave out or reorder right now: posts waiting, on their way or not yet shown settled in
+ * `runs`, Later not yet saved, a failed post.
+ */
+export function useDeckState(runs: readonly Run[] | undefined) {
   useSyncExternalStore(subscribe, () => version);
+  useEffect(() => {
+    if (!runs) return;
+    const waiting = new Set(runs.filter((run) => run.state === "needs-decision").map((run) => run.id));
+    posts.settle((runId) => waiting.has(runId));
+  }, [runs]);
   const hidden = posts.hidden();
   const canUndo = lastMove?.kind === "later" || (lastMove?.kind === "post" && posts.isWaiting(lastMove.runId));
   return { hidden, overrides, front, canUndo };
@@ -67,7 +75,7 @@ export function useDeckActions() {
   const scope = useHostScope();
   // The scope's host (a review from another host in the split view) or the rendering host, then every other host.
   const refresh = useCallback(async () => {
-    publish(await list({}), scope ?? "");
+    await loadAndPublish(() => list({}), scope ?? "");
     await refreshAllRemotes();
   }, [list, scope]);
 

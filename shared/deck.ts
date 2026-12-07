@@ -187,12 +187,15 @@ const realTimers: Timers = { set: (run, ms) => setTimeout(run, ms), clear: (hand
 
 /**
  * Posts that wait `delayMs` before they go, so Undo can still take them back. A run stays in `hidden()`
- * from the moment it is scheduled until its post settles (the caller's `send` refreshes the list before it
- * resolves), so the card doesn't flash back while GitHub answers. Undo works only while it waits.
+ * from the moment it is scheduled until a list shows it settled (`settle`), so the card doesn't come back
+ * while GitHub answers or when a list fetched before the post lands after it. A failed post shows it again
+ * at once. Undo works only while it waits.
  */
 export class DelayedPosts {
   private readonly waiting = new Map<string, unknown>();
   private readonly sending = new Set<string>();
+  /** Posted, but no list has shown the run settled yet. */
+  private readonly posted = new Set<string>();
   private readonly listeners = new Set<() => void>();
   private ids: ReadonlySet<string> = new Set();
 
@@ -209,7 +212,7 @@ export class DelayedPosts {
       this.sending.add(runId);
       this.changed();
       void send()
-        .catch(failed)
+        .then(() => void this.posted.add(runId), failed)
         .finally(() => {
           this.sending.delete(runId);
           this.changed();
@@ -230,6 +233,14 @@ export class DelayedPosts {
     return true;
   }
 
+  /** Shows posted runs again once the list no longer has them waiting on a decision (settled, or gone). */
+  settle(needsDecision: (runId: string) => boolean): void {
+    const settled = [...this.posted].filter((runId) => !needsDecision(runId));
+    if (!settled.length) return;
+    for (const runId of settled) this.posted.delete(runId);
+    this.changed();
+  }
+
   isWaiting(runId: string): boolean {
     return this.waiting.has(runId);
   }
@@ -245,7 +256,7 @@ export class DelayedPosts {
   }
 
   private changed(): void {
-    this.ids = new Set([...this.waiting.keys(), ...this.sending]);
+    this.ids = new Set([...this.waiting.keys(), ...this.sending, ...this.posted]);
     for (const listener of this.listeners) listener();
   }
 }
