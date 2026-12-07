@@ -166,7 +166,9 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
     queryFn: () => fetchUpstream({ itemKey: run!.itemKey }),
     // The header's status row and people column read it too, so it loads with the screen, not with the GitHub tab.
     enabled: Boolean(run),
-    staleTime: 0,
+    // j/k steps through the queue: a PR seen in the last minute shows from cache instead of five more `gh` calls.
+    // A new head changes the key and Retry refetches, so both still read fresh.
+    staleTime: 45_000,
     retry: false,
     refetchOnWindowFocus: false,
   });

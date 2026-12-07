@@ -1,7 +1,7 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { useState, type ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { reviewerSummary, type Reviewer, type ReviewerState, type StatusChip, type Tone } from "../shared/prFacts";
 import type { PrUpstream } from "../shared/upstream";
 import { Avatar } from "./Avatar";
@@ -231,7 +231,6 @@ function Skeleton({ theme, width }: { theme: PluginTheme; width: number }) {
   return <View style={{ width, height: 12, borderRadius: 4, backgroundColor: theme.colors.surface2 }} />;
 }
 
-/** The right column on wide panes: Reviewers, Assignee, Labels, Linked. Outside the scroll, so it stays put. */
 /** What the status row shows; the column draws the same facts as its Status and Checks sections. */
 export type StatusProps = { chips: StatusChip[]; onOpen(chip: StatusChip): void; previews?: ReactNode; failedAt?: string | null; onRetry?(): void };
 
@@ -284,11 +283,16 @@ function StatusSections({ theme, status }: { theme: PluginTheme; status: StatusP
   );
 }
 
+/**
+ * The right column on wide panes: Status, Checks, Reviewers, Assignee, Labels, Linked. It sits
+ * outside the content's scroll so it stays put, and scrolls on its own when a PR's facts outgrow
+ * a short window.
+ */
 export function PeopleColumn(props: { theme: PluginTheme; facts: Facts | undefined; reviewers: Reviewer[]; me?: string | null; stale: boolean; onOpenUrl(url: string): void; status: StatusProps }) {
   const { theme, facts } = props;
   const none = <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>None</Text>;
   return (
-    <View style={{ width: COLUMN_WIDTH, borderLeftWidth: 1, borderLeftColor: theme.colors.border, paddingHorizontal: 16, paddingTop: 8, opacity: props.stale ? 0.6 : 1 }}>
+    <ScrollView style={{ width: COLUMN_WIDTH, flexGrow: 0, borderLeftWidth: 1, borderLeftColor: theme.colors.border, opacity: props.stale ? 0.6 : 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16 }}>
       <StatusSections theme={theme} status={props.status} />
       <Section theme={theme} title="Reviewers">
         {facts ? <Reviewers theme={theme} reviewers={props.reviewers} me={props.me} /> : <Skeleton theme={theme} width={150} />}
@@ -313,7 +317,7 @@ export function PeopleColumn(props: { theme: PluginTheme; facts: Facts | undefin
       <Section theme={theme} title="Linked">
         {!facts ? <Skeleton theme={theme} width={90} /> : facts.linked.length ? <LinkedList theme={theme} linked={facts.linked} onOpenUrl={props.onOpenUrl} /> : none}
       </Section>
-    </View>
+    </ScrollView>
   );
 }
 
