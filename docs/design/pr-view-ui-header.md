@@ -1,0 +1,64 @@
+# PR view header: cards
+
+## Area-wide
+
+- **Who.** One person deciding agent-drafted PR reviews, tens a day, mostly on a desktop. Before reading the draft they want to know: does my review matter (who else has looked), can this merge at all, and is anything broken.
+- **Frame.** Desktop: the review pane of the Paseo desktop split view, 1080px wide (a 1440 window minus the 360px queue), content column 980px max. Phone: 390 × 844 (R4, R5).
+- **Layout.** The status row sits under the title. The people facts (reviewers, assignee, labels, linked issues) sit in a 240px right column on panes 960px and wider, beside the content and visible while it scrolls; below 960px they fold into a people row under the status row.
+- **Order of facts.** Blockers first. The status row reads left to right: PR state and review decision, checks, merge state, unresolved threads, previews. A fact that is fine is short and muted ("12 checks"); a fact that blocks is coloured and says what ("2 of 12 checks failing").
+- **Reviewer states.** ✓ green approved, ✕ red changes requested, 💬 muted commented, ● amber requested and not answered yet, ↻ amber re-requested after a review. Reviewers are drawn as an avatar stack, each avatar with its state badge, followed by a summary ("1 approved · 1 changes · 2 waiting"); past five the rest collapse into "+N". Names show on hover and in the popover, where your own entry says "you". A team request shows a people icon. A review older than the head draws its avatar faded.
+- **Clicks.** Every status chip opens the GitHub tab at its section (checks, threads, activity). The reviewer stack, "+N" or the "Reviewers" heading opens the reviewers popover, beside the column. Labels and linked issues open on GitHub.
+- **Data.** Checks, deployments and threads come from the host's PR service as today. The new facts come from two calls that already run, so no view adds a `gh` call:
+  - **R1, R2 (one PR, opened).** `inbox.pr_upstream`'s `gh pr view --json headRefOid,state,isDraft` (`server/upstream.ts`) adds `reviewDecision,mergeStateStatus,reviewRequests,assignees,closingIssuesReferences`. Each reviewer's latest state comes from the reviews `pr_upstream` already reads over REST: the last submitted review per author, plus `reviewRequests` for those who haven't answered. The tracker task in Linked is the link the Notion integration's bot (`notion-workspace[bot]`) posts as a PR comment, an `<a href>` with the task title; `pr_upstream` already reads the PR's issue comments, so it costs no call. No bot comment, no task row.
+  - **R3, R5 (every run in the queue).** The poller's details call in `GithubSource` (`server/github.ts`, `gh pr view --json headRefOid,files,statusCheckRollup,additions,deletions,reviewRequests`) adds `reviewDecision,latestReviews,mergeStateStatus`. That call is cached per `updatedAt`, so a merge state that changes only because the base moved shows on the row at the next PR update; R1 reads it fresh.
+- **Theme.** Paseo theme tokens only, as in the Inbox review atlas.
+
+## R1 Review header (P1)
+
+- **Short.** The top of a drafted review: the PR, its state and its people, before the brief.
+- **Change.** Changed — the meta line becomes a status row (PR state + review decision, checks with counts, merge state, unresolved threads, previews), new; a right column with Reviewers (avatar stack + summary), Assignee, Labels and Linked is new beside the content; "checks passing" becomes "12 checks" with a count; branch → base, size and files move to the author line's end in muted text; the age reads "opened 8h ago · updated 20m ago".
+- **Extended.** The review decision is GitHub's: "Review required", "Changes requested", "Approved". Merge state names the base: "Conflicts with main", "Behind main" (no count: `mergeStateStatus` says only that it is behind), "Ready to merge" only when approved, green and mergeable. Unresolved threads count everyone's open threads on the PR, yours included. When a reviewer's review is older than the head, their avatar is faded and the hover says "before last push". The banners (new commits since the draft, dismissed, read-only run) stay under the rows.
+- **Get here.** Select a drafted row in the Inbox queue (R3), or open a review from a chat's Review pill.
+- **Shows.** Author line: avatar, author, `repo #N`, opened/updated ages, branch → base, +/−, files, Open on GitHub and Reviewer chat icons. Title. Status row: chips. Then the tabs. Right column, top to bottom: Reviewers (stack + summary), Assignee, Labels, Linked (the tracker task, then closing issues: "Task: Statement rounding", `#398`); an empty section reads "None".
+- **Variants.** Typical (one approval, one changes requested, you and a team waiting); blocked (conflicts, failing checks); ready to merge; nobody requested; reviewers popover open; draft PR; merged; your own PR; facts loading; a narrow pane (640px).
+- **Edge cases.** GitHub can't be read → the status row and the column keep the last facts, muted, with "updated 14 min ago · Retry" at the end of the status row. A reviewer who left the org shows their login with the fallback avatar. A PR with no labels, assignee or linked issue drops those groups; no reviewers reads "No reviewers requested" under Reviewers. Below 960px the column's sections fold into one people row under the status row.
+
+## R2 PR preview (P1)
+
+- **Short.** A PR opened by link that has no run yet: the same header, then Start review.
+- **Change.** Changed — gains R1's author line, status row and right column; the "no review yet" text and the state pill go into the status row; the head SHA goes.
+- **Extended.** The preview reads the same facts as R1 through `inbox.pr_upstream_preview`. Start review and Open on GitHub stay where they are, under the status row.
+- **Get here.** Paste a PR link into the Inbox search, or open a PR link from a chat.
+- **Shows.** Author line, title, status row starting with "No review yet", Start review, Open on GitHub ↗, tabs Description / Files / Checks & activity; the right column beside the description.
+- **Variants.** An open PR waiting on you; a merged PR; on a phone, laid out as R4 with Start review under the reviewer line.
+- **Edge cases.** The PR can't be read → "Can't read northwind/ledger#412: <GitHub's message>" in place of the rows, Retry.
+
+## R3 Queue row (P2)
+
+- **Short.** One run in the Inbox queue, now with what blocks the PR.
+- **Change.** Changed — the meta line gains a reviewer stack (up to three avatars with state badges, "+N") and one blocker icon when the PR has one (conflicts, failing checks, changes requested by someone else).
+- **Extended.** The row stays three lines. The stack is the same reviewer state as R1, drawn small; hovering it lists the reviewers. Blockers are one icon each with a tooltip: ⚠ conflicts, ✕ checks failing, ⓘ changes requested by someone else ("Changes requested by tbrandt").
+- **Get here.** The Inbox's left column.
+- **Shows.** Avatar, `repo #N`, age; title; verdict pill, size, reviewer stack, blocker icons.
+- **Variants.** A list with mixed rows.
+- **Edge cases.** No reviewers → no stack. Facts not loaded yet → the row draws without the stack.
+
+## R4 Phone review (P1)
+
+- **Short.** R1 on a phone: the review full screen, with the PR's facts above the tabs.
+- **Change.** Changed — the author line shortens to author, age and size; the status row from R1 wraps under the title; a reviewer line (avatar stack, summary, a count of assignees and labels, ›) is new and opens the PR details sheet, also new.
+- **Extended.** Phones have no hover, so names live in the sheet, not on the stack. The sheet holds what R1's right column holds, with each reviewer's name, state and when they reviewed or were requested. The line is a 44px tap target.
+- **Get here.** Open review on a card (R5), or tap a row in the Inbox list on a phone.
+- **Shows.** Top bar: back, `repo #N`, Open on GitHub, Reviewer chat. Author line, title, status chips, reviewer line, tabs Summary / Code tour / Files / Comments, the brief. Sheet: Reviewers, Assignee, Labels, Linked, "Request or remove reviewers on GitHub ↗".
+- **Variants.** Typical; blocked; PR details sheet open; nobody requested.
+- **Edge cases.** Same as R1: stale facts are muted with Retry at the end of the status row; with no people facts the line reads "No reviewers requested" and still opens the sheet.
+
+## R5 Phone card (P1)
+
+- **Short.** One drafted review in the phone's cards deck, now with what blocks the PR and who reviews it.
+- **Change.** Changed — the facts line "N lines · N files · checks ✓" keeps lines and files; the checks word becomes R1's status chips; a reviewer stack with its summary is new, above the verdict.
+- **Extended.** The card stays one screen; the body scrolls as today. Blockers come first so a swipe right that posts the draft happens after you've seen them. Tapping the stack opens the same PR details sheet as R4.
+- **Get here.** Inbox on a phone, Cards view.
+- **Shows.** Header ✕, "N to decide", Undo. Card: avatar, Review, `repo #N`, author · age; title; lines and files; status chips; reviewer stack and summary; verdict pill and reason; excerpt; Open review, Ask the reviewer, ⋯. Footer: Later, Post.
+- **Variants.** Typical; blocked.
+- **Edge cases.** Facts not loaded yet → the card draws without the chips and the stack. No reviewers → no stack line.
