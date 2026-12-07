@@ -358,7 +358,49 @@ describe("Inbox", () => {
     await inbox.poll();
     inbox.turnEnded("agent-1", { kind: "completed" });
     await inbox.skip("acme/shop#7", "draft-review");
-    expect(archived).toEqual(["ws"]);
+    await vi.waitFor(() => expect(archived).toEqual(["ws"]));
+  });
+
+  it.each([
+    ["shows in the sidebar", { workspaceShown: async (): Promise<boolean> => true }],
+    ["can't say whether it shows", { workspaceShown: async (): Promise<boolean> => Promise.reject(new Error("x")) }],
+  ] as const)("Dismiss keeps a workspace that %s", async (_case, overrides) => {
+    const archived: string[] = [];
+    const { inbox } = harness({ review: [pr()] }, { archive: async (id) => void archived.push(id), ...overrides });
+    await inbox.poll();
+    inbox.turnEnded("agent-1", { kind: "completed" });
+    await inbox.skip("acme/shop#7", "draft-review");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(archived).toEqual([]);
+  });
+
+  it("Dismiss keeps a workspace the human took over", async () => {
+    const archived: string[] = [];
+    const { inbox } = harness({ review: [pr()] }, { archive: async (id) => void archived.push(id), workspaceShown: async () => false });
+    await inbox.poll();
+    inbox.turnEnded("agent-1", { kind: "completed" });
+    inbox.turnStarted("agent-1", { kind: "human" });
+    await inbox.skip("acme/shop#7", "draft-review");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(archived).toEqual([]);
+  });
+
+  it("Dismiss after a Rerun keeps the replaced chat in the sidebar and archives the background one", async () => {
+    const archived: string[] = [];
+    let started = 0;
+    const { inbox } = harness({ review: [pr()] }, {
+      start: async () => ({ agentId: `agent-${++started}`, workspaceId: `ws-${started}` }),
+      archive: async (id) => void archived.push(id),
+      workspaceStatus: async () => "done",
+      workspaceShown: async (id) => id === "ws-1",
+    });
+    await inbox.poll();
+    inbox.turnEnded("agent-1", { kind: "completed" });
+    await inbox.runNow("acme/shop#7", "draft-review");
+    inbox.turnEnded("agent-2", { kind: "completed" });
+    await inbox.skip("acme/shop#7", "draft-review");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(archived).toEqual(["ws-2"]);
   });
 
   describe("Dismiss with earlier chats", () => {

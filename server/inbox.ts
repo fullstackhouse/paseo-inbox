@@ -334,7 +334,7 @@ export class Inbox {
     return id;
   }
 
-  /** Done with it: the run is not re-decided by later polls, and its workspace is archived. */
+  /** Done with it: the run is not re-decided by later polls, and its background workspaces are archived. */
   async skip(itemKey: string, rule: string): Promise<void> {
     // The run the list shows: a move gives the old and moved runs the same `updatedAt`, and the moved one counts.
     const latest = latestRuns(this.state.runs).get(`${itemKey}|${rule}`);
@@ -349,18 +349,31 @@ export class Inbox {
     // A replaced chat can also be an older run's workspace (after a move): it still needs the check.
     const earlier = new Set(dismissed.flatMap((run) => run.earlierChats ?? []).map((chat) => chat.workspaceId).filter((id) => id !== latest.workspaceId));
     const own = new Set(dismissed.flatMap((run) => (run.workspaceId && !inUse.has(run.workspaceId) && !earlier.has(run.workspaceId) ? [run.workspaceId] : [])));
-    for (const workspaceId of own) void this.deps.archive?.(workspaceId).catch((error) => console.error("archive failed", workspaceId, error));
+    for (const workspaceId of own) void this.archiveBackground(workspaceId).catch((error) => console.error("archive failed", workspaceId, error));
     for (const workspaceId of earlier) void this.archiveIdle(workspaceId).catch((error) => console.error("archive failed", workspaceId, error));
   }
 
+  /** Archives a workspace still in the background. One in the sidebar is the human's: they archive it themselves. */
+  private async archiveBackground(workspaceId: string): Promise<void> {
+    if (await this.shown(workspaceId)) return;
+    await this.deps.archive?.(workspaceId);
+  }
+
+  /** Whether a workspace is in the sidebar: taken over, or not background. Counts as shown when that can't be read. */
+  private async shown(workspaceId: string): Promise<boolean> {
+    if (this.state.runs.some((run) => run.workspaceId === workspaceId && run.takenOver)) return true;
+    return (await this.deps.workspaceShown?.(workspaceId).catch(() => true)) ?? false;
+  }
+
   /**
-   * Archives a replaced run's workspace, unless an agent there works or waits on a permission prompt:
+   * Archives a replaced run's background workspace, unless an agent there works or waits on a permission prompt:
    * no run tracks that chat any more, the human may be using it, and archiving would stop it and can
    * drop its uncommitted work. Kept too when its status can't be read.
    */
   private async archiveIdle(workspaceId: string): Promise<void> {
     const status = await this.deps.workspaceStatus?.(workspaceId);
     if (!status || status === "running" || status === "needs_input") return;
+    if (await this.shown(workspaceId)) return;
     // Checked last: a run may have started there while the status was read.
     if (this.state.runs.some((run) => run.state === "running" && run.workspaceId === workspaceId)) return;
     await this.deps.archive?.(workspaceId);
