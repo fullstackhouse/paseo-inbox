@@ -2,6 +2,7 @@ import { refreshAllRemotes } from "./hosts";
 import { useHostScope, useRpc } from "./rpc";
 import { useToast } from "@getpaseo/plugin/client/ui";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { forgetReview } from "./reviewCache";
 import { DelayedPosts, failureText, POST_DELAY_MS, postingText } from "../shared/deck";
 import { listInbox, putOffRun, type Run } from "../shared/inbox";
 import { postReview, setReviewVerdict, type Verdict } from "../shared/review";
@@ -92,6 +93,7 @@ export function useDeckActions() {
         async () => {
           if (as) await setVerdict({ runId: run.id, verdict: as });
           await post({ runId: run.id, archive: true });
+          forgetReview(run.id);
           await refresh().catch(() => undefined);
         },
         (error) => {

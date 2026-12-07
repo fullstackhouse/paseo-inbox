@@ -18,6 +18,7 @@ import { ReviewScreen } from "./ReviewScreen";
 import { ago, HostTag, Pill } from "./ui";
 import { useAllInboxes } from "./hosts";
 import { HostScopeProvider } from "./rpc";
+import { usePrefetchReview } from "./reviewCache";
 import { useScreenKeys } from "./useScreenKeys";
 
 /** Every key the split view answers to, for the "?" sheet. */
@@ -81,6 +82,14 @@ export function InboxSplit(props: PluginScreenProps & { onShowList(): void }) {
     return rows[at + 1] ?? rows[at - 1];
   };
   const deciding = tab === "decide" && selected?.state === "needs-decision";
+  // The review a post or Later moves to, read ahead so it shows whole instead of filling in after the switch.
+  const prefetch = usePrefetchReview();
+  const upNext = selected && deciding ? neighbour(selected) : undefined;
+  const upNextId = upNext?.state === "needs-decision" ? upNext.id : undefined;
+  const upNextItem = upNextId ? upNext!.itemKey : undefined;
+  useEffect(() => {
+    if (upNextId && upNextItem) prefetch(upNextId, upNextItem);
+  }, [upNextId, upNextItem, prefetch]);
   const post = (verdict: Verdict) => {
     if (!selected || !view) return;
     const next = neighbour(selected);
