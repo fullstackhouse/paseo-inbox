@@ -32,6 +32,15 @@ export function untagInput<Input>(input: Input): { serverId: string | null; inpu
   return { serverId, input: out as Input };
 }
 
+/**
+ * Where an RPC goes and with what input: the scope's host (a review from another host in the split view, whose
+ * ids are already that host's), else the host a tagged `runId`/`itemKey` names, else the rendering host (null).
+ */
+export function rpcTarget<Input>(scope: string | null, raw: Input): { serverId: string | null; input: Input } {
+  const { serverId, input } = untagInput(raw);
+  return { serverId: scope ?? serverId, input };
+}
+
 const tagChat = (serverId: string, chat: Chat): Chat => ({ agentId: tag(serverId, chat.agentId), workspaceId: tag(serverId, chat.workspaceId) });
 
 function tagRun(serverId: string, run: Run): Run {

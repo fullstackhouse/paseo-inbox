@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeIds, mergeViews, tag, untag, untagInput } from "../shared/hosts";
+import { mergeIds, mergeViews, rpcTarget, tag, untag, untagInput } from "../shared/hosts";
 import { chatFor, needsDecisionCount, type InboxView, type Run } from "../shared/inbox";
 
 const run = (id: string, extra: Partial<Run> = {}): Run => ({ id, itemKey: "acme/app#1", source: "s", rule: "review", version: "v1", state: "needs-decision", updatedAt: "2026-12-01T00:00:00Z", ...extra });
@@ -21,6 +21,23 @@ describe("tagged ids", () => {
     expect(untagInput({ runId: tag("w", "r1"), archive: true })).toEqual({ serverId: "w", input: { runId: "r1", archive: true } });
     expect(untagInput({ itemKey: tag("w", "acme/app#1"), rule: "review" })).toEqual({ serverId: "w", input: { itemKey: "acme/app#1", rule: "review" } });
     expect(untagInput({ repo: "acme/app" })).toEqual({ serverId: null, input: { repo: "acme/app" } });
+  });
+});
+
+describe("rpcTarget", () => {
+  it("sends a tagged run's call to its host with the id that host knows", () => {
+    expect(rpcTarget(null, { runId: tag("w", "r1"), verdict: "approve" })).toEqual({ serverId: "w", input: { runId: "r1", verdict: "approve" } });
+    expect(rpcTarget(null, { itemKey: tag("w", "acme/app#1"), rule: "review" })).toEqual({ serverId: "w", input: { itemKey: "acme/app#1", rule: "review" } });
+  });
+
+  it("keeps an untagged call on the rendering host, though the same run id exists on another host", () => {
+    expect(rpcTarget(null, { runId: "r1" })).toEqual({ serverId: null, input: { runId: "r1" } });
+    expect(rpcTarget(null, {})).toEqual({ serverId: null, input: {} });
+  });
+
+  it("sends every call inside a host's scope to that host, untagged ids included", () => {
+    expect(rpcTarget("w", { runId: "r1" })).toEqual({ serverId: "w", input: { runId: "r1" } });
+    expect(rpcTarget("w", { ref: "acme/app#1" })).toEqual({ serverId: "w", input: { ref: "acme/app#1" } });
   });
 });
 

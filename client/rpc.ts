@@ -2,7 +2,7 @@ import * as sdk from "@getpaseo/plugin/client";
 import type { PluginRpcContract } from "@getpaseo/plugin";
 import { createContext, createElement, useCallback, useContext, type ReactNode } from "react";
 import type { input as ZodInput, output as ZodOutput, ZodType } from "zod";
-import { untagInput } from "../shared/hosts";
+import { rpcTarget } from "../shared/hosts";
 
 type RpcClient = {
   rpc<InputSchema extends ZodType, OutputSchema extends ZodType>(contract: PluginRpcContract<InputSchema, OutputSchema>, input: ZodInput<InputSchema>): Promise<ZodOutput<OutputSchema>>;
@@ -30,9 +30,8 @@ export function useRpc<InputSchema extends ZodType, OutputSchema extends ZodType
   const scope = useHostScope();
   return useCallback(
     (raw: ZodInput<InputSchema>) => {
-      const { serverId, input } = untagInput(raw);
-      const target = scope ?? serverId;
-      return target ? onHost(target).rpc(contract, input) : local(input);
+      const { serverId, input } = rpcTarget(scope, raw);
+      return serverId ? onHost(serverId).rpc(contract, input) : local(input);
     },
     [contract, local, scope],
   );
