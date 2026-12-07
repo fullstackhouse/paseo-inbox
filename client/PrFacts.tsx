@@ -95,7 +95,7 @@ export function ReviewerStack({ theme, reviewers, me, size = 24 }: { theme: Plug
         const badge = BADGE[reviewer.state];
         const color = toneColor(theme, badge.tone);
         return (
-          <View key={`${reviewer.team ? "team" : "user"}:${reviewer.name}`} {...tip(describe(reviewer, me))} style={{ marginLeft: index ? -6 : 0, opacity: reviewer.stale ? 0.45 : 1 }}>
+          <View key={`${reviewer.team ? "team" : "user"}:${reviewer.name}`} {...tip(describe(reviewer, me))} style={{ marginLeft: index ? -6 : 0, opacity: reviewer.stale ? 0.6 : 1 }}>
             <View style={{ borderRadius: size, borderWidth: 2, borderColor: theme.colors.surface0 }}>
               {reviewer.team ? (
                 <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: theme.colors.surface2, alignItems: "center", justifyContent: "center" }}>
@@ -138,16 +138,36 @@ function ReviewerList({ theme, reviewers, me }: { theme: PluginTheme; reviewers:
   );
 }
 
+/** The column has room for names: one row per reviewer, avatar and name, then the state and when, muted. */
 function Reviewers({ theme, reviewers, me }: { theme: PluginTheme; reviewers: Reviewer[]; me?: string | null }) {
-  const [open, setOpen] = useState(false);
   if (!reviewers.length) return <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>No reviewers requested</Text>;
   return (
-    <View style={{ gap: 8 }}>
-      <Pressable accessibilityRole="button" accessibilityLabel={open ? "Hide reviewer names" : "Show reviewer names"} accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={{ gap: 4 }}>
-        <ReviewerStack theme={theme} reviewers={reviewers} me={me} />
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{reviewerSummary(reviewers)}</Text>
-      </Pressable>
-      {open ? <ReviewerList theme={theme} reviewers={reviewers} me={me} /> : null}
+    <View style={{ gap: 10 }}>
+      {reviewers.map((reviewer) => {
+        const badge = BADGE[reviewer.state];
+        return (
+          <View key={`${reviewer.team ? "team" : "user"}:${reviewer.name}`} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            {reviewer.team ? (
+              <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: theme.colors.surface2, alignItems: "center", justifyContent: "center" }}>
+                <Icon name="Users" size={13} color={theme.colors.foregroundMuted} />
+              </View>
+            ) : (
+              <Avatar theme={theme} login={reviewer.name} size={24} />
+            )}
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "500" }}>
+                {who(reviewer, me)}
+              </Text>
+              <Text numberOfLines={2} style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
+                {badge.words}
+                {reviewer.at ? ` ${agoText(reviewer.at)}` : ""}
+                {reviewer.stale ? " · before last push" : ""}
+              </Text>
+            </View>
+            <Icon name={badge.icon} size={14} color={toneColor(theme, badge.tone)} />
+          </View>
+        );
+      })}
     </View>
   );
 }
