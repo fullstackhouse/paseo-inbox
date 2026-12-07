@@ -4,7 +4,7 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { useQuery } from "@tanstack/react-query";
 import { deployRefetch, getPrDeployments, getPrUpstream } from "../shared/upstream";
 import { Deployments } from "./Deployments";
-import { COLUMN_MIN_WIDTH, PeopleColumn, PeopleRow, StatusRow } from "./PrFacts";
+import { BranchLine, COLUMN_MIN_WIDTH, PeopleColumn, PrStateIcon, type PrLifecycle, PeopleRow, StatusRow } from "./PrFacts";
 import { reviewersOf, statusChips } from "../shared/prFacts";
 import { usePrTabTitle } from "./prTabTitle";
 import { GitHubTab } from "./GitHubTab";
@@ -31,6 +31,7 @@ import {
   updateReviewComment,
   verdictChoices,
   verdictMismatch,
+  prState,
   walkthrough,
   type CommentChange,
   type PrDetails,
@@ -735,12 +736,12 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
         {/* Header */}
         <View style={{ paddingHorizontal: pad, paddingTop: pad, paddingBottom: 10, gap: 8, width: "100%", maxWidth, alignSelf: "center" }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <PrStateIcon theme={theme} state={upstream.data?.state ?? lifecycleOf(details, pr.isDraft)} />
             <Avatar theme={theme} login={author} size={24} />
             <Text style={{ ...muted, flex: 1 }} numberOfLines={1}>
               <Text style={{ color: theme.colors.foreground, fontWeight: "600" }}>{author || "?"}</Text>
               {`  ·  ${prRefLabel(pr)}  ·  ${agoText(run.createdAt ?? run.updatedAt)}`}
               {!split && queue.length > 1 && position >= 0 ? `  ·  ${position + 1} of ${queue.length}` : ""}
-              {details && !layout.compact ? `  ·  ${details.headRef} → ${details.baseRef}` : ""}
               {"  ·  "}
               <Text style={{ color: theme.colors.statusSuccess }}>+{details?.additions ?? pr.additions}</Text> <Text style={{ color: theme.colors.statusDanger }}>−{details?.deletions ?? pr.deletions}</Text>
               {`  ·  ${details?.changedFiles ?? pr.files.length} files`}
@@ -755,6 +756,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
             {run.agentId && navigation ? <IconButton theme={theme} icon="MessageSquare" label="Reviewer chat" onPress={() => openReviewerChat(navigation, { ...run, agentId: run.agentId! }, layout.compact)} /> : null}
           </View>
           <Text style={{ color: theme.colors.foreground, fontSize: layout.compact ? 18 : 22, fontWeight: "700", lineHeight: layout.compact ? 24 : 28 }}>{pr.title}</Text>
+          {details ? <BranchLine theme={theme} base={details.baseRef} head={details.headRef} /> : null}
           <StatusRow
             theme={theme}
             chips={chips}
@@ -1186,4 +1188,11 @@ function chapterIndexes(chapters: { files: string[] }[], viewed: (path: string) 
 /** A condition that changes what Post does, as one band under the header. */
 function Banner({ theme, color, children }: { theme: PluginScreenProps["theme"]; color: string; children: React.ReactNode }) {
   return <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap", borderWidth: 1, borderColor: tint(color, 0.45), backgroundColor: tint(color, 0.08), borderRadius: 10, padding: 10 }}>{children}</View>;
+}
+
+/** The PR's state before `pr_upstream` answers: closed or merged from the details, else open or draft. */
+function lifecycleOf(details: PrDetails | undefined | null, isDraft: boolean): PrLifecycle {
+  const closed = details ? prState(details).state : "open";
+  if (closed !== "open") return closed;
+  return isDraft ? "draft" : "open";
 }

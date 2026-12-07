@@ -6,7 +6,7 @@ import { reviewerSummary, type Reviewer, type ReviewerState, type StatusChip, ty
 import type { PrUpstream } from "../shared/upstream";
 import { Avatar } from "./Avatar";
 import { tip } from "./hostUi";
-import { agoText, tint } from "./ui";
+import { agoText, MONO, tint } from "./ui";
 
 /** Panes this wide get the people column beside the content; narrower ones get the people row under the status row. */
 export const COLUMN_MIN_WIDTH = 720;
@@ -24,8 +24,30 @@ const toneColor = (theme: PluginTheme, tone: Tone) =>
       : tone === "warning"
         ? theme.colors.statusWarning
         : tone === "merged"
-          ? theme.colors.accent
+          ? MERGED
           : theme.colors.foregroundMuted;
+
+/** GitHub's merged purple. The plugin theme has no merged colour; this one reads on light and dark surfaces. */
+export const MERGED = "#8957e5";
+
+const PR_STATE: Record<PrLifecycle, { icon: string; words: string; color: (theme: PluginTheme) => string }> = {
+  open: { icon: "GitPullRequest", words: "Open", color: (theme) => theme.colors.statusSuccess },
+  draft: { icon: "GitPullRequestDraft", words: "Draft", color: (theme) => theme.colors.foregroundMuted },
+  merged: { icon: "GitMerge", words: "Merged", color: () => MERGED },
+  closed: { icon: "GitPullRequestClosed", words: "Closed", color: (theme) => theme.colors.statusDanger },
+};
+
+export type PrLifecycle = "open" | "draft" | "merged" | "closed";
+
+/** The PR's state as GitHub draws it, left of the author's avatar: green open, grey draft, purple merged, red closed. */
+export function PrStateIcon({ theme, state }: { theme: PluginTheme; state: PrLifecycle }) {
+  const look = PR_STATE[state];
+  return (
+    <View {...tip(look.words)} accessibilityLabel={look.words}>
+      <Icon name={look.icon} size={18} color={look.color(theme)} />
+    </View>
+  );
+}
 
 const BADGE: Record<ReviewerState, { icon: string; tone: Tone; words: string }> = {
   approved: { icon: "Check", tone: "success", words: "approved" },
@@ -261,6 +283,22 @@ export function PeopleRow(props: { theme: PluginTheme; facts: Facts | undefined;
         ))}
       </View>
       {open ? <ReviewerList theme={theme} reviewers={reviewers} me={props.me} /> : null}
+    </View>
+  );
+}
+
+/** "main ← feature-branch" under the title, as GitHub shows it: the base the PR merges into, then its branch. */
+export function BranchLine({ theme, base, head }: { theme: PluginTheme; base: string; head: string }) {
+  const pill = { color: theme.colors.foregroundMuted, fontFamily: MONO, fontSize: 12, backgroundColor: theme.colors.surface2, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 };
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 }}>
+      <Text style={pill} numberOfLines={1}>
+        {base}
+      </Text>
+      <Icon name="ArrowLeft" size={12} color={theme.colors.foregroundMuted} />
+      <Text {...tip(head)} style={{ ...pill, flexShrink: 1 }} numberOfLines={1}>
+        {head}
+      </Text>
     </View>
   );
 }

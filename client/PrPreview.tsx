@@ -9,7 +9,7 @@ import { deployRefetch, previewPrDeployments, previewPrUpstream } from "../share
 import { reviewersOf, statusChips } from "../shared/prFacts";
 import { Avatar } from "./Avatar";
 import { Deployments } from "./Deployments";
-import { COLUMN_MIN_WIDTH, PeopleColumn, PeopleRow, StatusRow } from "./PrFacts";
+import { BranchLine, COLUMN_MIN_WIDTH, PeopleColumn, PrStateIcon, PeopleRow, StatusRow } from "./PrFacts";
 import { FileDiff, type DiffActions } from "./FileDiff";
 import { GitHubTab } from "./GitHubTab";
 import { Markdown } from "./Markdown";
@@ -124,11 +124,11 @@ export function PrPreview(props: {
       <ScrollView stickyHeaderIndices={[1]} contentContainerStyle={{ paddingBottom: 24 }}>
         <View style={{ paddingHorizontal: pad, paddingTop: pad, paddingBottom: 10, gap: 8, ...width }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            {lifecycle ? <PrStateIcon theme={theme} state={upstream.data?.state ?? lifecycle.state} /> : null}
             {details ? <Avatar theme={theme} login={details.author} size={24} /> : null}
             <Text style={{ ...muted, flex: 1 }} numberOfLines={1}>
               {details ? <Text style={{ color: theme.colors.foreground, fontWeight: "600" }}>{details.author}</Text> : null}
               {details ? `  ·  ${prLabel}  ·  opened ${agoText(details.createdAt)}` : prLabel}
-              {details && !compact ? `  ·  ${details.headRef} → ${details.baseRef}` : ""}
               {details ? (
                 <>
                   {"  ·  "}
@@ -142,6 +142,7 @@ export function PrPreview(props: {
           <Text style={{ color: theme.colors.foreground, fontSize: compact ? 18 : 22, fontWeight: "700", lineHeight: compact ? 24 : 28 }}>
             {details?.title || prLabel}
           </Text>
+          {details ? <BranchLine theme={theme} base={details.baseRef} head={details.headRef} /> : null}
           <StatusRow
             theme={theme}
             chips={statusChips(upstream.data, { checks: "none", isDraft: false })}
