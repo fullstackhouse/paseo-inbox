@@ -9,8 +9,9 @@ import { contributePrLinks } from "./client/prLinks";
 import { contributeReviewPills } from "./client/reviewPills";
 import { InboxSettings } from "./client/SettingsScreen";
 import { REVIEW_SCREEN, ReviewScreen } from "./client/ReviewScreen";
-import { snapshot, useInbox } from "./client/useInbox";
-import { observeWorkspaces, useSnoozedWorkspaceIds } from "./client/workspaces";
+import { useAllInboxes } from "./client/hosts";
+import { snapshot } from "./client/useInbox";
+import { observeWorkspaces } from "./client/workspaces";
 import { needsDecisionCount } from "./shared/inbox";
 import { DRAFT_CARD, DraftCardSchema, draftCardFor } from "./shared/timeline";
 
@@ -19,9 +20,9 @@ function attentionColor(theme: PluginSidebarItemProps["theme"]): string {
   return (theme.colors as { attention?: string }).attention ?? theme.colors.statusWarning;
 }
 
-function InboxItem({ currentScreen, openScreen, theme }: PluginSidebarItemProps) {
-  const { view } = useInbox(60_000);
-  const snoozed = useSnoozedWorkspaceIds();
+function InboxItem({ currentScreen, openScreen, theme, host }: PluginSidebarItemProps) {
+  // Every host's runs: the sidebar shows one Inbox row however many hosts have the plugin.
+  const { view, snoozed } = useAllInboxes(host.id, 60_000);
   const count = needsDecisionCount(view?.runs ?? [], snoozed);
   return (
     <SidebarRow
@@ -42,7 +43,10 @@ export default function contribute(client: PluginClientContext) {
     reviewLocation: () => snapshot()?.reviewLocation,
     openSettings: (id) => client.openSettings(id),
   });
-  client.addScreen({ id: INBOX_SCREEN, title: "Inbox", Component: InboxScreen });
+  // The Inbox lists every host's runs itself, so the header needs no host picker. COMPAT(hostPicker): Paseo v0.17
+  // FSH; @getpaseo/plugin 0.15.3 has no type for it, and older apps ignore it and keep the picker. Remove after 2027-03-01.
+  const inboxScreen = { id: INBOX_SCREEN, title: "Inbox", Component: InboxScreen, hostPicker: false };
+  client.addScreen(inboxScreen);
   client.addScreen({ id: REVIEW_SCREEN, title: "Review", Component: ReviewScreen });
   client.addSettingsScreen({ id: "inbox", title: "Settings", icon: "Settings", Component: InboxSettings });
   // Older chats still hold the "Review draft ready" card; new drafts get a composer pill instead.

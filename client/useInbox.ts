@@ -1,48 +1,50 @@
-import { useRpc } from "@getpaseo/plugin/client";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { listInbox, pollNow, type InboxView } from "../shared/inbox";
+import { useHostScope, useRpc } from "./rpc";
 
-// One view shared by every useInbox caller, so an action on one screen updates the sidebar count at once.
-let shared: InboxView | null = null;
+// One view per host shared by every useInbox caller, so an action on one screen updates the sidebar count at once.
+// The rendering host's is under "" (`snapshot`, `publish`); a `HostScopeProvider` host's under its server id.
+const views = new Map<string, InboxView>();
 const listeners = new Set<() => void>();
-export const publish = (view: InboxView) => {
-  shared = view;
+export const publish = (view: InboxView, host = "") => {
+  views.set(host, view);
   for (const listener of listeners) listener();
 };
 export const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => listeners.delete(listener);
 };
-export const snapshot = () => shared;
+export const snapshot = (host = "") => views.get(host) ?? null;
 
-/** The daemon's inbox view, refreshed every `everyMs` and whenever any other caller refreshes it. */
+/** The daemon's inbox view (the scope's host's, else the rendering host's), refreshed every `everyMs` and whenever any other caller refreshes it. */
 export function useInbox(everyMs = 15_000) {
+  const host = useHostScope() ?? "";
   const list = useRpc(listInbox);
   const poll = useRpc(pollNow);
-  const view = useSyncExternalStore(subscribe, snapshot);
+  const view = useSyncExternalStore(subscribe, () => snapshot(host));
   const [error, setError] = useState<string | null>(null);
   const [polling, setPolling] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
-      publish(await list({}));
+      publish(await list({}), host);
       setError(null);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     }
-  }, [list]);
+  }, [list, host]);
 
   const pollNowAndRefresh = useCallback(async () => {
     setPolling(true);
     try {
-      publish(await poll({}));
+      publish(await poll({}), host);
       setError(null);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
       setPolling(false);
     }
-  }, [poll]);
+  }, [poll, host]);
 
   useEffect(() => {
     void refresh();

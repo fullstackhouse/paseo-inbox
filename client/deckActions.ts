@@ -1,4 +1,5 @@
-import { useRpc } from "@getpaseo/plugin/client";
+import { refreshAllRemotes } from "./hosts";
+import { useHostScope, useRpc } from "./rpc";
 import { useToast } from "@getpaseo/plugin/client/ui";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { DelayedPosts, failureText, POST_DELAY_MS, postingText } from "../shared/deck";
@@ -62,7 +63,12 @@ export function useDeckActions() {
   const putOff = useRpc(putOffRun);
   const list = useRpc(listInbox);
   const toast = useToast() as ToastWithAction;
-  const refresh = useCallback(async () => publish(await list({})), [list]);
+  const scope = useHostScope();
+  // The scope's host (a review from another host in the split view) or the rendering host, then every other host.
+  const refresh = useCallback(async () => {
+    publish(await list({}), scope ?? "");
+    await refreshAllRemotes();
+  }, [list, scope]);
 
   const undoPost = useCallback((runId: string) => {
     if (!posts.undo(runId)) return false;

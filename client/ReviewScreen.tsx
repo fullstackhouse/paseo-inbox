@@ -1,6 +1,7 @@
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { Icon, Modal, useToast } from "@getpaseo/plugin/client/ui";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useHostScope, useRpc } from "./rpc";
+import { tag } from "../shared/hosts";
 import { useQuery } from "@tanstack/react-query";
 import { deployRefetch, getPrDeployments, getPrUpstream } from "../shared/upstream";
 import { Deployments } from "./Deployments";
@@ -102,6 +103,13 @@ const INBOX_SCREEN = "inbox";
 
 export function ReviewScreen({ theme, layout, navigation, params, setTitle, split }: PluginScreenProps & { split?: SplitHooks }) {
   const { view, refresh } = useInbox(10_000);
+  // In the split view a review from another host has that host's ids; the reviewer chat opens there.
+  const scope = useHostScope();
+  const onHost = useCallback(
+    (chat: { id: string; agentId: string; workspaceId?: string | null }) =>
+      scope ? { id: tag(scope, chat.id), agentId: tag(scope, chat.agentId), workspaceId: chat.workspaceId ? tag(scope, chat.workspaceId) : chat.workspaceId } : chat,
+    [scope],
+  );
   const [runId, setRunId] = useState(params.runId ?? "");
   useEffect(() => setRunId(params.runId ?? ""), [params.runId]);
   // Opened by PR (`{ pr }`, e.g. from paseo-prs): show that PR's newest review once the inbox loads.
@@ -332,7 +340,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
     async (question: string, about: string, quote?: string): Promise<boolean> => {
       try {
         await discuss({ runId, message: askMessage(about, question, quote) });
-        if (run?.agentId && navigation) openReviewerChat(navigation, { ...run, agentId: run.agentId }, layout.compact);
+        if (run?.agentId && navigation) openReviewerChat(navigation, onHost({ ...run, agentId: run.agentId }), layout.compact);
         else setNotice("Sent to the reviewer.");
         return true;
       } catch (caught) {
@@ -340,7 +348,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
         return false;
       }
     },
-    [discuss, runId, run, navigation, layout.compact],
+    [discuss, runId, run, navigation, layout.compact, onHost],
   );
 
   /** The draft a run's RPC returned, kept only while that run is still on screen. */
@@ -735,7 +743,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
               </>
             ) : null}
             <IconButton theme={theme} icon="ExternalLink" label={`Open on GitHub${key("O")}`} onPress={() => openUrl(pr.url)} />
-            {run.agentId && navigation ? <IconButton theme={theme} icon="MessageSquare" label="Reviewer chat" onPress={() => openReviewerChat(navigation, { ...run, agentId: run.agentId! }, layout.compact)} /> : null}
+            {run.agentId && navigation ? <IconButton theme={theme} icon="MessageSquare" label="Reviewer chat" onPress={() => openReviewerChat(navigation, onHost({ ...run, agentId: run.agentId! }), layout.compact)} /> : null}
           </View>
           <Text style={{ color: theme.colors.foreground, fontSize: layout.compact ? 18 : 22, fontWeight: "700", lineHeight: layout.compact ? 24 : 28 }}>{pr.title}</Text>
           <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 4, rowGap: 6 }}>
@@ -822,7 +830,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
                 </Text>
                 <View style={{ flexDirection: "row", gap: 8 }}>
                   <Chip theme={theme} label="Files" style={small} textStyle={{ fontSize: 12 }} onPress={() => setTab("files")} />
-                  {run.agentId && navigation ? <Chip theme={theme} label="Watch the reviewer" style={small} textStyle={{ fontSize: 12 }} onPress={() => openReviewerChat(navigation, { ...run, agentId: run.agentId! }, layout.compact)} /> : null}
+                  {run.agentId && navigation ? <Chip theme={theme} label="Watch the reviewer" style={small} textStyle={{ fontSize: 12 }} onPress={() => openReviewerChat(navigation, onHost({ ...run, agentId: run.agentId! }), layout.compact)} /> : null}
                 </View>
               </View>
             ) : (
