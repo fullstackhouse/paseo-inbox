@@ -83,7 +83,7 @@ export type StatusChip = { id: "state" | "checks" | "merge" | "threads"; tone: T
 type ChecksFallback = "passing" | "failing" | "pending" | "none";
 
 /**
- * The status row, blockers first in reading order: PR state and review decision, checks, merge state,
+ * The PR's status (the right column's Status and Checks sections, or the row under the title where there is no column), blockers first in reading order: PR state and review decision, checks, merge state,
  * unresolved threads. A fact that is fine is short and muted; one that blocks says what.
  * Before GitHub's facts load, `fallback` (the inbox's checks summary and draft flag) fills in.
  */
@@ -94,12 +94,11 @@ export function statusChips(
   const chips: StatusChip[] = [];
   const state = upstream?.state ?? (fallback.isDraft ? "draft" : "open");
   const facts = upstream?.facts;
-  if (state === "merged") chips.push({ id: "state", tone: "merged", label: "Merged" });
-  else if (state === "closed") chips.push({ id: "state", tone: "muted", label: "Closed" });
-  else if (state === "draft") chips.push({ id: "state", tone: "muted", label: "Draft" });
-  else if (facts?.reviewDecision === "approved") chips.push({ id: "state", tone: "success", label: "Approved" });
-  else if (facts?.reviewDecision === "changes_requested") chips.push({ id: "state", tone: "danger", label: "Changes requested" });
-  else if (facts?.reviewDecision === "review_required") chips.push({ id: "state", tone: "warning", label: "Review required" });
+  // Merged, closed and draft need no chip: the state icon before the author says it.
+  const decision = state === "open" ? facts?.reviewDecision : undefined;
+  if (decision === "approved") chips.push({ id: "state", tone: "success", label: "Approved" });
+  else if (decision === "changes_requested") chips.push({ id: "state", tone: "danger", label: "Changes requested" });
+  else if (decision === "review_required") chips.push({ id: "state", tone: "warning", label: "Review required" });
 
   if (upstream) {
     const counted = upstream.checks.filter((check) => check.status !== "skipped");
@@ -108,7 +107,7 @@ export function statusChips(
     const total = counted.length;
     if (failing) chips.push({ id: "checks", tone: "danger", label: `${failing} of ${total} checks failing` });
     else if (running) chips.push({ id: "checks", tone: "warning", label: `${running} of ${total} checks running` });
-    else if (total) chips.push({ id: "checks", tone: "muted", label: `${total} checks` });
+    else if (total) chips.push({ id: "checks", tone: "muted", label: `${total} check${total === 1 ? "" : "s"} passed` });
   } else if (fallback.checks !== "none")
     chips.push({
       id: "checks",

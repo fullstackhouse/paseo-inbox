@@ -69,14 +69,14 @@ describe("statusChips", () => {
   });
 
   it("is short and muted when fine, and ready to merge only when GitHub says clean and nothing waits on a review", () => {
-    expect(statusChips(upstream({ checks: [check("success")], facts: facts({ reviewDecision: "approved", mergeState: "clean" }) }), fallback).map((chip) => chip.label)).toEqual(["Approved", "1 checks", "Ready to merge"]);
+    expect(statusChips(upstream({ checks: [check("success")], facts: facts({ reviewDecision: "approved", mergeState: "clean" }) }), fallback).map((chip) => chip.label)).toEqual(["Approved", "1 check passed", "Ready to merge"]);
     expect(statusChips(upstream({ facts: facts({ reviewDecision: "review_required", mergeState: "clean" }) }), fallback).map((chip) => chip.label)).toEqual(["Review required"]);
     expect(statusChips(upstream({ facts: facts({ mergeState: "behind" }) }), fallback).map((chip) => chip.label)).toEqual(["Behind main"]);
   });
 
-  it("drops merge state once the PR is merged, and falls back to the inbox's checks before GitHub answers", () => {
-    expect(statusChips(upstream({ state: "merged", facts: facts({ mergeState: "conflicts" }) }), fallback).map((chip) => chip.label)).toEqual(["Merged"]);
-    expect(statusChips(undefined, { checks: "pending", isDraft: true }).map((chip) => chip.label)).toEqual(["Draft", "Checks pending"]);
+  it("leaves the PR state to the icon and drops merge state once merged, and falls back to the inbox's checks before GitHub answers", () => {
+    expect(statusChips(upstream({ state: "merged", facts: facts({ mergeState: "conflicts" }) }), fallback).map((chip) => chip.label)).toEqual([]);
+    expect(statusChips(undefined, { checks: "pending", isDraft: true }).map((chip) => chip.label)).toEqual(["Checks pending"]);
   });
 });
 

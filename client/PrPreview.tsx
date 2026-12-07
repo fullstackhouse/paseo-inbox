@@ -9,7 +9,7 @@ import { deployRefetch, previewPrDeployments, previewPrUpstream } from "../share
 import { reviewersOf, statusChips } from "../shared/prFacts";
 import { Avatar } from "./Avatar";
 import { Deployments } from "./Deployments";
-import { BranchLine, COLUMN_MIN_WIDTH, PeopleColumn, PrStateIcon, PeopleRow, StatusRow } from "./PrFacts";
+import { BranchLine, COLUMN_MIN_WIDTH, PeopleColumn, PrStateIcon, type StatusProps, PeopleRow, StatusRow } from "./PrFacts";
 import { FileDiff, type DiffActions } from "./FileDiff";
 import { GitHubTab } from "./GitHubTab";
 import { Markdown } from "./Markdown";
@@ -109,6 +109,13 @@ export function PrPreview(props: {
   const column = Platform.OS === "web" && !compact && paneWidth >= COLUMN_MIN_WIDTH;
   const failedAt = upstream.error && upstream.data ? upstream.data.fetchedAt : null;
   const reviewers = upstream.data && details ? reviewersOf(upstream.data, details.author) : [];
+  const status: StatusProps = {
+    chips: statusChips(upstream.data, { checks: "none", isDraft: false }),
+    onOpen: () => setTab("github"),
+    previews: <Deployments theme={theme} entries={deployments.data} onOpen={openUrl} />,
+    failedAt,
+    onRetry: () => void upstream.refetch(),
+  };
   const people = { theme, facts: upstream.data?.facts, reviewers, stale: Boolean(failedAt), onOpenUrl: openUrl };
   const toggle = (path: string) =>
     setOpenFiles((current) => {
@@ -143,14 +150,7 @@ export function PrPreview(props: {
             {details?.title || prLabel}
           </Text>
           {details ? <BranchLine theme={theme} base={details.baseRef} head={details.headRef} /> : null}
-          <StatusRow
-            theme={theme}
-            chips={statusChips(upstream.data, { checks: "none", isDraft: false })}
-            onOpen={() => setTab("github")}
-            trailing={<Deployments theme={theme} entries={deployments.data} onOpen={openUrl} />}
-            failedAt={failedAt}
-            onRetry={() => void upstream.refetch()}
-          />
+          {column ? null : <StatusRow theme={theme} {...status} trailing={status.previews} />}
           {column ? null : <PeopleRow {...people} />}
           {props.error ? <Text style={{ color: theme.colors.statusDanger, fontSize: 13 }}>{props.error}</Text> : null}
         </View>
@@ -209,7 +209,7 @@ export function PrPreview(props: {
           ) : null}
         </View>
       </ScrollView>
-      {column ? <PeopleColumn {...people} /> : null}
+      {column ? <PeopleColumn {...people} status={status} /> : null}
       </View>
       <ActionBar theme={theme} pad={pad} maxWidth={width.maxWidth}>
         <Text style={{ ...muted, flex: 1 }}>{closed ? `${closed.state === "merged" ? "Merged" : "Closed"} ${agoText(closed.at)}` : "No review yet"}</Text>

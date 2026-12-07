@@ -225,11 +225,64 @@ function Skeleton({ theme, width }: { theme: PluginTheme; width: number }) {
 }
 
 /** The right column on wide panes: Reviewers, Assignee, Labels, Linked. Outside the scroll, so it stays put. */
-export function PeopleColumn(props: { theme: PluginTheme; facts: Facts | undefined; reviewers: Reviewer[]; me?: string | null; stale: boolean; onOpenUrl(url: string): void }) {
+/** What the status row shows; the column draws the same facts as its Status and Checks sections. */
+export type StatusProps = { chips: StatusChip[]; onOpen(chip: StatusChip): void; previews?: ReactNode; failedAt?: string | null; onRetry?(): void };
+
+const CHIP_ICON: Record<StatusChip["id"], (tone: Tone) => string> = {
+  state: (tone) => (tone === "success" ? "Check" : tone === "danger" ? "X" : "Circle"),
+  checks: (tone) => (tone === "danger" ? "CircleX" : tone === "warning" ? "Clock" : "CircleCheck"),
+  merge: (tone) => (tone === "danger" ? "TriangleAlert" : tone === "success" ? "GitMerge" : "ArrowDown"),
+  threads: () => "MessageSquare",
+};
+
+function ChipLine({ theme, chip, onOpen }: { theme: PluginTheme; chip: StatusChip; onOpen(chip: StatusChip): void }) {
+  // A passing checks line is green; other fine facts stay muted.
+  const tone = chip.id === "checks" && chip.tone === "muted" ? "success" : chip.tone;
+  const color = toneColor(theme, tone);
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${chip.label}: open on the GitHub tab`} onPress={() => onOpen(chip)} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      <Icon name={CHIP_ICON[chip.id](chip.tone)} size={14} color={color} />
+      <Text numberOfLines={1} style={{ flex: 1, color: tone === "muted" ? theme.colors.foregroundMuted : theme.colors.foreground, fontSize: 13 }}>
+        {chip.label}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** The column's top: Status (review decision, merge state, threads) and Checks (with previews). */
+function StatusSections({ theme, status }: { theme: PluginTheme; status: StatusProps }) {
+  const checks = status.chips.filter((chip) => chip.id === "checks");
+  const rest = status.chips.filter((chip) => chip.id !== "checks");
+  const muted = { color: theme.colors.foregroundMuted, fontSize: 12 };
+  return (
+    <>
+      {rest.length ? (
+        <Section theme={theme} title="Status">
+          {rest.map((chip) => <ChipLine key={chip.id} theme={theme} chip={chip} onOpen={status.onOpen} />)}
+        </Section>
+      ) : null}
+      <Section theme={theme} title="Checks">
+        {checks.length ? checks.map((chip) => <ChipLine key={chip.id} theme={theme} chip={chip} onOpen={status.onOpen} />) : <Text style={muted}>None</Text>}
+        {status.previews ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>{status.previews}</View> : null}
+        {status.failedAt ? (
+          <Text style={muted}>
+            updated {agoText(status.failedAt)} ·{" "}
+            <Text accessibilityRole="button" onPress={status.onRetry} style={{ color: theme.colors.accent }}>
+              Retry
+            </Text>
+          </Text>
+        ) : null}
+      </Section>
+    </>
+  );
+}
+
+export function PeopleColumn(props: { theme: PluginTheme; facts: Facts | undefined; reviewers: Reviewer[]; me?: string | null; stale: boolean; onOpenUrl(url: string): void; status: StatusProps }) {
   const { theme, facts } = props;
   const none = <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>None</Text>;
   return (
     <View style={{ width: COLUMN_WIDTH, borderLeftWidth: 1, borderLeftColor: theme.colors.border, paddingHorizontal: 16, paddingTop: 8, opacity: props.stale ? 0.6 : 1 }}>
+      <StatusSections theme={theme} status={props.status} />
       <Section theme={theme} title="Reviewers">
         {facts ? <Reviewers theme={theme} reviewers={props.reviewers} me={props.me} /> : <Skeleton theme={theme} width={150} />}
       </Section>

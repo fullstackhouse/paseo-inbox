@@ -4,7 +4,7 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { useQuery } from "@tanstack/react-query";
 import { deployRefetch, getPrDeployments, getPrUpstream } from "../shared/upstream";
 import { Deployments } from "./Deployments";
-import { BranchLine, COLUMN_MIN_WIDTH, PeopleColumn, PrStateIcon, type PrLifecycle, PeopleRow, StatusRow } from "./PrFacts";
+import { BranchLine, COLUMN_MIN_WIDTH, PeopleColumn, PrStateIcon, type PrLifecycle, type StatusProps, PeopleRow, StatusRow } from "./PrFacts";
 import { reviewersOf, statusChips } from "../shared/prFacts";
 import { usePrTabTitle } from "./prTabTitle";
 import { GitHubTab } from "./GitHubTab";
@@ -658,6 +658,13 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
   const reviewers = upstream.data ? reviewersOf(upstream.data, author) : [];
   // GitHub couldn't be read again: the facts on screen are from this time.
   const upstreamFailedAt = upstream.error && upstream.data ? upstream.data.fetchedAt : null;
+  const status: StatusProps = {
+    chips,
+    onOpen: () => setTab("github"),
+    previews: <Deployments theme={theme} entries={deployments.data} onOpen={openUrl} />,
+    failedAt: upstreamFailedAt,
+    onRetry: () => void upstream.refetch(),
+  };
   // The keys only work beside the split view's queue.
   const key = (letter: string) => (split ? ` (${letter})` : "");
   const fileIndex = (
@@ -757,14 +764,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
           </View>
           <Text style={{ color: theme.colors.foreground, fontSize: layout.compact ? 18 : 22, fontWeight: "700", lineHeight: layout.compact ? 24 : 28 }}>{pr.title}</Text>
           {details ? <BranchLine theme={theme} base={details.baseRef} head={details.headRef} /> : null}
-          <StatusRow
-            theme={theme}
-            chips={chips}
-            onOpen={() => setTab("github")}
-            trailing={<Deployments theme={theme} entries={deployments.data} onOpen={openUrl} collapse />}
-            failedAt={upstreamFailedAt}
-            onRetry={() => void upstream.refetch()}
-          />
+          {column ? null : <StatusRow theme={theme} {...status} trailing={<Deployments theme={theme} entries={deployments.data} onOpen={openUrl} collapse />} />}
           {column ? null : <PeopleRow theme={theme} facts={upstream.data?.facts} reviewers={reviewers} me={view?.me} stale={Boolean(upstreamFailedAt)} onOpenUrl={openUrl} />}
           {stale && run.state !== "running" ? (
             <Banner theme={theme} color={theme.colors.statusWarning}>
@@ -1001,7 +1001,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
           {editable ? <SelectionAsk theme={theme} container={content} about={selectionAbout} onAsk={ask} resetKey={`${runId} ${tab}`} /> : null}
         </View>
       </ScrollView>
-      {column ? <PeopleColumn theme={theme} facts={upstream.data?.facts} reviewers={reviewers} me={view?.me} stale={Boolean(upstreamFailedAt)} onOpenUrl={openUrl} /> : null}
+      {column ? <PeopleColumn theme={theme} facts={upstream.data?.facts} reviewers={reviewers} me={view?.me} stale={Boolean(upstreamFailedAt)} onOpenUrl={openUrl} status={status} /> : null}
       </View>
 
       {/* Decision bar: one row. */}
