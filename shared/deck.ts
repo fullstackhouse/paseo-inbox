@@ -97,6 +97,18 @@ export function mainAction(input: { verdict: Verdict | null; stale: boolean; rev
   return { kind: "post", verdict: input.verdict, label: `Post ${verdictWords(input.verdict)}` };
 }
 
+/**
+ * What the review screen shows for a run with no draft: the reviewer still at work, or why there's none,
+ * with Rerun (a run the plugin lost track of when it restarted saves no draft, and nothing else retries it).
+ */
+export type Draftless = { kind: "drafting"; title: string } | { kind: "missing"; text: string };
+
+export function draftless(run: Pick<Run, "state" | "reason">): Draftless {
+  if (run.state === "queued") return { kind: "drafting", title: "Waiting for a free slot" };
+  if (run.state === "running") return { kind: "drafting", title: "The reviewer is drafting this review" };
+  return { kind: "missing", text: `No review draft for this run${run.reason ? ` (${run.reason})` : ""}. Rerun to draft it.` };
+}
+
 /** The toast while a post waits: "Posting approve on #212". */
 export const postingText = (verdict: Verdict, number: number) => `Posting ${verdictWords(verdict)} on #${number}`;
 
