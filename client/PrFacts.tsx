@@ -1,0 +1,253 @@
+import type { PluginTheme } from "@getpaseo/plugin";
+import { Icon } from "@getpaseo/plugin/client/ui";
+import { useState, type ReactNode } from "react";
+import { Pressable, Text, View } from "react-native";
+import { reviewerSummary, type Reviewer, type ReviewerState, type StatusChip, type Tone } from "../shared/prFacts";
+import type { PrUpstream } from "../shared/upstream";
+import { Avatar } from "./Avatar";
+import { tip } from "./hostUi";
+import { agoText, tint } from "./ui";
+
+/** Panes this wide get the people column beside the content; narrower ones get the people row under the status row. */
+export const COLUMN_MIN_WIDTH = 960;
+export const COLUMN_WIDTH = 240;
+/** How many avatars the stack draws before "+N". */
+const STACK_MAX = 5;
+
+type Facts = NonNullable<PrUpstream["facts"]>;
+
+const toneColor = (theme: PluginTheme, tone: Tone) =>
+  tone === "success"
+    ? theme.colors.statusSuccess
+    : tone === "danger"
+      ? theme.colors.statusDanger
+      : tone === "warning"
+        ? theme.colors.statusWarning
+        : tone === "merged"
+          ? theme.colors.accent
+          : theme.colors.foregroundMuted;
+
+const BADGE: Record<ReviewerState, { icon: string; tone: Tone; words: string }> = {
+  approved: { icon: "Check", tone: "success", words: "approved" },
+  changes: { icon: "X", tone: "danger", words: "changes requested" },
+  commented: { icon: "MessageSquare", tone: "muted", words: "commented" },
+  requested: { icon: "Dot", tone: "warning", words: "requested" },
+  rerequested: { icon: "RefreshCw", tone: "warning", words: "asked again" },
+};
+
+const who = (reviewer: Reviewer, me: string | null | undefined) => (me && reviewer.name === me ? "you" : reviewer.name);
+const describe = (reviewer: Reviewer, me: string | null | undefined) =>
+  `${who(reviewer, me)}: ${BADGE[reviewer.state].words}${reviewer.stale ? ", before last push" : ""}${reviewer.at ? ` ${agoText(reviewer.at)}` : ""}`;
+
+/**
+ * PR state and review decision, checks, merge state, unresolved threads, then `trailing` (the preview
+ * deployments). Every chip opens the GitHub tab. When GitHub couldn't be read the chips stay, muted, with Retry.
+ */
+export function StatusRow(props: {
+  theme: PluginTheme;
+  chips: StatusChip[];
+  onOpen(chip: StatusChip): void;
+  leading?: ReactNode;
+  trailing?: ReactNode;
+  failedAt?: string | null;
+  onRetry?(): void;
+}) {
+  const { theme } = props;
+  const stale = Boolean(props.failedAt);
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
+      {props.leading}
+      {props.chips.map((chip) => {
+        const color = stale ? theme.colors.foregroundMuted : toneColor(theme, chip.tone);
+        const loud = chip.tone !== "muted" && !stale;
+        return (
+          <Pressable
+            key={chip.id}
+            accessibilityRole="button"
+            accessibilityLabel={`${chip.label}: open on the GitHub tab`}
+            onPress={() => props.onOpen(chip)}
+            style={{ borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, borderWidth: 1, borderColor: loud ? tint(color, 0.45) : theme.colors.border, backgroundColor: loud ? tint(color, 0.1) : "transparent" }}
+          >
+            <Text style={{ color, fontSize: 12, fontWeight: "600" }}>{chip.label}</Text>
+          </Pressable>
+        );
+      })}
+      {props.trailing}
+      {stale ? (
+        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
+          updated {agoText(props.failedAt!)} ·{" "}
+          <Text accessibilityRole="button" onPress={props.onRetry} style={{ color: theme.colors.accent }}>
+            Retry
+          </Text>
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/** Overlapping avatars, each with its state badge; past five the rest collapse into "+N". */
+export function ReviewerStack({ theme, reviewers, me, size = 24 }: { theme: PluginTheme; reviewers: Reviewer[]; me?: string | null; size?: 20 | 24 }) {
+  const shown = reviewers.slice(0, STACK_MAX);
+  const rest = reviewers.length - shown.length;
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center" }}>
+      {shown.map((reviewer, index) => {
+        const badge = BADGE[reviewer.state];
+        const color = toneColor(theme, badge.tone);
+        return (
+          <View key={`${reviewer.team ? "team" : "user"}:${reviewer.name}`} {...tip(describe(reviewer, me))} style={{ marginLeft: index ? -6 : 0, opacity: reviewer.stale ? 0.45 : 1 }}>
+            <View style={{ borderRadius: size, borderWidth: 2, borderColor: theme.colors.surface0 }}>
+              {reviewer.team ? (
+                <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: theme.colors.surface2, alignItems: "center", justifyContent: "center" }}>
+                  <Icon name="Users" size={Math.round(size * 0.55)} color={theme.colors.foregroundMuted} />
+                </View>
+              ) : (
+                <Avatar theme={theme} login={reviewer.name} size={size} />
+              )}
+            </View>
+            <View style={{ position: "absolute", right: -2, bottom: -2, width: 13, height: 13, borderRadius: 7, backgroundColor: theme.colors.surface0, alignItems: "center", justifyContent: "center" }}>
+              <View style={{ width: 11, height: 11, borderRadius: 6, backgroundColor: tint(color, 0.25), alignItems: "center", justifyContent: "center" }}>
+                <Icon name={badge.icon} size={8} color={color} />
+              </View>
+            </View>
+          </View>
+        );
+      })}
+      {rest > 0 ? <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, marginLeft: 6 }}>+{rest}</Text> : null}
+    </View>
+  );
+}
+
+/** Names, states and when, under the stack: what the popover shows in the atlas, opened in place so it works without hover. */
+function ReviewerList({ theme, reviewers, me }: { theme: PluginTheme; reviewers: Reviewer[]; me?: string | null }) {
+  return (
+    <View style={{ gap: 6 }}>
+      {reviewers.map((reviewer) => (
+        <View key={`${reviewer.team}:${reviewer.name}`} style={{ flexDirection: "row", alignItems: "center", gap: 6, opacity: reviewer.stale ? 0.6 : 1 }}>
+          <Icon name={BADGE[reviewer.state].icon} size={12} color={toneColor(theme, BADGE[reviewer.state].tone)} />
+          <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: 12, flexShrink: 1 }}>
+            {who(reviewer, me)}
+          </Text>
+          <Text numberOfLines={1} style={{ color: theme.colors.foregroundMuted, fontSize: 12, flexShrink: 1 }}>
+            {BADGE[reviewer.state].words}
+            {reviewer.stale ? ", before last push" : ""}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function Reviewers({ theme, reviewers, me }: { theme: PluginTheme; reviewers: Reviewer[]; me?: string | null }) {
+  const [open, setOpen] = useState(false);
+  if (!reviewers.length) return <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>No reviewers requested</Text>;
+  return (
+    <View style={{ gap: 8 }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={open ? "Hide reviewer names" : "Show reviewer names"} accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={{ gap: 4 }}>
+        <ReviewerStack theme={theme} reviewers={reviewers} me={me} />
+        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{reviewerSummary(reviewers)}</Text>
+      </Pressable>
+      {open ? <ReviewerList theme={theme} reviewers={reviewers} me={me} /> : null}
+    </View>
+  );
+}
+
+function LabelChip({ theme, name, color }: { theme: PluginTheme; name: string; color: string }) {
+  const hex = /^[0-9a-f]{6}$/i.test(color) ? `#${color}` : theme.colors.foregroundMuted;
+  return (
+    <Text style={{ color: theme.colors.foreground, fontSize: 11, fontWeight: "600", borderRadius: 999, borderWidth: 1, borderColor: tint(hex, 0.6), backgroundColor: tint(hex, 0.18), paddingHorizontal: 7, paddingVertical: 1, overflow: "hidden" }}>
+      {name}
+    </Text>
+  );
+}
+
+function LinkedList({ theme, linked, onOpenUrl }: { theme: PluginTheme; linked: Facts["linked"]; onOpenUrl(url: string): void }) {
+  return (
+    <View style={{ gap: 4 }}>
+      {linked.map((item) => (
+        <Pressable key={item.url} accessibilityRole="link" onPress={() => onOpenUrl(item.url)} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <Icon name={item.kind === "task" ? "SquareCheck" : "CircleDot"} size={12} color={theme.colors.foregroundMuted} />
+          <Text numberOfLines={2} style={{ color: theme.colors.accent, fontSize: 12, flexShrink: 1 }}>
+            {item.label}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+function Section({ theme, title, children }: { theme: PluginTheme; title: string; children: ReactNode }) {
+  return (
+    <View style={{ gap: 6, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: theme.colors.border }}>
+      <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, fontWeight: "600" }}>{title}</Text>
+      {children}
+    </View>
+  );
+}
+
+function Skeleton({ theme, width }: { theme: PluginTheme; width: number }) {
+  return <View style={{ width, height: 12, borderRadius: 4, backgroundColor: theme.colors.surface2 }} />;
+}
+
+/** The right column on wide panes: Reviewers, Assignee, Labels, Linked. Outside the scroll, so it stays put. */
+export function PeopleColumn(props: { theme: PluginTheme; facts: Facts | undefined; reviewers: Reviewer[]; me?: string | null; stale: boolean; onOpenUrl(url: string): void }) {
+  const { theme, facts } = props;
+  const none = <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>None</Text>;
+  return (
+    <View style={{ width: COLUMN_WIDTH, borderLeftWidth: 1, borderLeftColor: theme.colors.border, paddingHorizontal: 16, paddingTop: 8, opacity: props.stale ? 0.6 : 1 }}>
+      <Section theme={theme} title="Reviewers">
+        {facts ? <Reviewers theme={theme} reviewers={props.reviewers} me={props.me} /> : <Skeleton theme={theme} width={150} />}
+      </Section>
+      <Section theme={theme} title="Assignee">
+        {!facts ? (
+          <Skeleton theme={theme} width={90} />
+        ) : facts.assignees.length ? (
+          facts.assignees.map((login) => (
+            <View key={login} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <Avatar theme={theme} login={login} size={20} />
+              <Text style={{ color: theme.colors.foreground, fontSize: 12 }}>{props.me && login === props.me ? "you" : login}</Text>
+            </View>
+          ))
+        ) : (
+          none
+        )}
+      </Section>
+      <Section theme={theme} title="Labels">
+        {!facts ? <Skeleton theme={theme} width={90} /> : facts.labels.length ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>{facts.labels.map((label) => <LabelChip key={label.name} theme={theme} {...label} />)}</View> : none}
+      </Section>
+      <Section theme={theme} title="Linked">
+        {!facts ? <Skeleton theme={theme} width={90} /> : facts.linked.length ? <LinkedList theme={theme} linked={facts.linked} onOpenUrl={props.onOpenUrl} /> : none}
+      </Section>
+    </View>
+  );
+}
+
+/** The same facts on a narrow pane: one wrapping row under the status row; empty groups drop out. */
+export function PeopleRow(props: { theme: PluginTheme; facts: Facts | undefined; reviewers: Reviewer[]; me?: string | null; stale: boolean; onOpenUrl(url: string): void }) {
+  const { theme, facts, reviewers } = props;
+  const [open, setOpen] = useState(false);
+  if (!facts) return null;
+  const muted = { color: theme.colors.foregroundMuted, fontSize: 12 };
+  return (
+    <View style={{ gap: 8, opacity: props.stale ? 0.6 : 1 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 14, rowGap: 6 }}>
+        {reviewers.length ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={open ? "Hide reviewer names" : "Show reviewer names"} accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <ReviewerStack theme={theme} reviewers={reviewers} me={props.me} size={20} />
+            <Text style={muted}>{reviewerSummary(reviewers)}</Text>
+          </Pressable>
+        ) : (
+          <Text style={muted}>No reviewers requested</Text>
+        )}
+        {facts.assignees.length ? <Text style={muted}>Assignee {facts.assignees.map((login) => (props.me && login === props.me ? "you" : login)).join(", ")}</Text> : null}
+        {facts.labels.length ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>{facts.labels.map((label) => <LabelChip key={label.name} theme={theme} {...label} />)}</View> : null}
+        {facts.linked.map((item) => (
+          <Text key={item.url} accessibilityRole="link" numberOfLines={1} onPress={() => props.onOpenUrl(item.url)} style={{ color: theme.colors.accent, fontSize: 12, maxWidth: 260 }}>
+            {item.label}
+          </Text>
+        ))}
+      </View>
+      {open ? <ReviewerList theme={theme} reviewers={reviewers} me={props.me} /> : null}
+    </View>
+  );
+}

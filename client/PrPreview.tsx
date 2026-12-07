@@ -3,17 +3,20 @@ import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { useRpc } from "@getpaseo/plugin/client";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Platform, ScrollView, Text, View } from "react-native";
 import { previewPr, previewPrHead, type PrDetails } from "../shared/review";
 import { deployRefetch, previewPrDeployments, previewPrUpstream } from "../shared/upstream";
+import { reviewersOf, statusChips } from "../shared/prFacts";
+import { Avatar } from "./Avatar";
 import { Deployments } from "./Deployments";
+import { COLUMN_MIN_WIDTH, PeopleColumn, PeopleRow, StatusRow } from "./PrFacts";
 import { FileDiff, type DiffActions } from "./FileDiff";
 import { GitHubTab } from "./GitHubTab";
 import { Markdown } from "./Markdown";
 import { useOpenUrl } from "./openUrl";
 import { usePrTabTitle } from "./prTabTitle";
 import { useReloadWhenPrMoves } from "./useReloadWhenPrMoves";
-import { agoText, Chip, MONO, PrStatePill } from "./ui";
+import { agoText, Chip } from "./ui";
 
 type Preview = { repo: string; number: number; url: string; details: PrDetails };
 type Tab = "description" | "files" | "github";
@@ -48,11 +51,11 @@ export function PrPreview(props: {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("description");
   const [openFiles, setOpenFiles] = useState<Set<string>>(new Set());
+  const [paneWidth, setPaneWidth] = useState(0);
   const loadUpstream = useRpc(previewPrUpstream);
   const upstream = useQuery({
     queryKey: ["inbox.pr_upstream_preview", prRef],
     queryFn: () => loadUpstream({ ref: prRef }),
-    enabled: tab === "github",
     staleTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
@@ -100,6 +103,10 @@ export function PrPreview(props: {
   const width = { width: "100%" as const, maxWidth: 980, alignSelf: "center" as const };
   const details = preview?.details;
   const files = details?.files ?? [];
+  const column = Platform.OS === "web" && !compact && paneWidth >= COLUMN_MIN_WIDTH;
+  const failedAt = upstream.error && upstream.data ? upstream.data.fetchedAt : null;
+  const reviewers = upstream.data && details ? reviewersOf(upstream.data, details.author) : [];
+  const people = { theme, facts: upstream.data?.facts, reviewers, stale: Boolean(failedAt), onOpenUrl: openUrl };
   const toggle = (path: string) =>
     setOpenFiles((current) => {
       const next = new Set(current);
@@ -109,24 +116,37 @@ export function PrPreview(props: {
     });
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.surface0 }}>
+    <View style={{ flex: 1, flexDirection: "row", backgroundColor: theme.colors.surface0 }} onLayout={(event) => setPaneWidth(Math.round(event.nativeEvent.layout.width))}>
       <ScrollView stickyHeaderIndices={[1]} contentContainerStyle={{ paddingBottom: 24 }}>
         <View style={{ paddingHorizontal: pad, paddingTop: pad, paddingBottom: 10, gap: 8, ...width }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <Text style={muted}>{prLabel} · no review yet</Text>
-            {details ? <PrStatePill theme={theme} details={details} /> : null}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            {details ? <Avatar theme={theme} login={details.author} size={24} /> : null}
+            <Text style={{ ...muted, flex: 1 }} numberOfLines={1}>
+              {details ? <Text style={{ color: theme.colors.foreground, fontWeight: "600" }}>{details.author}</Text> : null}
+              {details ? `  ·  ${prLabel}  ·  opened ${agoText(details.createdAt)}` : prLabel}
+              {details && !compact ? `  ·  ${details.headRef} → ${details.baseRef}` : ""}
+              {details ? (
+                <>
+                  {"  ·  "}
+                  <Text style={{ color: theme.colors.statusSuccess }}>+{details.additions}</Text> <Text style={{ color: theme.colors.statusDanger }}>−{details.deletions}</Text>
+                  {`  ·  ${details.changedFiles} files`}
+                </>
+              ) : null}
+            </Text>
           </View>
           <Text style={{ color: theme.colors.foreground, fontSize: compact ? 18 : 22, fontWeight: "700", lineHeight: compact ? 24 : 28 }}>
             {details?.title || prLabel}
           </Text>
-          {details ? (
-            <Text style={muted}>
-              {details.author} · {details.headRef} → {details.baseRef} · <Text style={{ fontFamily: MONO }}>{details.headSha.slice(0, 7)}</Text> ·{" "}
-              <Text style={{ color: theme.colors.statusSuccess }}>+{details.additions}</Text>{" "}
-              <Text style={{ color: theme.colors.statusDanger }}>−{details.deletions}</Text> · {details.changedFiles} files · opened {agoText(details.createdAt)}
-            </Text>
-          ) : null}
-          <Deployments theme={theme} entries={deployments.data} onOpen={openUrl} />
+          <StatusRow
+            theme={theme}
+            leading={<Text style={{ ...muted, fontSize: 12 }}>No review yet</Text>}
+            chips={statusChips(upstream.data, { checks: "none", isDraft: false })}
+            onOpen={() => setTab("github")}
+            trailing={<Deployments theme={theme} entries={deployments.data} onOpen={openUrl} />}
+            failedAt={failedAt}
+            onRetry={() => void upstream.refetch()}
+          />
+          {column ? null : <PeopleRow {...people} />}
           <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
             <Chip theme={theme} active label={props.starting ? "Starting…" : "Start review"} disabled={props.starting} onPress={props.onStart} />
             {preview ? <Chip theme={theme} label="Open on GitHub ↗" onPress={() => openUrl(preview.url)} /> : null}
@@ -183,6 +203,7 @@ export function PrPreview(props: {
           ) : null}
         </View>
       </ScrollView>
+      {column ? <PeopleColumn {...people} /> : null}
     </View>
   );
 }

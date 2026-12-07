@@ -4,6 +4,8 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { useQuery } from "@tanstack/react-query";
 import { deployRefetch, getPrDeployments, getPrUpstream } from "../shared/upstream";
 import { Deployments } from "./Deployments";
+import { COLUMN_MIN_WIDTH, PeopleColumn, PeopleRow, StatusRow } from "./PrFacts";
+import { reviewersOf, statusChips } from "../shared/prFacts";
 import { usePrTabTitle } from "./prTabTitle";
 import { GitHubTab } from "./GitHubTab";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -160,7 +162,8 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
   const upstream = useQuery({
     queryKey: ["inbox.pr_upstream", run?.itemKey, pr?.headSha, draft?.postedUrl],
     queryFn: () => fetchUpstream({ itemKey: run!.itemKey }),
-    enabled: tab === "github" && Boolean(run),
+    // The header's status row and people column read it too, so it loads with the screen, not with the GitHub tab.
+    enabled: Boolean(run),
     staleTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
@@ -198,6 +201,8 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
   const jumping = () => Boolean(jump.current && Date.now() < jump.current.until);
   const [tabsHeight, setTabsHeight] = useState(52);
   const [box, setBox] = useState({ width: 0, height: 0 });
+  // The whole pane, column included: decides whether the people column fits.
+  const [paneWidth, setPaneWidth] = useState(0);
   const [indexOpen, setIndexOpen] = useState(false);
   const root = useRef<View>(null);
 
@@ -646,6 +651,11 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
     { id: "dismiss", label: next ? "Dismiss, next" : "Dismiss", icon: "X", destructive: true, onSelect: () => void done() },
   ];
   const author = details?.author || pr.author;
+  const column = Platform.OS === "web" && !layout.compact && paneWidth >= COLUMN_MIN_WIDTH;
+  const chips = statusChips(upstream.data, { checks: pr.checks, isDraft: pr.isDraft });
+  const reviewers = upstream.data ? reviewersOf(upstream.data, author) : [];
+  // GitHub couldn't be read again: the facts on screen are from this time.
+  const upstreamFailedAt = upstream.error && upstream.data ? upstream.data.fetchedAt : null;
   // The keys only work beside the split view's queue.
   const key = (letter: string) => (split ? ` (${letter})` : "");
   const fileIndex = (
@@ -702,7 +712,8 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
   };
 
   return (
-    <View ref={root} style={{ flex: 1, backgroundColor: theme.colors.surface0 }}>
+    <View ref={root} style={{ flex: 1, backgroundColor: theme.colors.surface0 }} onLayout={(event) => setPaneWidth(Math.round(event.nativeEvent.layout.width))}>
+      <View style={{ flex: 1, flexDirection: "row" }}>
       <ScrollView
         ref={scroll}
         stickyHeaderIndices={[1]}
@@ -727,6 +738,10 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
               <Text style={{ color: theme.colors.foreground, fontWeight: "600" }}>{author || "?"}</Text>
               {`  ·  ${prRefLabel(pr)}  ·  ${agoText(run.createdAt ?? run.updatedAt)}`}
               {!split && queue.length > 1 && position >= 0 ? `  ·  ${position + 1} of ${queue.length}` : ""}
+              {details && !layout.compact ? `  ·  ${details.headRef} → ${details.baseRef}` : ""}
+              {"  ·  "}
+              <Text style={{ color: theme.colors.statusSuccess }}>+{details?.additions ?? pr.additions}</Text> <Text style={{ color: theme.colors.statusDanger }}>−{details?.deletions ?? pr.deletions}</Text>
+              {`  ·  ${details?.changedFiles ?? pr.files.length} files`}
             </Text>
             {!split && queue.length > 1 ? (
               <>
@@ -738,18 +753,15 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
             {run.agentId && navigation ? <IconButton theme={theme} icon="MessageSquare" label="Reviewer chat" onPress={() => openReviewerChat(navigation, { ...run, agentId: run.agentId! }, layout.compact)} /> : null}
           </View>
           <Text style={{ color: theme.colors.foreground, fontSize: layout.compact ? 18 : 22, fontWeight: "700", lineHeight: layout.compact ? 24 : 28 }}>{pr.title}</Text>
-          <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 4, rowGap: 6 }}>
-            <Text style={muted}>
-              {details ? `${details.headRef} → ${details.baseRef}  ·  ` : ""}
-              <Text style={{ color: theme.colors.statusSuccess }}>+{details?.additions ?? pr.additions}</Text> <Text style={{ color: theme.colors.statusDanger }}>−{details?.deletions ?? pr.deletions}</Text>
-              {`  ·  ${details?.changedFiles ?? pr.files.length} files  ·  `}
-              <Text accessibilityRole="button" accessibilityLabel={`Open GitHub checks: ${pr.checks}`} onPress={() => setTab("github")} style={{ color: pr.checks === "passing" ? theme.colors.statusSuccess : pr.checks === "failing" ? theme.colors.statusDanger : pr.checks === "pending" ? theme.colors.statusWarning : theme.colors.foregroundMuted }}>
-                {pr.checks === "none" ? "No checks" : `checks ${pr.checks}`}
-              </Text>
-              {pr.isDraft ? "  ·  draft PR" : ""}
-            </Text>
-            <Deployments theme={theme} entries={deployments.data} onOpen={openUrl} collapse />
-          </View>
+          <StatusRow
+            theme={theme}
+            chips={chips}
+            onOpen={() => setTab("github")}
+            trailing={<Deployments theme={theme} entries={deployments.data} onOpen={openUrl} collapse />}
+            failedAt={upstreamFailedAt}
+            onRetry={() => void upstream.refetch()}
+          />
+          {column ? null : <PeopleRow theme={theme} facts={upstream.data?.facts} reviewers={reviewers} me={view?.me} stale={Boolean(upstreamFailedAt)} onOpenUrl={openUrl} />}
           {stale && run.state !== "running" ? (
             <Banner theme={theme} color={theme.colors.statusWarning}>
               <Text style={{ ...muted, flex: 1, minWidth: 220 }}>
@@ -1002,6 +1014,8 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
           {editable ? <SelectionAsk theme={theme} container={content} about={selectionAbout} onAsk={ask} resetKey={`${runId} ${tab}`} /> : null}
         </View>
       </ScrollView>
+      {column ? <PeopleColumn theme={theme} facts={upstream.data?.facts} reviewers={reviewers} me={view?.me} stale={Boolean(upstreamFailedAt)} onOpenUrl={openUrl} /> : null}
+      </View>
 
       {/* Decision bar: one row. */}
       {draft && !draft.postedUrl && verdict ? (

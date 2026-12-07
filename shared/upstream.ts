@@ -22,8 +22,23 @@ export const PrUpstreamSchema = z.object({
       workflow: z.string().nullable(),
     }),
   ),
-  reviews: z.array(CommentSchema.extend({ state: z.string() })),
+  /** `commit` is the head the review was written at, for "before last push". */
+  reviews: z.array(CommentSchema.extend({ state: z.string(), commit: z.string().optional() })),
   comments: z.array(CommentSchema),
+  /** The header's facts (status row, people column). Optional: older plugin builds didn't send them. */
+  facts: z
+    .object({
+      baseRef: z.string(),
+      reviewDecision: z.enum(["approved", "changes_requested", "review_required"]).nullable(),
+      /** GitHub's `mergeStateStatus`, lower-cased; `conflicts` also when `mergeable` is CONFLICTING. */
+      mergeState: z.enum(["clean", "conflicts", "behind", "blocked", "unstable", "draft", "unknown"]),
+      requested: z.array(z.object({ kind: z.enum(["user", "team"]), name: z.string() })),
+      assignees: z.array(z.string()),
+      labels: z.array(z.object({ name: z.string(), color: z.string() })),
+      /** The tracker task (from its integration's PR comment) first, then the issues the PR closes. */
+      linked: z.array(z.object({ label: z.string(), url: z.string(), kind: z.enum(["task", "issue"]) })),
+    })
+    .optional(),
   threads: z.array(
     z.object({
       id: z.string(),
