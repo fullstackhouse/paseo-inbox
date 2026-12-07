@@ -39,7 +39,7 @@ import {
   type Verdict,
 } from "../shared/review";
 import { recapPanel, reviewRecap, type RecapLoad } from "../shared/recap";
-import { cardBrief, staleText, verdictWords } from "../shared/deck";
+import { cardBrief, draftless, staleText, verdictWords } from "../shared/deck";
 import { commentsLine, prRefLabel, reviewTabs, type ReviewTab } from "../shared/pane";
 import { Avatar } from "./Avatar";
 import { ActionMenu, tip, type MenuEntry } from "./hostUi";
@@ -434,10 +434,10 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
       if (run) await restoreDraft({ runId: run.id });
       await refresh();
     });
-  const rerun = () =>
+  const rerun = (notice = "Re-drafting at the new head. It appears in the Inbox when it's ready.") =>
     act("redraft", async (here) => {
       if (run) await redraft({ itemKey: run.itemKey, rule: run.rule });
-      if (here()) setNotice("Re-drafting at the new head. It appears in the Inbox when it's ready.");
+      if (here()) setNotice(notice);
     });
 
   const toggleFile = (path: string, force?: boolean) =>
@@ -582,7 +582,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
   }
 
   // Opened from a running row: the screen fills in when the reviewer saves its draft (the run's updatedAt moves, so the draft is re-read).
-  const drafting = !draft && (run.state === "running" || run.state === "queued");
+  const noDraft = draft ? null : draftless(run);
   const live = draft?.comments.filter((comment) => comment.status !== "dropped") ?? [];
   const folded = live.filter((comment) => details && placement(comment, files) !== "inline").length;
   const verdict = draft ? effectiveVerdict(draft, own) : null;
@@ -818,12 +818,12 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
             <RecapView recap={recapShown.recap} ai={recapShown.ai} theme={theme} onOpen={openUrl} onSince={() => setTab("since")} onFiles={() => setTab("files")} />
           ) : null}
           {tab === "summary" && (recapShown?.kind === "checking" || recapShown?.kind === "failed") ? <RecapStatus theme={theme} panel={recapShown} onRetry={retryRecap} /> : null}
-          {!draft && tab !== "files" && tab !== "github" ? (
-            drafting ? (
+          {noDraft && tab !== "files" && tab !== "github" ? (
+            noDraft.kind === "drafting" ? (
               <View style={{ gap: 10, alignItems: "flex-start", backgroundColor: theme.colors.surface1, borderRadius: 10, padding: 14 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
                   <ActivityIndicator color={theme.colors.foregroundMuted} />
-                  <Text style={{ color: theme.colors.foreground, fontSize: 14, fontWeight: "600" }}>{run.state === "queued" ? "Waiting for a free slot" : "The reviewer is drafting this review"}</Text>
+                  <Text style={{ color: theme.colors.foreground, fontSize: 14, fontWeight: "600" }}>{noDraft.title}</Text>
                 </View>
                 <Text style={muted}>
                   The summary, verdict and comments appear here when the draft is saved{run.state === "running" ? ` (started ${agoText(run.updatedAt)})` : ""}. Read the Files and the GitHub tab in the meantime.
@@ -834,7 +834,10 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
                 </View>
               </View>
             ) : (
-              <Text style={muted}>No review draft for this run yet{run.reason ? ` (${run.reason})` : ""}.</Text>
+              <View style={{ gap: 10, alignItems: "flex-start" }}>
+                <Text style={muted}>{noDraft.text}</Text>
+                <Chip theme={theme} active label={busy === "redraft" ? "Rerunning…" : "Rerun"} disabled={Boolean(busy)} onPress={() => void rerun("Rerunning the review. It appears in the Inbox when it's ready.")} />
+              </View>
             )
           ) : null}
 
