@@ -1,6 +1,8 @@
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { Icon, Modal, useToast } from "@getpaseo/plugin/client/ui";
 import { useHostScope, useRpc } from "./rpc";
+import { cachedDetails, cachedDraft, cachedRecap, hasCachedDraft, rememberDetails, rememberDraft, rememberRecap, useCacheKey, usePostReview, usePrefetchReview } from "./reviewCache";
+import { draftLoading as waitingForDraft } from "../shared/reviewCache";
 import { tag } from "../shared/hosts";
 import { useQuery } from "@tanstack/react-query";
 import { deployRefetch, getPrDeployments, getPrUpstream } from "../shared/upstream";
@@ -23,7 +25,6 @@ import {
   handoffReview,
   isViewed,
   placement,
-  postReview,
   previewReview,
   prPeople,
   setReviewBody,
@@ -41,7 +42,7 @@ import {
   type Severity,
   type Verdict,
 } from "../shared/review";
-import { recapPanel, reviewRecap, type RecapLoad } from "../shared/recap";
+import { recapPanel, reviewRecap, type Recap, type RecapLoad } from "../shared/recap";
 import { cardBrief, draftless, staleText, verdictWords } from "../shared/deck";
 import { commentsLine, prRefLabel, reviewTabs, type ReviewTab } from "../shared/pane";
 import { Avatar } from "./Avatar";
@@ -137,7 +138,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
   const addComment = useRpc(addReviewComment);
   const deleteComment = useRpc(deleteReviewComment);
   const setVerdict = useRpc(setReviewVerdict);
-  const post = useRpc(postReview);
+  const post = usePostReview();
   const discuss = useRpc(discussReview);
   const redraft = useRpc(runNow);
   const startReview = useRpc(addPr);
@@ -149,11 +150,19 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
   const handoff = useRpc(handoffReview);
   const reanchor = useRpc(reanchorReview);
   const fetchRecap = useRpc(reviewRecap);
-  const [recapLoad, setRecapLoad] = useState<RecapLoad>({ state: "loading" });
+  // Seeded from what was read before (a read ahead from the queue), so the next review shows whole at once.
+  const keyOf = useCacheKey();
+  const prefetch = usePrefetchReview();
+  const seededRecap = (id: string): RecapLoad => {
+    const cached = cachedRecap(keyOf(id));
+    return cached ? { state: "loaded", recap: cached } : { state: "loading" };
+  };
+  const [recapLoad, setRecapLoad] = useState<RecapLoad>(() => seededRecap(runId));
   const [recapRetries, setRecapRetries] = useState(0);
   const recap = recapLoad.state === "loaded" ? recapLoad.recap : null;
   const since: Since | null = recap?.since ?? null;
-  const [sinceOpen, setSinceOpen] = useState<Set<string>>(new Set());
+  const sinceFiles = (value: Recap) => new Set(value.since.kind === "changes" ? value.since.files.map((file) => file.path) : []);
+  const [sinceOpen, setSinceOpen] = useState<Set<string>>(() => (recapLoad.state === "loaded" ? sinceFiles(recapLoad.recap) : new Set()));
   const [handingOff, setHandingOff] = useState(false);
   const [askingSummary, setAskingSummary] = useState(false);
   const [previewing, setPreviewing] = useState(false);
@@ -162,9 +171,13 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
   const deckActions = useDeckActions();
   const toast = useToast();
 
-  const [draft, setDraft] = useState<ReviewDraft | null>(null);
-  const [details, setDetails] = useState<PrDetails | null>(null);
-  const [detailsFor, setDetailsFor] = useState<string | null>(null);
+  const [draft, setDraft] = useState<ReviewDraft | null>(() => cachedDraft(keyOf(runId)) ?? null);
+  // The run whose draft has been read (or seeded): until then a missing draft is still loading, not "no draft".
+  const [draftFor, setDraftFor] = useState<string | null>(() => (hasCachedDraft(keyOf(runId)) ? runId : null));
+  // The run whose draft read failed: the screen stops waiting and shows the error with Rerun.
+  const [draftFailedFor, setDraftFailedFor] = useState<string | null>(null);
+  const [details, setDetails] = useState<PrDetails | null>(() => (run ? (cachedDetails(keyOf(run.itemKey)) ?? null) : null));
+  const [detailsFor, setDetailsFor] = useState<string | null>(() => (run && cachedDetails(keyOf(run.itemKey)) ? run.itemKey : null));
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("summary");
@@ -227,7 +240,8 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
 
   useEffect(() => {
     if (!runId) return;
-    setDraft(null);
+    setDraft(cachedDraft(keyOf(runId)) ?? null);
+    setDraftFor(hasCachedDraft(keyOf(runId)) ? runId : null);
     setError(null);
     setNotice(carried.current);
     carried.current = null;
@@ -240,18 +254,32 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
     scroll.current?.scrollTo({ y: 0, animated: false });
   }, [runId]);
 
+  // Edits and posts update the cache too, so coming back to this review shows it as it was left.
+  useEffect(() => {
+    if (draftFor === runId && runId) rememberDraft(keyOf(runId), draft);
+  }, [draft, draftFor, runId, keyOf]);
+
   // Re-read the draft whenever the run changes (the reviewer revised it), not just on open.
   const runStamp = run?.updatedAt;
   useEffect(() => {
     if (!runId) return;
     let live = true;
     void fetchDraft({ runId })
-      .then((value) => live && setDraft(value))
-      .catch((caught) => live && fail(caught));
+      .then((value) => {
+        rememberDraft(keyOf(runId), value, runStamp ?? "");
+        if (!live) return;
+        setDraft(value);
+        setDraftFor(runId);
+      })
+      .catch((caught) => {
+        if (!live) return;
+        fail(caught);
+        setDraftFailedFor(runId);
+      });
     return () => {
       live = false;
     };
-  }, [fetchDraft, runId, runStamp]);
+  }, [fetchDraft, keyOf, runId, runStamp]);
 
   // Fetched at GitHub's live head when the screen opens, so "new commits" is never a poll behind; again when the inbox sees the PR move.
   const itemKey = run?.itemKey;
@@ -259,14 +287,17 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
   const [detailsError, setDetailsError] = useState<string | null>(null);
   useReloadWhenPrMoves(pr, details && detailsFor === itemKey ? details : null, () => setDetailsReloads((count) => count + 1));
   useEffect(() => {
-    setDetails(null);
-  }, [itemKey]);
+    const seeded = itemKey ? cachedDetails(keyOf(itemKey)) : undefined;
+    setDetails(seeded ?? null);
+    if (seeded) setDetailsFor(itemKey!);
+  }, [itemKey, keyOf]);
   useEffect(() => {
     if (!itemKey) return;
     let live = true;
     setDetailsError(null);
     void fetchDetails({ itemKey })
       .then((value) => {
+        rememberDetails(keyOf(itemKey), value);
         if (!live) return;
         setDetails(value);
         setDetailsFor(itemKey);
@@ -280,20 +311,24 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
     return () => {
       live = false;
     };
-  }, [fetchDetails, itemKey, detailsReloads]);
+  }, [fetchDetails, keyOf, itemKey, detailsReloads]);
 
   // "Since your review" (the diff since my last review, plus what happened to it): asked once the live head is known, again when the draft moves.
   const liveHead = details && detailsFor === itemKey ? details.headSha : null;
   const draftVersion = draft?.version;
   useEffect(() => {
-    setRecapLoad({ state: "loading" });
+    // A recap read before shows while this one is out; it's replaced when the answer lands.
+    const seeded = seededRecap(runId);
+    setRecapLoad(seeded);
+    if (seeded.state === "loaded") setSinceOpen(sinceFiles(seeded.recap));
     if (!runId || !liveHead) return;
     let live = true;
     void fetchRecap({ runId })
       .then((value) => {
+        rememberRecap(keyOf(runId), value);
         if (!live) return;
         setRecapLoad({ state: "loaded", recap: value });
-        setSinceOpen(new Set(value.since.kind === "changes" ? value.since.files.map((file) => file.path) : []));
+        setSinceOpen(sinceFiles(value));
       })
       .catch((caught) => live && setRecapLoad({ state: "failed", error: errorText(caught) }));
     return () => {
@@ -342,6 +377,14 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
     if (next) setRunId(next);
   };
   const next = queue.slice(position + 1).find((id) => view?.runs.some((candidate) => candidate.id === id && candidate.state === "needs-decision"));
+  // Read the next review ahead once this one is in, so Next and Dismiss, next land on a whole screen. The split view reads its own queue's next.
+  const nextRun = next ? view?.runs.find((candidate) => candidate.id === next) : undefined;
+  const nextItemKey = nextRun?.itemKey;
+  const nextStamp = nextRun?.updatedAt;
+  const loaded = draftFor === runId;
+  useEffect(() => {
+    if (!split && loaded && next && nextItemKey) prefetch(next, nextItemKey, nextStamp ?? "");
+  }, [split, loaded, next, nextItemKey, nextStamp, prefetch]);
 
   /** True once the question reached the reviewer; on failure the error shows and the asker keeps its text. */
   const ask = useCallback(
@@ -590,7 +633,9 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
   }
 
   // Opened from a running row: the screen fills in when the reviewer saves its draft (the run's updatedAt moves, so the draft is re-read).
-  const noDraft = draft ? null : draftless(run);
+  // Until the draft has been read, the screen waits for it: "no draft" here would offer Rerun on a drafted review.
+  const draftLoading = waitingForDraft(Boolean(draft), runId, draftFor, draftFailedFor);
+  const noDraft = draft || draftLoading ? null : draftless(run);
   const live = draft?.comments.filter((comment) => comment.status !== "dropped") ?? [];
   const folded = live.filter((comment) => details && placement(comment, files) !== "inline").length;
   const verdict = draft ? effectiveVerdict(draft, own) : null;
@@ -818,6 +863,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
             <RecapView recap={recapShown.recap} ai={recapShown.ai} theme={theme} onOpen={openUrl} onSince={() => setTab("since")} onFiles={() => setTab("files")} />
           ) : null}
           {tab === "summary" && (recapShown?.kind === "checking" || recapShown?.kind === "failed") ? <RecapStatus theme={theme} panel={recapShown} onRetry={retryRecap} /> : null}
+          {draftLoading && tab !== "files" && tab !== "github" ? <ActivityIndicator color={theme.colors.foregroundMuted} style={{ alignSelf: "flex-start" }} /> : null}
           {noDraft && tab !== "files" && tab !== "github" ? (
             noDraft.kind === "drafting" ? (
               <View style={{ gap: 10, alignItems: "flex-start", backgroundColor: theme.colors.surface1, borderRadius: 10, padding: 14 }}>

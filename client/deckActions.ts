@@ -2,9 +2,10 @@ import { refreshAllRemotes } from "./hosts";
 import { useHostScope, useRpc } from "./rpc";
 import { useToast } from "@getpaseo/plugin/client/ui";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { usePostReview } from "./reviewCache";
 import { DelayedPosts, failureText, POST_DELAY_MS, postingText } from "../shared/deck";
 import { listInbox, putOffRun, type Run } from "../shared/inbox";
-import { postReview, setReviewVerdict, type Verdict } from "../shared/review";
+import { setReviewVerdict, type Verdict } from "../shared/review";
 import { publish } from "./useInbox";
 
 /**
@@ -58,7 +59,7 @@ export function useDeckState() {
 
 /** Post (after 6 seconds, with Undo), Later and Undo, as the cards, the split view and a review opened from a card do them. */
 export function useDeckActions() {
-  const post = useRpc(postReview);
+  const post = usePostReview();
   const setVerdict = useRpc(setReviewVerdict);
   const putOff = useRpc(putOffRun);
   const list = useRpc(listInbox);
