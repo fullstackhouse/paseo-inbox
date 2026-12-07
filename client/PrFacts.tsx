@@ -24,16 +24,23 @@ const toneColor = (theme: PluginTheme, tone: Tone) =>
       : tone === "warning"
         ? theme.colors.statusWarning
         : tone === "merged"
-          ? MERGED
+          ? mergedColor(theme)
           : theme.colors.foregroundMuted;
 
-/** GitHub's merged purple. The plugin theme has no merged colour; this one reads on light and dark surfaces. */
-export const MERGED = "#8957e5";
+/** GitHub's merged purple, for hosts whose plugin theme has no `statusMerged` yet. It reads on light and dark surfaces. */
+const MERGED_FALLBACK = "#8957e5";
+
+/**
+ * The host's merged purple, tuned per light and dark theme. The `@getpaseo/plugin` version this
+ * plugin builds against predates the token, hence the widened read.
+ */
+export const mergedColor = (theme: PluginTheme) =>
+  (theme.colors as PluginTheme["colors"] & { statusMerged?: string }).statusMerged ?? MERGED_FALLBACK;
 
 const PR_STATE: Record<PrLifecycle, { icon: string; words: string; color: (theme: PluginTheme) => string }> = {
   open: { icon: "GitPullRequest", words: "Open", color: (theme) => theme.colors.statusSuccess },
   draft: { icon: "GitPullRequestDraft", words: "Draft", color: (theme) => theme.colors.foregroundMuted },
-  merged: { icon: "GitMerge", words: "Merged", color: () => MERGED },
+  merged: { icon: "GitMerge", words: "Merged", color: mergedColor },
   closed: { icon: "GitPullRequestClosed", words: "Closed", color: (theme) => theme.colors.statusDanger },
 };
 
