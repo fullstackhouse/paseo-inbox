@@ -64,6 +64,19 @@ const BADGE: Record<ReviewerState, { icon: string; tone: Tone; words: string }> 
   rerequested: { icon: "RefreshCw", tone: "warning", words: "asked again" },
 };
 
+/** A reviewer's state as a glyph. "Requested" is a solid dot: lucide's `Dot` fills a fraction of its box and reads as a speck. */
+function StateGlyph({ theme, state, size }: { theme: PluginTheme; state: ReviewerState; size: number }) {
+  const { icon, tone } = BADGE[state];
+  const color = toneColor(theme, tone);
+  if (icon !== "Dot") return <Icon name={icon} size={size} color={color} />;
+  const dot = Math.round(size * 0.6);
+  return (
+    <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
+      <View style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color }} />
+    </View>
+  );
+}
+
 const who = (reviewer: Reviewer, me: string | null | undefined) => (me && reviewer.name === me ? "you" : reviewer.name);
 const describe = (reviewer: Reviewer, me: string | null | undefined) =>
   `${who(reviewer, me)}: ${BADGE[reviewer.state].words}${reviewer.stale ? ", before last push" : ""}${reviewer.at ? ` ${agoText(reviewer.at)}` : ""}`;
@@ -134,9 +147,9 @@ export function ReviewerStack({ theme, reviewers, me, size = 24 }: { theme: Plug
                 <Avatar theme={theme} login={reviewer.name} size={size} />
               )}
             </View>
-            <View style={{ position: "absolute", right: -2, bottom: -2, width: 13, height: 13, borderRadius: 7, backgroundColor: theme.colors.surface0, alignItems: "center", justifyContent: "center" }}>
-              <View style={{ width: 11, height: 11, borderRadius: 6, backgroundColor: tint(color, 0.25), alignItems: "center", justifyContent: "center" }}>
-                <Icon name={badge.icon} size={8} color={color} />
+            <View style={{ position: "absolute", right: -3, bottom: -3, width: 16, height: 16, borderRadius: 8, backgroundColor: theme.colors.surface0, alignItems: "center", justifyContent: "center" }}>
+              <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: tint(color, 0.25), alignItems: "center", justifyContent: "center" }}>
+                <StateGlyph theme={theme} state={reviewer.state} size={10} />
               </View>
             </View>
           </View>
@@ -153,7 +166,7 @@ function ReviewerList({ theme, reviewers, me }: { theme: PluginTheme; reviewers:
     <View style={{ gap: 6 }}>
       {reviewers.map((reviewer) => (
         <View key={`${reviewer.team}:${reviewer.name}`} style={{ flexDirection: "row", alignItems: "center", gap: 6, opacity: reviewer.stale ? 0.6 : 1 }}>
-          <Icon name={BADGE[reviewer.state].icon} size={12} color={toneColor(theme, BADGE[reviewer.state].tone)} />
+          <StateGlyph theme={theme} state={reviewer.state} size={12} />
           <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: 12, flexShrink: 1 }}>
             {who(reviewer, me)}
           </Text>
@@ -173,7 +186,6 @@ function Reviewers({ theme, reviewers, me }: { theme: PluginTheme; reviewers: Re
   return (
     <View style={{ gap: 10 }}>
       {reviewers.map((reviewer) => {
-        const badge = BADGE[reviewer.state];
         return (
           <View key={`${reviewer.team ? "team" : "user"}:${reviewer.name}`} {...tip(describe(reviewer, me))} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             {reviewer.team ? (
@@ -186,7 +198,7 @@ function Reviewers({ theme, reviewers, me }: { theme: PluginTheme; reviewers: Re
             <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: theme.colors.foreground, fontSize: 13, fontWeight: "500" }}>
               {who(reviewer, me)}
             </Text>
-            <Icon name={badge.icon} size={14} color={toneColor(theme, badge.tone)} />
+            <StateGlyph theme={theme} state={reviewer.state} size={14} />
           </View>
         );
       })}
