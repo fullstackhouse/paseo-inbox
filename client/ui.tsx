@@ -39,6 +39,15 @@ export function Pill({ theme, color, outlined, children }: { theme: PluginTheme;
   );
 }
 
+/** The host a run is on, beside it when the Inbox shows more than one host. */
+export function HostTag({ theme, label }: { theme: PluginTheme; label: string }) {
+  return (
+    <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11, fontWeight: "500", borderWidth: 1, borderColor: theme.colors.border, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1, overflow: "hidden", flexShrink: 0 }} numberOfLines={1}>
+      {label}
+    </Text>
+  );
+}
+
 /** "merged 22h ago" / "closed 3d ago"; nothing while the PR is open. */
 export function PrStatePill({ theme, details }: { theme: PluginTheme; details: Pick<PrDetails, "createdAt" | "closedAt" | "mergedAt"> }) {
   const { state, at } = prState(details);

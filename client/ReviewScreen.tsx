@@ -1,6 +1,7 @@
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { Icon, Modal, useToast } from "@getpaseo/plugin/client/ui";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useHostScope, useRpc } from "./rpc";
+import { tag } from "../shared/hosts";
 import { useQuery } from "@tanstack/react-query";
 import { deployRefetch, getPrDeployments, getPrUpstream } from "../shared/upstream";
 import { Deployments } from "./Deployments";
@@ -41,7 +42,7 @@ import {
   type Verdict,
 } from "../shared/review";
 import { recapPanel, reviewRecap, type RecapLoad } from "../shared/recap";
-import { cardBrief, staleText, verdictWords } from "../shared/deck";
+import { cardBrief, draftless, staleText, verdictWords } from "../shared/deck";
 import { commentsLine, prRefLabel, reviewTabs, type ReviewTab } from "../shared/pane";
 import { Avatar } from "./Avatar";
 import { IconButton, PaneTabs } from "./paneControls";
@@ -59,7 +60,7 @@ import { Markdown } from "./Markdown";
 import { openReviewerChat, openScreen } from "./nav";
 import { PrPreview } from "./PrPreview";
 import { SelectionAsk } from "./SelectionAsk";
-import { useOpenUrl } from "./openUrl";
+import { openUrl } from "./openUrl";
 import { agoText, Chip, MONO, Pill, PrStatePill, STICKY, tint, verdictColor } from "./ui";
 import { useInbox } from "./useInbox";
 import { useReloadWhenPrMoves } from "./useReloadWhenPrMoves";
@@ -106,6 +107,13 @@ const INBOX_SCREEN = "inbox";
 
 export function ReviewScreen({ theme, layout, navigation, params, setTitle, split }: PluginScreenProps & { split?: SplitHooks }) {
   const { view, refresh } = useInbox(10_000);
+  // In the split view a review from another host has that host's ids; the reviewer chat opens there.
+  const scope = useHostScope();
+  const onHost = useCallback(
+    (chat: { id: string; agentId: string; workspaceId?: string | null }) =>
+      scope ? { id: tag(scope, chat.id), agentId: tag(scope, chat.agentId), workspaceId: chat.workspaceId ? tag(scope, chat.workspaceId) : chat.workspaceId } : chat,
+    [scope],
+  );
   const [runId, setRunId] = useState(params.runId ?? "");
   useEffect(() => setRunId(params.runId ?? ""), [params.runId]);
   // Opened by PR (`{ pr }`, e.g. from paseo-prs): show that PR's newest review once the inbox loads.
@@ -149,7 +157,6 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
   const [handingOff, setHandingOff] = useState(false);
   const [askingSummary, setAskingSummary] = useState(false);
   const [previewing, setPreviewing] = useState(false);
-  const openUrl = useOpenUrl();
   // Opened from a card: Post waits 6 seconds with Undo, like the card's, and brings the next card up.
   const fromDeck = params.from === "deck" && !split;
   const deckActions = useDeckActions();
@@ -341,7 +348,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
     async (question: string, about: string, quote?: string): Promise<boolean> => {
       try {
         await discuss({ runId, message: askMessage(about, question, quote) });
-        if (run?.agentId && navigation) openReviewerChat(navigation, { ...run, agentId: run.agentId }, layout.compact);
+        if (run?.agentId && navigation) openReviewerChat(navigation, onHost({ ...run, agentId: run.agentId }), layout.compact);
         else setNotice("Sent to the reviewer.");
         return true;
       } catch (caught) {
@@ -349,7 +356,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
         return false;
       }
     },
-    [discuss, runId, run, navigation, layout.compact],
+    [discuss, runId, run, navigation, layout.compact, onHost],
   );
 
   /** The draft a run's RPC returned, kept only while that run is still on screen. */
@@ -435,10 +442,10 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
       if (run) await restoreDraft({ runId: run.id });
       await refresh();
     });
-  const rerun = () =>
+  const rerun = (notice = "Re-drafting at the new head. It appears in the Inbox when it's ready.") =>
     act("redraft", async (here) => {
       if (run) await redraft({ itemKey: run.itemKey, rule: run.rule });
-      if (here()) setNotice("Re-drafting at the new head. It appears in the Inbox when it's ready.");
+      if (here()) setNotice(notice);
     });
 
   const toggleFile = (path: string, force?: boolean) =>
@@ -583,7 +590,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
   }
 
   // Opened from a running row: the screen fills in when the reviewer saves its draft (the run's updatedAt moves, so the draft is re-read).
-  const drafting = !draft && (run.state === "running" || run.state === "queued");
+  const noDraft = draft ? null : draftless(run);
   const live = draft?.comments.filter((comment) => comment.status !== "dropped") ?? [];
   const folded = live.filter((comment) => details && placement(comment, files) !== "inline").length;
   const verdict = draft ? effectiveVerdict(draft, own) : null;
@@ -762,7 +769,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
               </>
             ) : null}
             <IconButton theme={theme} icon="ExternalLink" label={`Open on GitHub${key("O")}`} onPress={() => openUrl(pr.url)} />
-            {run.agentId && navigation ? <IconButton theme={theme} icon="MessageSquare" label="Reviewer chat" onPress={() => openReviewerChat(navigation, { ...run, agentId: run.agentId! }, layout.compact)} /> : null}
+            {run.agentId && navigation ? <IconButton theme={theme} icon="MessageSquare" label="Reviewer chat" onPress={() => openReviewerChat(navigation, onHost({ ...run, agentId: run.agentId! }), layout.compact)} /> : null}
           </View>
           <Text style={{ color: theme.colors.foreground, fontSize: layout.compact ? 18 : 22, fontWeight: "700", lineHeight: layout.compact ? 24 : 28 }}>{pr.title}</Text>
           {details ? <BranchLine theme={theme} base={details.baseRef} head={details.headRef} /> : null}
@@ -811,23 +818,26 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
             <RecapView recap={recapShown.recap} ai={recapShown.ai} theme={theme} onOpen={openUrl} onSince={() => setTab("since")} onFiles={() => setTab("files")} />
           ) : null}
           {tab === "summary" && (recapShown?.kind === "checking" || recapShown?.kind === "failed") ? <RecapStatus theme={theme} panel={recapShown} onRetry={retryRecap} /> : null}
-          {!draft && tab !== "files" && tab !== "github" ? (
-            drafting ? (
+          {noDraft && tab !== "files" && tab !== "github" ? (
+            noDraft.kind === "drafting" ? (
               <View style={{ gap: 10, alignItems: "flex-start", backgroundColor: theme.colors.surface1, borderRadius: 10, padding: 14 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
                   <ActivityIndicator color={theme.colors.foregroundMuted} />
-                  <Text style={{ color: theme.colors.foreground, fontSize: 14, fontWeight: "600" }}>{run.state === "queued" ? "Waiting for a free slot" : "The reviewer is drafting this review"}</Text>
+                  <Text style={{ color: theme.colors.foreground, fontSize: 14, fontWeight: "600" }}>{noDraft.title}</Text>
                 </View>
                 <Text style={muted}>
                   The summary, verdict and comments appear here when the draft is saved{run.state === "running" ? ` (started ${agoText(run.updatedAt)})` : ""}. Read the Files and the GitHub tab in the meantime.
                 </Text>
                 <View style={{ flexDirection: "row", gap: 8 }}>
                   <Chip theme={theme} label="Files" style={small} textStyle={{ fontSize: 12 }} onPress={() => setTab("files")} />
-                  {run.agentId && navigation ? <Chip theme={theme} label="Watch the reviewer" style={small} textStyle={{ fontSize: 12 }} onPress={() => openReviewerChat(navigation, { ...run, agentId: run.agentId! }, layout.compact)} /> : null}
+                  {run.agentId && navigation ? <Chip theme={theme} label="Watch the reviewer" style={small} textStyle={{ fontSize: 12 }} onPress={() => openReviewerChat(navigation, onHost({ ...run, agentId: run.agentId! }), layout.compact)} /> : null}
                 </View>
               </View>
             ) : (
-              <Text style={muted}>No review draft for this run yet{run.reason ? ` (${run.reason})` : ""}.</Text>
+              <View style={{ gap: 10, alignItems: "flex-start" }}>
+                <Text style={muted}>{noDraft.text}</Text>
+                <Chip theme={theme} active label={busy === "redraft" ? "Rerunning…" : "Rerun"} disabled={Boolean(busy)} onPress={() => void rerun("Rerunning the review. It appears in the Inbox when it's ready.")} />
+              </View>
             )
           ) : null}
 

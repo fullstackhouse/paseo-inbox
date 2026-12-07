@@ -1,6 +1,6 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRpc } from "./rpc";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, ScrollView, Text, View } from "react-native";
@@ -14,7 +14,7 @@ import { FileDiff, type DiffActions } from "./FileDiff";
 import { GitHubTab } from "./GitHubTab";
 import { Markdown } from "./Markdown";
 import { ActionBar, IconButton, PaneTabs } from "./paneControls";
-import { useOpenUrl } from "./openUrl";
+import { openUrl } from "./openUrl";
 import { usePrTabTitle } from "./prTabTitle";
 import { useReloadWhenPrMoves } from "./useReloadWhenPrMoves";
 import { agoText, Chip } from "./ui";
@@ -47,7 +47,6 @@ export function PrPreview(props: {
 }) {
   const { theme, compact, prRef, prLabel } = props;
   const load = useRpc(previewPr);
-  const openUrl = useOpenUrl();
   const [preview, setPreview] = useState<Preview | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("description");

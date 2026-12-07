@@ -4,7 +4,8 @@ import { Icon, Modal, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PanResponder, Pressable, Text, View, type ViewStyle } from "react-native";
 import { clampQueueWidth, isPutOff, splitTabs, type SplitTab } from "../shared/deck";
-import { drafted, isMine, opensReview, type InboxView, type Pr, type Run } from "../shared/inbox";
+import { chatFor, drafted, isMine, opensReview, type InboxView, type Pr, type Run } from "../shared/inbox";
+import { untag } from "../shared/hosts";
 import { prRefLabel } from "../shared/pane";
 import type { Verdict } from "../shared/review";
 import { useDeckActions, useDeckState } from "./deckActions";
@@ -14,10 +15,10 @@ import { useRunMoves } from "./InboxDeck";
 import { rememberedQueueWidth, rememberQueueWidth } from "./queueWidth";
 import { VerdictPill } from "./ReviewBrief";
 import { ReviewScreen } from "./ReviewScreen";
-import { ago, Pill } from "./ui";
-import { useInbox } from "./useInbox";
+import { ago, HostTag, Pill } from "./ui";
+import { useAllInboxes } from "./hosts";
+import { HostScopeProvider } from "./rpc";
 import { useScreenKeys } from "./useScreenKeys";
-import { useSnoozedWorkspaceIds } from "./workspaces";
 
 /** Every key the split view answers to, for the "?" sheet. */
 const SHORTCUTS: { keys: string[]; what: string }[] = [
@@ -42,8 +43,7 @@ const TABS: { id: SplitTab; label: string }[] = [
  */
 export function InboxSplit(props: PluginScreenProps & { onShowList(): void }) {
   const { theme, navigation, layout, onShowList } = props;
-  const { view, error } = useInbox();
-  const snoozed = useSnoozedWorkspaceIds();
+  const { view, error, snoozed, shown, hostCount, labelOf } = useAllInboxes(props.host.id);
   const deck = useDeckState();
   const actions = useDeckActions();
   const [tab, setTab] = useState<SplitTab>("decide");
@@ -150,7 +150,7 @@ export function InboxSplit(props: PluginScreenProps & { onShowList(): void }) {
             <Text style={[styles.muted, { padding: 16 }]}>{tab === "decide" ? "Nothing to decide" : "Nothing here"}</Text>
           ) : (
             rows.map((run) => (
-              <QueueRow key={run.id} run={run} decide={tab === "decide"} view={view!} theme={theme} styles={styles} selected={run === selected} putOff={isPutOff(run, deck.overrides)} revealPass={run === selected ? revealPass : 0} onPress={() => select(run)} />
+              <QueueRow key={run.id} run={run} decide={tab === "decide"} view={view!} hostLabel={hostCount > 1 ? labelOf(run.id) : null} theme={theme} styles={styles} selected={run === selected} putOff={isPutOff(run, deck.overrides)} inReview={chatFor(run, view!.runs, shown) !== null} revealPass={run === selected ? revealPass : 0} onPress={() => select(run)} />
             ))
           )}
         </ScrollView>
@@ -164,15 +164,18 @@ export function InboxSplit(props: PluginScreenProps & { onShowList(): void }) {
       />
       <View style={{ flex: 1, minWidth: 0 }}>
         {showsReview ? (
-          <ReviewScreen
-            key={selected.id}
-            theme={theme}
-            host={props.host}
-            layout={props.layout}
-            navigation={navigation}
-            params={{ runId: selected.id }}
-            split={deciding ? { onPost: post, onLater: later, askSignal, postSignal } : undefined}
-          />
+          // A run from another host shows that host's review: its calls go there, under the id it knows.
+          <HostScopeProvider serverId={untag(selected.id).serverId}>
+            <ReviewScreen
+              key={selected.id}
+              theme={theme}
+              host={props.host}
+              layout={props.layout}
+              navigation={navigation}
+              params={{ runId: untag(selected.id).id }}
+              split={deciding ? { onPost: post, onLater: later, askSignal, postSignal } : undefined}
+            />
+          </HostScopeProvider>
         ) : selected && view ? (
           <View style={styles.empty}>
             {view.items[selected.itemKey]?.pr ? <AuthorLine theme={theme} pr={view.items[selected.itemKey]!.pr} at={selected.createdAt ?? selected.updatedAt} /> : null}
@@ -233,7 +236,8 @@ function Button({ theme, label, onPress, primary }: { theme: PluginTheme; label:
   );
 }
 
-function QueueRow({ run, decide, view, theme, styles, selected, putOff, revealPass, onPress }: { run: Run; decide: boolean; view: InboxView; theme: PluginTheme; styles: SplitStyles; selected: boolean; putOff: boolean; revealPass: number; onPress(): void }) {
+/** `inReview`: a chat about its PR is in the sidebar, as the list's In review section has it. */
+function QueueRow({ run, decide, view, hostLabel, theme, styles, selected, putOff, inReview, revealPass, onPress }: { run: Run; decide: boolean; view: InboxView; hostLabel: string | null; theme: PluginTheme; styles: SplitStyles; selected: boolean; putOff: boolean; inReview: boolean; revealPass: number; onPress(): void }) {
   const ref = useRef<View>(null);
   const reveal = useRevealInScroll();
   useEffect(() => {
@@ -250,6 +254,7 @@ function QueueRow({ run, decide, view, theme, styles, selected, putOff, revealPa
           {pr ? prRefLabel(pr) : run.itemKey}
           {pr && isMine(pr, view.me) ? "  ·  you" : ""}
         </Text>
+        {hostLabel ? <HostTag theme={theme} label={hostLabel} /> : null}
         <Text style={styles.muted}>{ago(run.createdAt ?? run.updatedAt)}</Text>
       </View>
       <Text style={styles.rowTitle} numberOfLines={2}>
@@ -258,6 +263,7 @@ function QueueRow({ run, decide, view, theme, styles, selected, putOff, revealPa
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         {/* To decide shows the verdict (nothing while none is known); the other tabs show the run's state. */}
         {verdict && Number.isFinite(confidence) ? <VerdictPill theme={theme} verdict={verdict} confidence={confidence} /> : decide ? null : <Pill theme={theme} color={theme.colors.foregroundMuted} outlined>{run.state.replace("-", " ")}</Pill>}
+        {inReview ? <Pill theme={theme} color={theme.colors.accent} outlined>in review</Pill> : null}
         {putOff ? <Pill theme={theme} color={theme.colors.foregroundMuted} outlined>later</Pill> : null}
         {pr ? <Text style={styles.muted}>{pr.additions + pr.deletions} lines</Text> : null}
       </View>

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { caughtUpLine, cardBrief, clampQueueWidth, failureText, deckQueue, DelayedPosts, inReviewCount, isPutOff, mainAction, newCommits, otherVerdicts, postingText, putOffCount, releasedSwipe, splitTabs } from "../shared/deck";
+import { caughtUpLine, cardBrief, clampQueueWidth, draftless, failureText, deckQueue, DelayedPosts, inReviewCount, isPutOff, mainAction, newCommits, otherVerdicts, postingText, putOffCount, releasedSwipe, splitTabs } from "../shared/deck";
 import { ReviewDraftSchema, type ReviewDraft } from "../shared/review";
 import { bulkPostable, chatFor, drafted, inboxSections, moveRun, ConfigSchema, DISMISSED, doneStatus, failureStatus, draftsReviews, explainedReason, globToRegExp, groupRuns, isMine, listedRuns, runsFor, whoseCounts, matchesQuery, mismatch, needsDecisionCount, opensReview, plan, prLink, renderPrompt, requeue, reviewPill, reviewRunFor, runId, runningDetail, setRun, startable, type Run } from "../shared/inbox";
 import { config, emptyState, later, NOW, pr } from "./fixtures";
@@ -612,6 +612,21 @@ describe("prLink", () => {
     for (const url of ["https://github.com/o/r", "https://github.com/o/r/pulls", "https://github.com/o/r/pull/12x", "https://gitlab.com/o/r/pull/1", "http://github.com/o/r/pull/1"]) {
       expect(prLink(url)).toBeNull();
     }
+  });
+});
+
+describe("draftless", () => {
+  it("shows the reviewer at work while a run is queued or running", () => {
+    expect(draftless({ state: "queued" })).toEqual({ kind: "drafting", title: "Waiting for a free slot" });
+    expect(draftless({ state: "running" })).toEqual({ kind: "drafting", title: "The reviewer is drafting this review" });
+  });
+
+  it("offers Rerun for a run the plugin lost track of when it restarted", () => {
+    expect(draftless({ state: "needs-decision", reason: "plugin restarted while it ran" })).toEqual({
+      kind: "missing",
+      text: "No review draft for this run (plugin restarted while it ran). Rerun to draft it.",
+    });
+    expect(draftless({ state: "failed" })).toEqual({ kind: "missing", text: "No review draft for this run. Rerun to draft it." });
   });
 });
 

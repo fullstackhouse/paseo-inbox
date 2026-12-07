@@ -1,20 +1,21 @@
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
-import { useRpc, useSettings } from "@getpaseo/plugin/client";
+import { useSettings } from "@getpaseo/plugin/client";
+import { useRpc } from "./rpc";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { addCheckout, addPr, bulkPostable, chatFor, doneStatus, drafted, failureStatus, findCheckout, type DoneTone, groupRuns, inboxSections, isMine, isUnconfigured, listedRuns, matchesQuery, SETTLED_STATES, whoseCounts, type Whose, opensReview, parsePrRef, runNow, runningDetail, skipRun, type Run, type SectionId } from "../shared/inbox";
 import { postReview } from "../shared/review";
 import { inboxSettings } from "../shared/settings";
 import { Avatar } from "./Avatar";
-import { openReviewerChat, openScreen } from "./nav";
-import { useOpenUrl } from "./openUrl";
+import { useAllInboxes } from "./hosts";
+import { openAgentChat, openReviewerChat, openScreen, setPluginNavigation } from "./nav";
+import { openUrl } from "./openUrl";
 import { VerdictPill } from "./ReviewBrief";
 import { REVIEW_SCREEN } from "./ReviewScreen";
-import { ago, agoText, Chip, MONO, Pill, verdictColor } from "./ui";
-import { useInbox } from "./useInbox";
+import { ago, agoText, Chip, HostTag, MONO, Pill, verdictColor } from "./ui";
+import { untag } from "../shared/hosts";
 import { InboxDeck } from "./InboxDeck";
 import { InboxSplit } from "./InboxSplit";
-import { useShownWorkspaceIds } from "./workspaces";
 
 export const INBOX_SCREEN = "inbox";
 
@@ -69,7 +70,11 @@ let wideView: "split" | "list" = "split";
 
 /** The Inbox screen: the cards on a phone, the split view on a wide window, or the list on either. */
 export function InboxScreen(props: PluginScreenProps) {
-  const { layout, params } = props;
+  const { layout, params, navigation } = props;
+  // A run from another host opens its review there.
+  useEffect(() => {
+    setPluginNavigation(navigation);
+  }, [navigation]);
   const [phone, setPhone] = useState(phoneView);
   const [wide, setWide] = useState(wideView);
   // ⌘K "Go through drafted reviews one card at a time", also on a screen already open.
@@ -84,21 +89,19 @@ export function InboxScreen(props: PluginScreenProps) {
     if (layout.compact) setPhone((phoneView = next));
     else setWide((wideView = next === "cards" ? "split" : "list"));
   };
-  if (layout.compact && phone === "cards") return <InboxDeck theme={props.theme} layout={layout} navigation={props.navigation} onShowList={() => show("list")} />;
+  if (layout.compact && phone === "cards") return <InboxDeck theme={props.theme} layout={layout} navigation={props.navigation} hostId={props.host.id} onShowList={() => show("list")} />;
   if (!layout.compact && wide === "split") return <InboxSplit {...props} onShowList={() => show("list")} />;
   return <InboxList {...props} onShowCards={() => show("cards")} />;
 }
 
-function InboxList({ theme, layout, navigation, onShowCards }: PluginScreenProps & { onShowCards(): void }) {
-  const { view, error, polling, refresh, pollNow } = useInbox();
-  const shownWorkspaces = useShownWorkspaceIds();
+function InboxList({ theme, layout, navigation, host, onShowCards }: PluginScreenProps & { onShowCards(): void }) {
+  const { view, error, polling, refresh, pollNow, hostCount, labelOf, shown: shownWorkspaces } = useAllInboxes(host.id);
   const rerun = useRpc(runNow);
   const dismiss = useRpc(skipRun);
   const add = useRpc(addPr);
   const find = useRpc(findCheckout);
   const addToFile = useRpc(addCheckout);
   const settings = useSettings(inboxSettings);
-  const openUrl = useOpenUrl();
   // Repo → a clone found on disk (null: none), for the runs waiting on a checkout.
   const [clones, setClones] = useState<Record<string, string | null>>({});
   const post = useRpc(postReview);
@@ -123,7 +126,7 @@ function InboxList({ theme, layout, navigation, onShowCards }: PluginScreenProps
   const sections = useMemo(() => inboxSections(groups, view?.runs ?? [], shownWorkspaces), [groups, view, shownWorkspaces]);
   const shown = sections.filter((section) => query || showSettled || !SETTLED_STATES.has(section.state));
   const hidden = groups.filter((group) => SETTLED_STATES.has(group.state)).reduce((sum, group) => sum + group.runs.length, 0);
-  const missing = useMemo(() => [...new Set((view?.runs ?? []).filter((run) => run.state === "no-checkout").map((run) => view?.items[run.itemKey]?.pr.repo).filter((repo): repo is string => Boolean(repo)))].sort().join(","), [view]);
+  const missing = useMemo(() => [...new Set((view?.runs ?? []).filter((run) => run.state === "no-checkout" && !untag(run.id).serverId).map((run) => view?.items[run.itemKey]?.pr.repo).filter((repo): repo is string => Boolean(repo)))].sort().join(","), [view]);
   useEffect(() => {
     if (!missing) return;
     let live = true;
@@ -214,22 +217,23 @@ function InboxList({ theme, layout, navigation, onShowCards }: PluginScreenProps
     const rowBusy = busy === key || Boolean(busy?.startsWith(`${key}:`));
     const open = () => {
       if (draft || opensReview(run, view)) openScreen({ screenId: REVIEW_SCREEN, params: { runId: run.id } });
-      else if (run.agentId && navigation) navigation.openAgent({ agentId: run.agentId });
+      else if (run.agentId && navigation) openAgentChat(navigation, run.agentId);
       else if (pr) openUrl(pr.url);
     };
     const tappable = Boolean(draft || opensReview(run, view) || (run.agentId && navigation) || pr);
-    const clone = run.state === "no-checkout" && pr ? clones[pr.repo] : undefined;
+    const remote = untag(run.id).serverId;
+    const clone = run.state === "no-checkout" && pr && !remote ? clones[pr.repo] : undefined;
     const running = run.state === "running";
     const ended = doneStatus(run);
     const failure = failureStatus(run);
-    const detail = draft ? (showsConfidence ? draft.detail.replace(/^\d+% · ?/, "") : draft.detail) : ended ? (ended.detail ?? run.rule) : running ? runningDetail(run, view) : clone ? `Found a clone at ${clone}` : run.state === "no-checkout" && pr ? `No clone of ${pr.repo} on this machine. Add one under Settings → Inbox → Repos on this machine.` : (run.reason ?? run.rule);
+    const detail = draft ? (showsConfidence ? draft.detail.replace(/^\d+% · ?/, "") : draft.detail) : ended ? (ended.detail ?? run.rule) : running ? runningDetail(run, view) : clone ? `Found a clone at ${clone}` : run.state === "no-checkout" && pr ? `No clone of ${pr.repo} on ${remote ? labelOf(run.id) : "this machine"}. Add one under Settings → Inbox → Repos on this machine${remote ? " there" : ""}.` : (run.reason ?? run.rule);
     const checked = picked.has(run.id);
     const chat = navigation ? chatFor(run, view?.runs ?? [], shownWorkspaces) : null;
     const openChat = () => {
       if (!chat || !navigation) return;
       // This row's review beside the chat, which may be an older run's.
       if (opensReview(run, view)) openReviewerChat(navigation, { id: run.id, agentId: chat.agentId, workspaceId: chat.workspaceId }, layout.compact);
-      else navigation.openAgent({ agentId: chat.agentId });
+      else openAgentChat(navigation, chat.agentId);
     };
     const canRun = run.state !== "running" && run.state !== "queued" && run.state !== "no-checkout";
     const canDismiss = run.state !== "running" && run.state !== "done";
@@ -267,6 +271,7 @@ function InboxList({ theme, layout, navigation, onShowCards }: PluginScreenProps
                   <Text style={{ color: theme.colors.statusSuccess }}>+{pr.additions}</Text> <Text style={{ color: theme.colors.statusDanger }}>−{pr.deletions}</Text>
                 </Text>
               ) : null}
+              {hostCount > 1 ? <HostTag theme={theme} label={labelOf(run.id)} /> : null}
               <Text style={{ ...muted, fontSize: 12 }}>{ago(run.updatedAt)}</Text>
             </View>
             <Text style={{ color: theme.colors.foreground, fontSize: 15, fontWeight: "500", lineHeight: 20 }} numberOfLines={2}>
