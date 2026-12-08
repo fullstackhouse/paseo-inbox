@@ -40,7 +40,8 @@ describe("reviewersOf", () => {
       ["you", "requested", false, false],
       ["billing", "requested", false, true],
     ]);
-    expect(reviewerSummary(reviewers)).toBe("1 approved · 1 changes · 1 commented · 3 waiting");
+    expect(reviewerSummary(reviewers)).toBe("1 approved · 1 change requested · 1 commented · 3 waiting");
+    expect(reviewerSummary([reviewers[0]!, { ...reviewers[0]!, name: "lee" }])).toBe("2 changes requested");
   });
 });
 

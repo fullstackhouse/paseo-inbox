@@ -96,9 +96,10 @@ export function queueBlockers(pr: Pick<Pr, "mergeState" | "checks">, reviewers: 
 /** "1 approved · 1 changes · 2 waiting"; empty parts drop out. */
 export function reviewerSummary(reviewers: Reviewer[]): string {
   const count = (states: ReviewerState[]) => reviewers.filter((reviewer) => states.includes(reviewer.state)).length;
+  const changes = count(["changes"]);
   const parts: [number, string][] = [
     [count(["approved"]), "approved"],
-    [count(["changes"]), "changes"],
+    [changes, changes === 1 ? "change requested" : "changes requested"],
     [count(["commented"]), "commented"],
     [count(["requested", "rerequested"]), "waiting"],
   ];
