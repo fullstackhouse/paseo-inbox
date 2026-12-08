@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeIds, mergeViews, rpcTarget, tag, untag, untagInput } from "../shared/hosts";
+import { AnswerOrder, mergeIds, mergeViews, rpcTarget, tag, untag, untagInput } from "../shared/hosts";
 import { chatFor, needsDecisionCount, type InboxView, type Run } from "../shared/inbox";
 
 const run = (id: string, extra: Partial<Run> = {}): Run => ({ id, itemKey: "acme/app#1", source: "s", rule: "review", version: "v1", state: "needs-decision", updatedAt: "2026-12-01T00:00:00Z", ...extra });
@@ -76,5 +76,47 @@ describe("mergeViews", () => {
   it("shows other hosts' runs when the rendering host's inbox hasn't answered yet", () => {
     const merged = mergeViews(null, [{ serverId: "w", label: "work-box", view: view([run("r1")]) }])!;
     expect(merged.runs.map((each) => each.id)).toEqual([tag("w", "r1")]);
+  });
+});
+
+describe("AnswerOrder", () => {
+  it("drops an answer that arrives after a later-asked one was used, per host", () => {
+    const order = new AnswerOrder();
+    const before = order.ask("");
+    const after = order.ask("");
+    const other = order.ask("work-box");
+    expect(after()).toBe(true);
+    expect(before()).toBe(false);
+    expect(other()).toBe(true);
+  });
+
+  it("uses answers that arrive in the order they were asked", () => {
+    const order = new AnswerOrder();
+    const first = order.ask("");
+    const second = order.ask("");
+    expect(first()).toBe(true);
+    expect(second()).toBe(true);
+  });
+
+  it("always uses a poll's answer, and drops a list asked while the poll ran", async () => {
+    const order = new AnswerOrder();
+    let finishPoll!: (view: string) => void;
+    let finishList!: (view: string) => void;
+    const poll = order.load("", () => new Promise<string>((resolve) => (finishPoll = resolve)), true);
+    const list = order.load("", () => new Promise<string>((resolve) => (finishList = resolve)));
+    finishPoll("polled");
+    expect(await poll).toBe("polled");
+    finishList("listed before the poll finished");
+    expect(await list).toBeUndefined();
+    expect(await order.load("", async () => "listed after")).toBe("listed after");
+  });
+
+  it("uses a poll's answer even when a list asked during it came back first", async () => {
+    const order = new AnswerOrder();
+    let finishPoll!: (view: string) => void;
+    const poll = order.load("", () => new Promise<string>((resolve) => (finishPoll = resolve)), true);
+    expect(await order.load("", async () => "listed")).toBe("listed");
+    finishPoll("polled");
+    expect(await poll).toBe("polled");
   });
 });

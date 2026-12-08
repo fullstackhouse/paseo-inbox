@@ -45,7 +45,7 @@ const TABS: { id: SplitTab; label: string }[] = [
 export function InboxSplit(props: PluginScreenProps & { onShowList(): void }) {
   const { theme, navigation, layout, onShowList } = props;
   const { view, error, snoozed, shown, hostCount, labelOf } = useAllInboxes(props.host.id);
-  const deck = useDeckState();
+  const deck = useDeckState(view?.runs);
   const actions = useDeckActions();
   const [tab, setTab] = useState<SplitTab>("decide");
   const [selectedId, setSelectedId] = useState<string | null>(null);

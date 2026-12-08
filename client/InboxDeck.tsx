@@ -45,7 +45,7 @@ export function useRunMoves(run: Run | undefined, view: InboxView | null, naviga
 export function InboxDeck({ theme, layout, navigation, hostId, onShowList }: { theme: PluginTheme; layout: PluginScreenProps["layout"]; navigation: Navigation; hostId: string; onShowList(): void }) {
   const { view, error, snoozed, shown, working, hostCount, labelOf } = useAllInboxes(hostId);
   const settings = useSettings(inboxSettings);
-  const deck = useDeckState();
+  const deck = useDeckState(view?.runs);
   const actions = useDeckActions();
   const [showPutOff, setShowPutOff] = useState(false);
   // A card swipe would otherwise open the app's sidebar or side panel on a phone.

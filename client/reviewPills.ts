@@ -4,7 +4,7 @@ import { getPrDetails, getReview, postReview, type PrFile, type Verdict } from "
 import { openReview } from "./nav";
 import { forgetReview } from "./reviewCache";
 import { makePostPopover, type PostStore, type PostTarget } from "./PostReviewPopover";
-import { publish, snapshot, subscribe } from "./useInbox";
+import { loadAndPublish, snapshot, subscribe } from "./useInbox";
 
 const POLL_MS = 15_000;
 
@@ -28,7 +28,7 @@ export function contributeReviewPills(client: PluginClientContext): () => void {
   const listeners = new Set<() => void>();
   // By PR and commit: a draft that can be posted is at the PR's head, so its files don't change.
   const files = new Map<string, Promise<readonly PrFile[]>>();
-  const refresh = () => client.rpc(listInbox, {}).then(publish);
+  const refresh = () => loadAndPublish(() => client.rpc(listInbox, {}));
 
   const store: PostStore = {
     targetFor: (agentId) => pills.get(agentId)?.target ?? undefined,

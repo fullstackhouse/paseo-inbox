@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { AnswerOrder } from "../shared/hosts";
 import { listInbox, pollNow, type InboxView } from "../shared/inbox";
 import { useHostScope, useRpc } from "./rpc";
 
@@ -16,6 +17,13 @@ export const subscribe = (listener: () => void) => {
 };
 export const snapshot = (host = "") => views.get(host) ?? null;
 
+const order = new AnswerOrder();
+/** Lists `host`'s inbox with `load` and publishes it, unless a list asked for later already came back (a poll always publishes). */
+export async function loadAndPublish(load: () => Promise<InboxView>, host = "", poll = false): Promise<void> {
+  const view = await order.load(host, load, poll);
+  if (view) publish(view, host);
+}
+
 /** The daemon's inbox view (the scope's host's, else the rendering host's), refreshed every `everyMs` and whenever any other caller refreshes it. */
 export function useInbox(everyMs = 15_000) {
   const host = useHostScope() ?? "";
@@ -27,7 +35,7 @@ export function useInbox(everyMs = 15_000) {
 
   const refresh = useCallback(async () => {
     try {
-      publish(await list({}), host);
+      await loadAndPublish(() => list({}), host);
       setError(null);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
@@ -37,7 +45,7 @@ export function useInbox(everyMs = 15_000) {
   const pollNowAndRefresh = useCallback(async () => {
     setPolling(true);
     try {
-      publish(await poll({}), host);
+      await loadAndPublish(() => poll({}), host, true);
       setError(null);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
