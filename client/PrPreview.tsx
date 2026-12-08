@@ -13,7 +13,7 @@ import { BranchLine, COLUMN_MIN_WIDTH, PeopleColumn, PrStateIcon, type StatusPro
 import { FileDiff, type DiffActions } from "./FileDiff";
 import { GitHubTab } from "./GitHubTab";
 import { Markdown } from "./Markdown";
-import { ActionBar, IconButton, PaneTabs } from "./paneControls";
+import { ActionBar, CopyLinkButton, IconButton, PaneTabs } from "./paneControls";
 import { openUrl } from "./openUrl";
 import { usePrTabTitle } from "./prTabTitle";
 import { useReloadWhenPrMoves } from "./useReloadWhenPrMoves";
@@ -143,6 +143,7 @@ export function PrPreview(props: {
                 </>
               ) : null}
             </Text>
+            {preview ? <CopyLinkButton theme={theme} url={preview.url} /> : null}
             {preview ? <IconButton theme={theme} icon="ExternalLink" label="Open on GitHub" onPress={() => openUrl(preview.url)} /> : null}
           </View>
           <Text style={{ color: theme.colors.foreground, fontSize: compact ? 18 : 22, fontWeight: "700", lineHeight: compact ? 24 : 28 }}>

@@ -1,5 +1,6 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import { Icon } from "@getpaseo/plugin/client/ui";
+import { copyText, Icon, useToast } from "@getpaseo/plugin/client/ui";
+import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { tip } from "./hostUi";
 
@@ -10,6 +11,23 @@ export function IconButton({ theme, icon, label, onPress }: { theme: PluginTheme
       <Icon name={icon} size={16} color={theme.colors.foregroundMuted} />
     </Pressable>
   );
+}
+
+/** Copies the PR's link; the icon turns into a check for a moment, a failure says why in a toast. */
+export function CopyLinkButton({ theme, url }: { theme: PluginTheme; url: string }) {
+  const toast = useToast();
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  const copy = () =>
+    copyText(url).then(
+      () => setCopied(true),
+      (error: unknown) => toast.error(`Couldn't copy the link: ${error instanceof Error ? error.message : String(error)}`),
+    );
+  return <IconButton theme={theme} icon={copied ? "Check" : "Link"} label={copied ? "Copied" : "Copy PR link"} onPress={() => void copy()} />;
 }
 
 /**
