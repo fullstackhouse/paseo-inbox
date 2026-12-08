@@ -2,7 +2,7 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { useState, type ReactNode } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { reviewerSummary, type Reviewer, type ReviewerState, type StatusChip, type Tone } from "../shared/prFacts";
+import { reviewerSummary, type Blocker, type Reviewer, type ReviewerState, type StatusChip, type Tone } from "../shared/prFacts";
 import type { PrUpstream } from "../shared/upstream";
 import { Avatar } from "./Avatar";
 import { tip } from "./hostUi";
@@ -127,9 +127,9 @@ export function StatusRow(props: {
   );
 }
 
-/** Overlapping avatars, each with its state badge; past five the rest collapse into "+N". */
-export function ReviewerStack({ theme, reviewers, me, size = 24 }: { theme: PluginTheme; reviewers: Reviewer[]; me?: string | null; size?: 20 | 24 }) {
-  const shown = reviewers.slice(0, STACK_MAX);
+/** Overlapping avatars, each with its state badge; past `max` (five) the rest collapse into "+N". */
+export function ReviewerStack({ theme, reviewers, me, size = 24, max = STACK_MAX }: { theme: PluginTheme; reviewers: Reviewer[]; me?: string | null; size?: 20 | 24; max?: number }) {
+  const shown = reviewers.slice(0, max);
   const rest = reviewers.length - shown.length;
   return (
     <View style={{ flexDirection: "row", alignItems: "center" }}>
@@ -245,6 +245,22 @@ function Skeleton({ theme, width }: { theme: PluginTheme; width: number }) {
 
 /** What the status row shows; the column draws the same facts as its Status and Checks sections. */
 export type StatusProps = { chips: StatusChip[]; onOpen(chip: StatusChip): void; previews?: ReactNode; failedAt?: string | null; onRetry?(): void };
+
+const BLOCKER_ICON: Record<Blocker["id"], string> = { conflicts: "TriangleAlert", checks: "CircleX", changes: "Info" };
+
+/** The queue row's blockers: one red icon each, its words on hover and for screen readers. */
+export function BlockerIcons({ theme, blockers }: { theme: PluginTheme; blockers: Blocker[] }) {
+  if (!blockers.length) return null;
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+      {blockers.map((blocker) => (
+        <View key={blocker.id} accessible accessibilityLabel={blocker.label} {...tip(blocker.label)}>
+          <Icon name={BLOCKER_ICON[blocker.id]} size={14} color={theme.colors.statusDanger} />
+        </View>
+      ))}
+    </View>
+  );
+}
 
 const CHIP_ICON: Record<StatusChip["id"], (tone: Tone) => string> = {
   state: (tone) => (tone === "success" ? "Check" : tone === "danger" ? "X" : "Circle"),

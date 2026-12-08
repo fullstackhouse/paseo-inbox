@@ -380,6 +380,12 @@ describe("GithubSource", () => {
       { __typename: "Team", name: "devs", slug: "acme/devs" },
       { __typename: "User", login: "dawid" },
     ],
+    latestReviews: [
+      { author: { login: "kim" }, state: "CHANGES_REQUESTED", submittedAt: "2026-11-03T09:00:00Z", commit: { oid: "old" } },
+      { author: null, state: "COMMENTED", submittedAt: "2026-11-03T10:00:00Z" },
+    ],
+    mergeStateStatus: "BEHIND",
+    mergeable: "CONFLICTING",
   };
 
   it("maps a search to PRs and fetches details only when the PR changed", async () => {
@@ -405,6 +411,8 @@ describe("GithubSource", () => {
       deletions: 1,
       updatedAt: "2026-11-04T10:00:00Z",
       reviewRequests: { users: ["dawid"], teams: ["acme/devs"] },
+      reviews: [{ author: "kim", state: "CHANGES_REQUESTED", at: "2026-11-03T09:00:00Z", commit: "old" }],
+      mergeState: "conflicts",
     });
     expect(run.mock.calls[0]![0].slice(0, 4)).toEqual([
       "search",
@@ -417,6 +425,23 @@ describe("GithubSource", () => {
     updatedAt = "2026-11-04T11:00:00Z";
     await source.search("is:open label:needs-qa");
     expect(run).toHaveBeenCalledTimes(5);
+  });
+
+  it("reads details again on the next poll while GitHub is still computing the merge state", async () => {
+    const answers = [
+      { ...details, mergeStateStatus: "UNKNOWN", mergeable: "UNKNOWN" },
+      { ...details, mergeStateStatus: "DIRTY", mergeable: "CONFLICTING" },
+    ];
+    const run = vi.fn(async (args: string[]) =>
+      JSON.stringify(args[0] === "search" ? [hit("2026-11-04T10:00:00Z")] : answers.shift()),
+    );
+    const source = new GithubSource(run);
+    const [first] = await source.search("is:open");
+    expect(first!.mergeState).toBe("unknown");
+    const [second] = await source.search("is:open");
+    expect(second!.mergeState).toBe("conflicts");
+    await source.search("is:open");
+    expect(run.mock.calls.filter(([args]) => args[0] === "pr")).toHaveLength(2);
   });
 });
 

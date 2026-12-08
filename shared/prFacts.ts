@@ -1,3 +1,4 @@
+import type { Pr } from "./inbox";
 import type { PrUpstream } from "./upstream";
 
 /** The bot Notion's GitHub integration comments as, with a link to the task the PR belongs to. */
@@ -36,9 +37,11 @@ export type Reviewer = { name: string; team: boolean; state: ReviewerState; at?:
  * Asked again after reviewing is "rerequested". The author's own replies don't make them a reviewer.
  * `stale`: the review was written at an older head.
  */
-export function reviewersOf(upstream: Pick<PrUpstream, "reviews" | "headSha" | "facts">, author: string): Reviewer[] {
-  const latest = new Map<string, PrUpstream["reviews"][number]>();
-  const decisive = new Map<string, PrUpstream["reviews"][number]>();
+type ReviewFact = { author: string; state: string; at: string; commit?: string };
+
+export function reviewersOf(upstream: { reviews: readonly ReviewFact[]; headSha: string; facts?: { requested: NonNullable<PrUpstream["facts"]>["requested"] } | null }, author: string): Reviewer[] {
+  const latest = new Map<string, ReviewFact>();
+  const decisive = new Map<string, ReviewFact>();
   for (const review of [...upstream.reviews].sort((a, b) => a.at.localeCompare(b.at))) {
     if (review.author === author) continue;
     latest.set(review.author, review);
@@ -63,6 +66,31 @@ export function reviewersOf(upstream: Pick<PrUpstream, "reviews" | "headSha" | "
       out.push({ name: request.name, team: request.kind === "team", state: "requested", stale: false });
   const order: ReviewerState[] = ["changes", "approved", "commented", "rerequested", "requested"];
   return out.sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state));
+}
+
+/**
+ * The queue row's reviewers, from the poller's details: the same states as the opened PR. Empty on items
+ * saved before the poller read reviews, so the row draws without a stack until the PR next changes.
+ */
+export function queueReviewers(pr: Pick<Pr, "reviews" | "headSha" | "reviewRequests" | "author">): Reviewer[] {
+  if (!pr.reviews) return [];
+  const requested = [
+    ...pr.reviewRequests.users.map((name) => ({ kind: "user" as const, name })),
+    ...pr.reviewRequests.teams.map((name) => ({ kind: "team" as const, name })),
+  ];
+  return reviewersOf({ reviews: pr.reviews, headSha: pr.headSha, facts: { requested } }, pr.author);
+}
+
+export type Blocker = { id: "conflicts" | "checks" | "changes"; label: string };
+
+/** What stops the PR merging, one entry each, for the queue row's icons: conflicts, failing checks, changes requested by someone other than you. */
+export function queueBlockers(pr: Pick<Pr, "mergeState" | "checks">, reviewers: Reviewer[], me: string | null | undefined): Blocker[] {
+  const blockers: Blocker[] = [];
+  if (pr.mergeState === "conflicts") blockers.push({ id: "conflicts", label: "Merge conflicts" });
+  if (pr.checks === "failing") blockers.push({ id: "checks", label: "Checks failing" });
+  const others = reviewers.filter((reviewer) => reviewer.state === "changes" && reviewer.name.toLowerCase() !== me?.toLowerCase());
+  if (others.length) blockers.push({ id: "changes", label: `Changes requested by ${others.map((reviewer) => reviewer.name).join(", ")}` });
+  return blockers;
 }
 
 /** "1 approved · 1 changes · 2 waiting"; empty parts drop out. */

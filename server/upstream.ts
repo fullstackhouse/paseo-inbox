@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { latestRuns } from "../shared/checks";
 import { trackerTasks } from "../shared/prFacts";
-import { deployEntries, type DeployEntry, type PrUpstream } from "../shared/upstream";
+import { deployEntries, mergeStateOf, type DeployEntry, type PrUpstream } from "../shared/upstream";
 import { gh, type Gh } from "./github";
 
 const Actor = z.object({ login: z.string() }).nullable();
@@ -270,20 +270,12 @@ const PrView = z.object({
     .default([]),
 });
 
-const MERGE_STATES = ["clean", "behind", "blocked", "unstable", "draft"] as const;
-
 function factsOf(view: z.infer<typeof PrView>, repo: string, comments: PrUpstream["comments"]): NonNullable<PrUpstream["facts"]> {
   const decision = view.reviewDecision?.toLowerCase();
-  const merge = view.mergeStateStatus?.toLowerCase();
   return {
     baseRef: view.baseRefName,
     reviewDecision: decision === "approved" || decision === "changes_requested" || decision === "review_required" ? decision : null,
-    mergeState:
-      view.mergeable === "CONFLICTING" || merge === "dirty"
-        ? "conflicts"
-        : (MERGE_STATES as readonly string[]).includes(merge ?? "")
-          ? (merge as (typeof MERGE_STATES)[number])
-          : "unknown",
+    mergeState: mergeStateOf(view.mergeStateStatus, view.mergeable),
     requested: view.reviewRequests.flatMap((request): NonNullable<PrUpstream["facts"]>["requested"] =>
       request.login
         ? [{ kind: "user" as const, name: request.login }]
