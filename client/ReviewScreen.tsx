@@ -46,7 +46,7 @@ import { recapPanel, reviewRecap, type Recap, type RecapLoad } from "../shared/r
 import { cardBrief, draftless, staleText, verdictWords } from "../shared/deck";
 import { commentsLine, prRefLabel, reviewTabs, type ReviewTab } from "../shared/pane";
 import { Avatar } from "./Avatar";
-import { IconButton, PaneTabs } from "./paneControls";
+import { CopyLinkButton, IconButton, PaneTabs } from "./paneControls";
 import { ActionMenu, tip, type MenuEntry } from "./hostUi";
 import { useDeckActions } from "./deckActions";
 import { BriefBand } from "./ReviewBrief";
@@ -813,6 +813,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
                 <Chip theme={theme} label="›" accessibilityLabel="Next review" disabled={position < 0 || position >= queue.length - 1} onPress={() => goTo(1)} />
               </>
             ) : null}
+            <CopyLinkButton theme={theme} url={pr.url} />
             <IconButton theme={theme} icon="ExternalLink" label={`Open on GitHub${key("O")}`} onPress={() => openUrl(pr.url)} />
             {run.agentId && navigation ? <IconButton theme={theme} icon="MessageSquare" label="Reviewer chat" onPress={() => openReviewerChat(navigation, onHost({ ...run, agentId: run.agentId! }), layout.compact)} /> : null}
           </View>
