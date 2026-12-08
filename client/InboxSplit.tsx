@@ -7,12 +7,14 @@ import { clampQueueWidth, isPutOff, splitTabs, type SplitTab } from "../shared/d
 import { chatFor, drafted, isMine, opensReview, type InboxView, type Pr, type Run } from "../shared/inbox";
 import { untag } from "../shared/hosts";
 import { prRefLabel } from "../shared/pane";
+import { queueBlockers, queueReviewers } from "../shared/prFacts";
 import type { Verdict } from "../shared/review";
 import { useDeckActions, useDeckState } from "./deckActions";
 import { Avatar } from "./Avatar";
 import { tip, useRevealInScroll } from "./hostUi";
 import { useRunMoves } from "./InboxDeck";
 import { rememberedQueueWidth, rememberQueueWidth } from "./queueWidth";
+import { BlockerIcons, ReviewerStack } from "./PrFacts";
 import { VerdictPill } from "./ReviewBrief";
 import { ReviewScreen } from "./ReviewScreen";
 import { ago, HostTag, Pill } from "./ui";
@@ -256,6 +258,8 @@ function QueueRow({ run, decide, view, hostLabel, theme, styles, selected, putOf
   const pr = view.items[run.itemKey]?.pr;
   const verdict = view.postable?.[run.id];
   const confidence = drafted(run)?.confidence ?? NaN;
+  const reviewers = useMemo(() => (pr ? queueReviewers(pr) : []), [pr]);
+  const blockers = pr ? queueBlockers(pr, reviewers, view.me) : [];
   return (
     <Pressable ref={ref} accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress} style={[styles.row, selected && styles.rowSelected]}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -276,6 +280,8 @@ function QueueRow({ run, decide, view, hostLabel, theme, styles, selected, putOf
         {inReview ? <Pill theme={theme} color={theme.colors.accent} outlined>in review</Pill> : null}
         {putOff ? <Pill theme={theme} color={theme.colors.foregroundMuted} outlined>later</Pill> : null}
         {pr ? <Text style={styles.muted}>{pr.additions + pr.deletions} lines</Text> : null}
+        {reviewers.length ? <ReviewerStack theme={theme} reviewers={reviewers} me={view.me} size={20} max={3} /> : null}
+        <BlockerIcons theme={theme} blockers={blockers} />
       </View>
     </Pressable>
   );

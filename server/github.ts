@@ -3,6 +3,7 @@ import { promisify } from "node:util";
 import { z } from "zod";
 import { latestRuns, runIdOf } from "../shared/checks";
 import { parsePrRef, prKey, type Checks, type Pr, type PrOutcome } from "../shared/inbox";
+import { mergeStateOf } from "../shared/upstream";
 import { unifiedPatch } from "../shared/linediff";
 
 export { parsePrRef };
@@ -46,6 +47,11 @@ const DetailsSchema = z.object({
   additions: z.number().nullish(),
   deletions: z.number().nullish(),
   reviewRequests: z.array(z.object({ __typename: z.string(), login: z.string().nullish(), slug: z.string().nullish() })).nullish(),
+  latestReviews: z
+    .array(z.object({ author: z.object({ login: z.string() }).nullish(), state: z.string(), submittedAt: z.string().nullish(), commit: z.object({ oid: z.string() }).nullish() }))
+    .nullish(),
+  mergeStateStatus: z.string().nullish(),
+  mergeable: z.string().nullish(),
 });
 
 const FAILED = new Set(["FAILURE", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE", "ERROR"]);
@@ -117,7 +123,7 @@ export class GithubSource {
   private async details(hit: SearchHit): Promise<Pr> {
     const cached = this.cache.get(hit.url);
     if (cached?.updatedAt === hit.updatedAt) return cached.pr;
-    const out = await this.run(["pr", "view", hit.url, "--json", "headRefOid,files,statusCheckRollup,additions,deletions,reviewRequests"]);
+    const out = await this.run(["pr", "view", hit.url, "--json", "headRefOid,files,statusCheckRollup,additions,deletions,reviewRequests,latestReviews,mergeStateStatus,mergeable"]);
     const details = DetailsSchema.parse(JSON.parse(out));
     const repo = hit.repository.nameWithOwner;
     const pr: Pr = {
@@ -136,6 +142,10 @@ export class GithubSource {
       deletions: details.deletions ?? 0,
       updatedAt: hit.updatedAt,
       reviewRequests: requestsOf(details.reviewRequests ?? []),
+      reviews: (details.latestReviews ?? []).flatMap((review) =>
+        review.author ? [{ author: review.author.login, state: review.state, at: review.submittedAt ?? "", ...(review.commit ? { commit: review.commit.oid } : {}) }] : [],
+      ),
+      mergeState: mergeStateOf(details.mergeStateStatus, details.mergeable),
     };
     this.cache.set(hit.url, { updatedAt: hit.updatedAt, pr });
     return pr;

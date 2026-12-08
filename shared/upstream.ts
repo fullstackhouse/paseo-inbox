@@ -1,6 +1,18 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 
+export const MergeStateSchema = z.enum(["clean", "conflicts", "behind", "blocked", "unstable", "draft", "unknown"]);
+export type MergeState = z.infer<typeof MergeStateSchema>;
+
+const MERGE_STATES = ["clean", "behind", "blocked", "unstable", "draft"] as const;
+
+/** GitHub's `mergeStateStatus`, lower-cased; `conflicts` also when `mergeable` is CONFLICTING. */
+export function mergeStateOf(status: string | null | undefined, mergeable?: string | null): MergeState {
+  const merge = status?.toLowerCase();
+  if (mergeable === "CONFLICTING" || merge === "dirty") return "conflicts";
+  return (MERGE_STATES as readonly string[]).includes(merge ?? "") ? (merge as (typeof MERGE_STATES)[number]) : "unknown";
+}
+
 const CommentSchema = z.object({
   id: z.string(),
   author: z.string(),
@@ -30,8 +42,7 @@ export const PrUpstreamSchema = z.object({
     .object({
       baseRef: z.string(),
       reviewDecision: z.enum(["approved", "changes_requested", "review_required"]).nullable(),
-      /** GitHub's `mergeStateStatus`, lower-cased; `conflicts` also when `mergeable` is CONFLICTING. */
-      mergeState: z.enum(["clean", "conflicts", "behind", "blocked", "unstable", "draft", "unknown"]),
+      mergeState: MergeStateSchema,
       requested: z.array(z.object({ kind: z.enum(["user", "team"]), name: z.string() })),
       assignees: z.array(z.string()),
       labels: z.array(z.object({ name: z.string(), color: z.string() })),

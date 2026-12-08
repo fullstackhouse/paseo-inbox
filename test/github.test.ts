@@ -380,6 +380,12 @@ describe("GithubSource", () => {
       { __typename: "Team", name: "devs", slug: "acme/devs" },
       { __typename: "User", login: "dawid" },
     ],
+    latestReviews: [
+      { author: { login: "kim" }, state: "CHANGES_REQUESTED", submittedAt: "2026-11-03T09:00:00Z", commit: { oid: "old" } },
+      { author: null, state: "COMMENTED", submittedAt: "2026-11-03T10:00:00Z" },
+    ],
+    mergeStateStatus: "BEHIND",
+    mergeable: "CONFLICTING",
   };
 
   it("maps a search to PRs and fetches details only when the PR changed", async () => {
@@ -405,6 +411,8 @@ describe("GithubSource", () => {
       deletions: 1,
       updatedAt: "2026-11-04T10:00:00Z",
       reviewRequests: { users: ["dawid"], teams: ["acme/devs"] },
+      reviews: [{ author: "kim", state: "CHANGES_REQUESTED", at: "2026-11-03T09:00:00Z", commit: "old" }],
+      mergeState: "conflicts",
     });
     expect(run.mock.calls[0]![0].slice(0, 4)).toEqual([
       "search",

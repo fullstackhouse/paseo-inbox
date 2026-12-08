@@ -1,6 +1,7 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 import { REVIEW_TOOL, VerdictSchema, type Verdict } from "./review";
+import { MergeStateSchema } from "./upstream";
 
 // ---------- Config (~/.paseo/inbox.json) ----------
 
@@ -93,6 +94,10 @@ export const PrSchema = z.object({
   updatedAt: z.string().default(""),
   /** Pending review requests: user logins and `org/team` slugs. */
   reviewRequests: z.object({ users: z.array(z.string()), teams: z.array(z.string()) }).default({ users: [], teams: [] }),
+  /** Each reviewer's latest review, for the queue row's reviewer stack. Absent on items saved before it. */
+  reviews: z.array(z.object({ author: z.string(), state: z.string(), at: z.string(), commit: z.string().optional() })).optional(),
+  /** Whether it can merge, for the queue row's blockers. Absent on items saved before it. */
+  mergeState: MergeStateSchema.optional(),
 });
 export type Pr = z.infer<typeof PrSchema>;
 

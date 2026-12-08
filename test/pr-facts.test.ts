@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { reviewersOf, reviewerSummary, statusChips, trackerTasks } from "../shared/prFacts";
+import { queueBlockers, queueReviewers, reviewersOf, reviewerSummary, statusChips, trackerTasks } from "../shared/prFacts";
 import type { PrUpstream } from "../shared/upstream";
 
 const review = (author: string, state: string, at: string, commit = "head") => ({ id: at, author, state, body: "", url: "", at, commit });
@@ -90,5 +90,35 @@ describe("trackerTasks", () => {
         comment("someone", '<a href="https://app.notion.com/p/b">Not linked by Notion</a>'),
       ]),
     ).toEqual([{ kind: "task", url: "https://app.notion.com/p/a", label: "Task A" }]);
+  });
+});
+
+describe("queue row facts", () => {
+  const pr = {
+    author: "author",
+    headSha: "head",
+    checks: "failing" as const,
+    mergeState: "conflicts" as const,
+    reviewRequests: { users: ["you"], teams: ["acme/devs"] },
+    reviews: [review("tbrandt", "CHANGES_REQUESTED", "2026-11-01T10:00:00Z", "old"), review("kim", "APPROVED", "2026-11-01T11:00:00Z")],
+  };
+
+  it("draws the same reviewer states as the opened PR, requests included", () => {
+    expect(queueReviewers(pr).map(({ name, state, stale, team }) => [name, state, stale, team])).toEqual([
+      ["tbrandt", "changes", true, false],
+      ["kim", "approved", false, false],
+      ["you", "requested", false, false],
+      ["acme/devs", "requested", false, true],
+    ]);
+  });
+
+  it("has no stack for an item saved before the poller read reviews", () => {
+    expect(queueReviewers({ ...pr, reviews: undefined })).toEqual([]);
+  });
+
+  it("lists conflicts, failing checks and changes requested by someone else; your own request is not a blocker", () => {
+    const reviewers = queueReviewers(pr);
+    expect(queueBlockers(pr, reviewers, "you").map((blocker) => blocker.label)).toEqual(["Merge conflicts", "Checks failing", "Changes requested by tbrandt"]);
+    expect(queueBlockers({ checks: "passing", mergeState: "behind" }, reviewers, "TBrandt")).toEqual([]);
   });
 });
