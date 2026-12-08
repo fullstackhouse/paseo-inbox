@@ -53,7 +53,14 @@ const FAILED = new Set(["FAILURE", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", 
 /** One word for a PR's checks: any failure wins, then anything unfinished. Jobs a newer run replaced don't count. */
 export function summarizeChecks(all: readonly z.infer<typeof CheckSchema>[]): Checks {
   if (!all.length) return "none";
-  const checks = latestRuns(all, (check) => ({ workflow: check.workflowName || null, name: check.name ?? "", run: runIdOf(check.detailsUrl) }));
+  const checks = latestRuns(all, (check) => ({
+    workflow: check.workflowName || null,
+    // `gh pr view` doesn't say which event started a run, so only a cancelled job counts as replaced.
+    event: null,
+    name: check.name ?? "",
+    run: runIdOf(check.detailsUrl),
+    cancelled: check.conclusion === "CANCELLED",
+  }));
   if (checks.some((check) => FAILED.has(check.conclusion ?? "") || FAILED.has(check.state ?? ""))) return "failing";
   if (checks.some((check) => (check.status && check.status !== "COMPLETED") || check.state === "PENDING" || check.state === "EXPECTED")) return "pending";
   return "passing";
