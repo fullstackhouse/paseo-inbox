@@ -62,6 +62,22 @@ describe("plan", () => {
     ]);
   });
 
+  it("leaves a review the human took over for its chat to follow, and queues nothing at the new head", () => {
+    let state = plan({ config: config(), results: { review: [pr()] }, state: emptyState(), now: NOW });
+    state = setRun(state, state.runs[0]!.id, { state: "needs-decision", agentId: "a1", takenOver: true }, NOW);
+    state = plan({ config: config(), results: { review: [pr({ headSha: "bbbbbbb222" })] }, state, now: later(5) });
+    expect(states(state)).toEqual([["draft-review", "aaaaaaa111", "needs-decision"]]);
+    // A non-review rule's run taken over goes stale as usual.
+    const qa = pr({ labels: ["needs-qa"] });
+    let other = plan({ config: config(), results: { qa: [qa] }, state: emptyState(), now: NOW });
+    other = setRun(other, other.runs[0]!.id, { state: "needs-decision", agentId: "a1", takenOver: true }, NOW);
+    other = plan({ config: config(), results: { qa: [{ ...qa, headSha: "bbbbbbb222" }] }, state: other, now: later(5) });
+    expect(states(other)).toEqual([
+      ["qa", "aaaaaaa111", "stale"],
+      ["qa", "bbbbbbb222", "queued"],
+    ]);
+  });
+
   it("leaves a running agent alone when a new push arrives", () => {
     let state = plan({ config: config(), results: { review: [pr()] }, state: emptyState(), now: NOW });
     state = setRun(state, state.runs[0]!.id, { state: "running" }, NOW);

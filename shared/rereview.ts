@@ -194,3 +194,15 @@ export const reanchorReview = defineRpc({
   output: z.object({ runId: z.string(), moved: z.number(), drifted: z.number(), unchanged: z.number() }),
 });
 export const reviewSince = defineRpc({ name: "inbox.review_since", input: z.object({ runId: z.string() }), output: SinceSchema });
+
+/**
+ * What a taken-over reviewer is told when a push moved its draft to the new head: the commits, what
+ * happened to its comments, and to revise the same draft rather than write a new one.
+ */
+export function pushedMessage(pr: string, from: string, to: string, moved: { moved: number; drifted: number; unchanged: number }): string {
+  const comments = [moved.unchanged && `${moved.unchanged} unchanged`, moved.moved && `${moved.moved} followed their code`, moved.drifted && `${moved.drifted} lost their line and went into the review body`].filter(Boolean);
+  return [
+    `New push on ${pr}: ${from.slice(0, 7)} → ${to.slice(0, 7)}. Your draft moved to ${to.slice(0, 7)}${comments.length ? `; its line comments: ${comments.join(", ")}` : ""}.`,
+    `Read the new diff with inbox_pr, check what the push changed against your findings and the human's questions in this chat, and update the same draft with inbox_review_revise (don't start a new one). Then say in one or two lines what changed.`,
+  ].join("\n\n");
+}
