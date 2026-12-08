@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { latestRuns } from "../shared/checks";
 import { trackerTasks } from "../shared/prFacts";
 import { deployEntries, type DeployEntry, type PrUpstream } from "../shared/upstream";
 import { gh, type Gh } from "./github";
@@ -53,7 +54,7 @@ const Check = z.discriminatedUnion("__typename", [
     conclusion: z.string().nullable(),
     detailsUrl: z.string().nullable(),
     checkSuite: z
-      .object({ workflowRun: z.object({ workflow: z.object({ name: z.string() }) }).nullable() })
+      .object({ workflowRun: z.object({ databaseId: z.number().nullish(), event: z.string().nullish(), workflow: z.object({ name: z.string() }) }).nullable() })
       .nullable(),
   }),
   z.object({
@@ -70,7 +71,7 @@ const CHECKS_QUERY = `query InboxChecks($owner: String!, $name: String!, $sha: G
     statusCheckRollup { contexts(first: 100, after: $cursor) {
       pageInfo { hasNextPage endCursor }
       nodes { __typename
-        ... on CheckRun { id name status conclusion detailsUrl checkSuite { workflowRun { workflow { name } } } }
+        ... on CheckRun { id name status conclusion detailsUrl checkSuite { workflowRun { databaseId event workflow { name } } } }
         ... on StatusContext { id context state targetUrl }
       }
     } }
@@ -181,7 +182,17 @@ async function checksFor(repo: string, sha: string, run: Gh): Promise<PrUpstream
       }
     );
   });
-  return checks.map(toCheck);
+  return latestRuns(checks, (check) =>
+    check.__typename === "CheckRun"
+      ? {
+          workflow: check.checkSuite?.workflowRun?.workflow.name ?? null,
+          event: check.checkSuite?.workflowRun?.event ?? null,
+          name: check.name,
+          run: check.checkSuite?.workflowRun?.databaseId ?? null,
+          cancelled: check.conclusion === "CANCELLED",
+        }
+      : { workflow: null, event: null, name: check.context, run: null, cancelled: false },
+  ).map(toCheck);
 }
 
 /** Every review thread on the PR with its published comments, and where each was written. */

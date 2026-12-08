@@ -86,6 +86,20 @@ describe("fetchPrUpstream", () => {
     return "[[]]";
   };
 
+  it("drops a job a newer run of its workflow replaced", async () => {
+    const job = (id: string, name: string, conclusion: string, run: number) => ({ ...check(id, conclusion), name, checkSuite: { workflowRun: { databaseId: run, workflow: { name: "Auto-merge" } } } });
+    const run = vi.fn(async (args: string[]) => {
+      const query = args.find((arg) => arg.startsWith("query=")) ?? "";
+      if (query.includes("InboxChecks"))
+        return JSON.stringify({
+          data: { repository: { object: { statusCheckRollup: { contexts: page([job("old", "automerge", "CANCELLED", 10), job("new", "automerge", "SKIPPED", 11), check("test", "SUCCESS")]) } } } },
+        });
+      return empty(args);
+    });
+    const result = await fetchPrUpstream("acme/shop", 7, run);
+    expect(result.checks.map((item) => `${item.id}:${item.status}`)).toEqual(["new:skipped", "test:success"]);
+  });
+
   it("paginates checks, published reviews and bot comments and normalizes check states", async () => {
     const run = vi.fn(async (args: string[]) => {
       const query = args.find((arg) => arg.startsWith("query=")) ?? "";

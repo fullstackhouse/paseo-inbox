@@ -1,6 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { z } from "zod";
+import { latestRuns, runIdOf } from "../shared/checks";
 import { parsePrRef, prKey, type Checks, type Pr, type PrOutcome } from "../shared/inbox";
 import { unifiedPatch } from "../shared/linediff";
 
@@ -31,6 +32,9 @@ const SearchHitSchema = z.object({
 type SearchHit = z.infer<typeof SearchHitSchema>;
 
 const CheckSchema = z.object({
+  name: z.string().nullish(),
+  workflowName: z.string().nullish(),
+  detailsUrl: z.string().nullish(),
   status: z.string().nullish(),
   conclusion: z.string().nullish(),
   state: z.string().nullish(),
@@ -46,9 +50,17 @@ const DetailsSchema = z.object({
 
 const FAILED = new Set(["FAILURE", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE", "ERROR"]);
 
-/** One word for a PR's checks: any failure wins, then anything unfinished. */
-export function summarizeChecks(checks: readonly z.infer<typeof CheckSchema>[]): Checks {
-  if (!checks.length) return "none";
+/** One word for a PR's checks: any failure wins, then anything unfinished. Jobs a newer run replaced don't count. */
+export function summarizeChecks(all: readonly z.infer<typeof CheckSchema>[]): Checks {
+  if (!all.length) return "none";
+  const checks = latestRuns(all, (check) => ({
+    workflow: check.workflowName || null,
+    // `gh pr view` doesn't say which event started a run, so only a cancelled job counts as replaced.
+    event: null,
+    name: check.name ?? "",
+    run: runIdOf(check.detailsUrl),
+    cancelled: check.conclusion === "CANCELLED",
+  }));
   if (checks.some((check) => FAILED.has(check.conclusion ?? "") || FAILED.has(check.state ?? ""))) return "failing";
   if (checks.some((check) => (check.status && check.status !== "COMPLETED") || check.state === "PENDING" || check.state === "EXPECTED")) return "pending";
   return "passing";
