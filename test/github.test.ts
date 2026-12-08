@@ -426,6 +426,23 @@ describe("GithubSource", () => {
     await source.search("is:open label:needs-qa");
     expect(run).toHaveBeenCalledTimes(5);
   });
+
+  it("reads details again on the next poll while GitHub is still computing the merge state", async () => {
+    const answers = [
+      { ...details, mergeStateStatus: "UNKNOWN", mergeable: "UNKNOWN" },
+      { ...details, mergeStateStatus: "DIRTY", mergeable: "CONFLICTING" },
+    ];
+    const run = vi.fn(async (args: string[]) =>
+      JSON.stringify(args[0] === "search" ? [hit("2026-11-04T10:00:00Z")] : answers.shift()),
+    );
+    const source = new GithubSource(run);
+    const [first] = await source.search("is:open");
+    expect(first!.mergeState).toBe("unknown");
+    const [second] = await source.search("is:open");
+    expect(second!.mergeState).toBe("conflicts");
+    await source.search("is:open");
+    expect(run.mock.calls.filter(([args]) => args[0] === "pr")).toHaveLength(2);
+  });
 });
 
 describe("PrDetailsCache", () => {

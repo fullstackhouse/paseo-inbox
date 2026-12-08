@@ -87,7 +87,7 @@ export function queryArgs(query: string): string[] {
 
 /**
  * PRs for one search, with head SHA, files and checks. Details are cached by URL + `updatedAt`, so
- * an unchanged PR costs one search hit and no further call.
+ * an unchanged PR costs one search hit and no further call, unless its merge state is still unknown.
  */
 export class GithubSource {
   private readonly cache = new Map<string, { updatedAt: string; pr: Pr }>();
@@ -147,7 +147,10 @@ export class GithubSource {
       ),
       mergeState: mergeStateOf(details.mergeStateStatus, details.mergeable),
     };
-    this.cache.set(hit.url, { updatedAt: hit.updatedAt, pr });
+    // GitHub computes mergeability in the background after a push, so a read soon after it often
+    // says UNKNOWN. Don't cache that: the PR's `updatedAt` won't change when the answer arrives.
+    if (pr.mergeState === "unknown") this.cache.delete(hit.url);
+    else this.cache.set(hit.url, { updatedAt: hit.updatedAt, pr });
     return pr;
   }
 }
