@@ -1,5 +1,5 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import { Icon } from "@getpaseo/plugin/client/ui";
+import { Icon, Modal } from "@getpaseo/plugin/client/ui";
 import { useState, type ReactNode } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { reviewerSummary, type Blocker, type Reviewer, type ReviewerState, type StatusChip, type Tone } from "../shared/prFacts";
@@ -181,7 +181,7 @@ function ReviewerList({ theme, reviewers, me }: { theme: PluginTheme; reviewers:
 }
 
 /** The column has room for names: one row per reviewer, avatar and name, then the state and when, muted. */
-function Reviewers({ theme, reviewers, me }: { theme: PluginTheme; reviewers: Reviewer[]; me?: string | null }) {
+function Reviewers({ theme, reviewers, me, detailed }: { theme: PluginTheme; reviewers: Reviewer[]; me?: string | null; detailed?: boolean }) {
   if (!reviewers.length) return <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>No reviewers requested</Text>;
   return (
     <View style={{ gap: 10 }}>
@@ -195,9 +195,18 @@ function Reviewers({ theme, reviewers, me }: { theme: PluginTheme; reviewers: Re
             ) : (
               <Avatar theme={theme} login={reviewer.name} size={24} />
             )}
-            <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: theme.colors.foreground, fontSize: 13, fontWeight: "500" }}>
-              {who(reviewer, me)}
-            </Text>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "500" }}>
+                {who(reviewer, me)}
+              </Text>
+              {detailed ? (
+                <Text numberOfLines={1} style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
+                  {BADGE[reviewer.state].words}
+                  {reviewer.stale ? ", before last push" : ""}
+                  {reviewer.at ? ` ${agoText(reviewer.at)}` : ""}
+                </Text>
+              ) : null}
+            </View>
             <StateGlyph theme={theme} state={reviewer.state} size={14} />
           </View>
         );
@@ -317,35 +326,91 @@ function StatusSections({ theme, status }: { theme: PluginTheme; status: StatusP
  * a short window.
  */
 export function PeopleColumn(props: { theme: PluginTheme; facts: Facts | undefined; reviewers: Reviewer[]; me?: string | null; stale: boolean; onOpenUrl(url: string): void; status: StatusProps }) {
-  const { theme, facts } = props;
-  const none = <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>None</Text>;
+  const { theme } = props;
   return (
     <ScrollView style={{ width: COLUMN_WIDTH, flexGrow: 0, borderLeftWidth: 1, borderLeftColor: theme.colors.border, opacity: props.stale ? 0.6 : 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16 }}>
       <StatusSections theme={theme} status={props.status} />
-      <Section theme={theme} title="Reviewers">
-        {facts ? <Reviewers theme={theme} reviewers={props.reviewers} me={props.me} /> : <Skeleton theme={theme} width={150} />}
-      </Section>
-      <Section theme={theme} title="Assignee">
-        {!facts ? (
-          <Skeleton theme={theme} width={90} />
-        ) : facts.assignees.length ? (
-          facts.assignees.map((login) => (
-            <View key={login} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              <Avatar theme={theme} login={login} size={20} />
-              <Text style={{ color: theme.colors.foreground, fontSize: 12 }}>{props.me && login === props.me ? "you" : login}</Text>
-            </View>
-          ))
-        ) : (
-          none
-        )}
-      </Section>
-      <Section theme={theme} title="Labels">
-        {!facts ? <Skeleton theme={theme} width={90} /> : facts.labels.length ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>{facts.labels.map((label) => <LabelChip key={label.name} theme={theme} {...label} />)}</View> : none}
-      </Section>
-      <Section theme={theme} title="Linked">
-        {!facts ? <Skeleton theme={theme} width={90} /> : facts.linked.length ? <LinkedList theme={theme} linked={facts.linked} onOpenUrl={props.onOpenUrl} /> : none}
-      </Section>
+      <PeopleSections theme={theme} facts={props.facts} reviewers={props.reviewers} me={props.me} onOpenUrl={props.onOpenUrl} loading />
     </ScrollView>
+  );
+}
+
+/**
+ * Reviewers, Assignee, Labels, Linked: the column's people, and the phone's PR details sheet. `loading`
+ * draws skeletons until GitHub's facts arrive; without it (the card, which has only the poller's
+ * reviewers) the sections that need those facts drop out.
+ */
+function PeopleSections(props: { theme: PluginTheme; facts: Facts | undefined; reviewers: Reviewer[]; me?: string | null; onOpenUrl(url: string): void; loading?: boolean; detailed?: boolean }) {
+  const { theme, facts } = props;
+  const none = <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>None</Text>;
+  const pending = !facts && props.loading;
+  return (
+    <>
+      <Section theme={theme} title="Reviewers">
+        {pending ? <Skeleton theme={theme} width={150} /> : <Reviewers theme={theme} reviewers={props.reviewers} me={props.me} detailed={props.detailed} />}
+      </Section>
+      {pending || facts ? (
+        <>
+          <Section theme={theme} title="Assignee">
+            {!facts ? (
+              <Skeleton theme={theme} width={90} />
+            ) : facts.assignees.length ? (
+              facts.assignees.map((login) => (
+                <View key={login} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <Avatar theme={theme} login={login} size={20} />
+                  <Text style={{ color: theme.colors.foreground, fontSize: 12 }}>{props.me && login === props.me ? "you" : login}</Text>
+                </View>
+              ))
+            ) : (
+              none
+            )}
+          </Section>
+          <Section theme={theme} title="Labels">
+            {!facts ? <Skeleton theme={theme} width={90} /> : facts.labels.length ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>{facts.labels.map((label) => <LabelChip key={label.name} theme={theme} {...label} />)}</View> : none}
+          </Section>
+          <Section theme={theme} title="Linked">
+            {!facts ? <Skeleton theme={theme} width={90} /> : facts.linked.length ? <LinkedList theme={theme} linked={facts.linked} onOpenUrl={props.onOpenUrl} /> : none}
+          </Section>
+        </>
+      ) : null}
+    </>
+  );
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/**
+ * The people on a phone (R4, R5): one 44px line with the stack, its summary and how many assignees and
+ * labels, that opens the PR details sheet. Phones have no hover, so the names live in the sheet.
+ */
+export function PeopleLine(props: { theme: PluginTheme; facts: Facts | undefined; reviewers: Reviewer[]; me?: string | null; stale?: boolean; url: string; onOpenUrl(url: string): void }) {
+  const { theme, facts, reviewers } = props;
+  const [open, setOpen] = useState(false);
+  const muted = { color: theme.colors.foregroundMuted, fontSize: 12 };
+  const counts = facts ? [facts.assignees.length ? plural(facts.assignees.length, "assignee") : "", facts.labels.length ? plural(facts.labels.length, "label") : ""].filter(Boolean) : [];
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Show PR details"
+        onPress={() => setOpen(true)}
+        style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8, opacity: props.stale ? 0.6 : 1 }}
+      >
+        {reviewers.length ? <ReviewerStack theme={theme} reviewers={reviewers} me={props.me} size={20} /> : null}
+        <Text numberOfLines={1} style={{ ...muted, flex: 1, minWidth: 0 }}>
+          {[reviewers.length ? reviewerSummary(reviewers) : "No reviewers requested", ...counts].join(" · ")}
+        </Text>
+        <Icon name="ChevronRight" size={16} color={theme.colors.foregroundMuted} />
+      </Pressable>
+      <Modal title="PR details" open={open} onOpenChange={setOpen}>
+        <Modal.Content>
+          <PeopleSections theme={theme} facts={facts} reviewers={reviewers} me={props.me} onOpenUrl={props.onOpenUrl} detailed />
+          <Text accessibilityRole="link" onPress={() => props.onOpenUrl(props.url)} style={{ color: theme.colors.accent, fontSize: 13 }}>
+            Request or remove reviewers on GitHub ↗
+          </Text>
+        </Modal.Content>
+      </Modal>
+    </>
   );
 }
 

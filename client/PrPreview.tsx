@@ -9,7 +9,7 @@ import { deployRefetch, previewPrDeployments, previewPrUpstream } from "../share
 import { reviewersOf, statusChips } from "../shared/prFacts";
 import { Avatar } from "./Avatar";
 import { Deployments } from "./Deployments";
-import { BranchLine, COLUMN_MIN_WIDTH, PeopleColumn, PrStateIcon, type StatusProps, PeopleRow, StatusRow } from "./PrFacts";
+import { BranchLine, COLUMN_MIN_WIDTH, PeopleColumn, PeopleLine, PrStateIcon, type StatusProps, PeopleRow, StatusRow } from "./PrFacts";
 import { FileDiff, type DiffActions } from "./FileDiff";
 import { GitHubTab } from "./GitHubTab";
 import { Markdown } from "./Markdown";
@@ -151,7 +151,7 @@ export function PrPreview(props: {
           </Text>
           {details ? <BranchLine theme={theme} base={details.baseRef} head={details.headRef} /> : null}
           {column ? null : <StatusRow theme={theme} {...status} trailing={status.previews} />}
-          {column ? null : <PeopleRow {...people} />}
+          {column ? null : compact && preview ? <PeopleLine {...people} url={preview.url} /> : <PeopleRow {...people} />}
           {props.error ? <Text style={{ color: theme.colors.statusDanger, fontSize: 13 }}>{props.error}</Text> : null}
         </View>
 

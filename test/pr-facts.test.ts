@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { queueBlockers, queueReviewers, reviewersOf, reviewerSummary, statusChips, trackerTasks } from "../shared/prFacts";
+import { queueBlockers, queueChips, queueReviewers, reviewersOf, reviewerSummary, statusChips, trackerTasks } from "../shared/prFacts";
 import type { PrUpstream } from "../shared/upstream";
 
 const review = (author: string, state: string, at: string, commit = "head") => ({ id: at, author, state, body: "", url: "", at, commit });
@@ -120,5 +120,16 @@ describe("queue row facts", () => {
     const reviewers = queueReviewers(pr);
     expect(queueBlockers(pr, reviewers, "you").map((blocker) => blocker.label)).toEqual(["Merge conflicts", "Checks failing", "Changes requested by tbrandt"]);
     expect(queueBlockers({ checks: "passing", mergeState: "behind" }, reviewers, "TBrandt")).toEqual([]);
+  });
+
+  it("gives the card blockers first: changes requested, checks, then merge state", () => {
+    const reviewers = queueReviewers(pr);
+    expect(queueChips({ ...pr, isDraft: false }, reviewers).map((chip) => [chip.label, chip.tone])).toEqual([
+      ["Changes requested", "danger"],
+      ["Checks failing", "danger"],
+      ["Merge conflicts", "danger"],
+    ]);
+    expect(queueChips({ checks: "passing", isDraft: false, mergeState: "behind" }, []).map((chip) => chip.label)).toEqual(["Checks passing", "Behind base"]);
+    expect(queueChips({ checks: "none", isDraft: false }, [])).toEqual([]);
   });
 });

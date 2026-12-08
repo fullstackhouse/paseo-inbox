@@ -57,7 +57,7 @@
 
 - **Short.** One drafted review in the phone's cards deck, now with what blocks the PR and who reviews it.
 - **Change.** Changed — the facts line "N lines · N files · checks ✓" keeps lines and files; the checks word becomes R1's status chips; a reviewer stack with its summary is new, above the verdict.
-- **Extended.** The card stays one screen; the body scrolls as today. Blockers come first so a swipe right that posts the draft happens after you've seen them. Tapping the stack opens the same PR details sheet as R4.
+- **Extended.** The card stays one screen; the body scrolls as today. Blockers come first so a swipe right that posts the draft happens after you've seen them. Tapping the stack opens the same PR details sheet as R4. The card has only the poller's facts, so its chips are "Changes requested", the checks and "Merge conflicts" / "Behind base" (the poller doesn't read the base branch name), and its sheet lists only the reviewers.
 - **Get here.** Inbox on a phone, Cards view.
 - **Shows.** Header ✕, "N to decide", Undo. Card: avatar, Review, `repo #N`, author · age; title; lines and files; status chips; reviewer stack and summary; verdict pill and reason; excerpt; Open review, Ask the reviewer, ⋯. Footer: Later, Post.
 - **Variants.** Typical; blocked.
