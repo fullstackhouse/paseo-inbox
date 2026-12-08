@@ -518,6 +518,10 @@ describe("reviewPill", () => {
     expect(why()).toBe("the PR moved on (new push bbbbbbb): post it from the review");
     expect(why(run("new", { version: "b", agentId: "next", state: "running" }))).toBe("a newer review is being drafted");
     expect(why(run("new", { version: "b", agentId: "next", reason: "review drafted: approve · 90%" }))).toBe("a newer draft is waiting");
+    // Only a waiting newer draft gives the item somewhere to go.
+    expect(reviewPill([stale, run("new", { version: "b", agentId: "next", reason: "review drafted: approve · 90%" })], view, "agent")?.newer).toBe("new");
+    expect(reviewPill([stale, run("new", { version: "b", agentId: "next", state: "running" })], view, "agent")?.newer).toBeUndefined();
+    expect(reviewPill([stale], view, "agent")?.newer).toBeUndefined();
     expect(why(run("new", { version: "b", agentId: "next", state: "done", reason: "review posted: https://x" }))).toBe("a newer review is posted");
     // Another rule's run on the same PR is a different review.
     expect(why(run("qa", { rule: "qa", agentId: "next", state: "done", reason: "review posted: https://x" }))).toBe("the PR moved on (new push bbbbbbb): post it from the review");

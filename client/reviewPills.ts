@@ -8,6 +8,9 @@ import { loadAndPublish, snapshot, subscribe } from "./useInbox";
 
 const POLL_MS = 15_000;
 
+/** What one agent's pill shows. `newer` is a later run of the same PR and rule whose draft waits on the human. */
+type Wanted = { workspaceId: string; itemKey: string; runId: string; posted: boolean; postAs: Verdict | null; cantPost: string | null; newer: { runId: string; workspaceId: string | null } | null };
+
 type Pill = {
   registration: PluginButtonRegistration;
   /** What the pill shows and does; a change replaces the face and behavior. */
@@ -19,7 +22,8 @@ type Pill = {
 /**
  * One composer pill on each inbox agent's chat (the composer holds one pill per plugin): a "Review" menu
  * with "Open review", and "Post as <verdict>…" while the draft can be posted, which confirms in a popover
- * first; otherwise that item is greyed out and says why (a new push, a newer review, dismissed). Once the review is posted it opens it in one tap ("Review posted"). It stays above the composer,
+ * first; otherwise that item is greyed out and says why (a new push, a newer review, dismissed), or, when a push
+ * started a fresh reviewer whose draft waits, opens that newer draft. Once the review is posted it opens it in one tap ("Review posted"). It stays above the composer,
  * where the timeline card it replaces scrolled away, and follows the shared inbox view, so a Post or
  * Dismiss on another screen updates it at once.
  */
@@ -56,7 +60,7 @@ export function contributeReviewPills(client: PluginClientContext): () => void {
   };
   const postBehavior: PluginButton["behavior"] = { kind: "popover", Content: makePostPopover(store) };
 
-  const button = (runId: string, workspaceId: string, posted: boolean, postAs: Verdict | null, cantPost: string | null): Pick<PluginButton, "title" | "label" | "behavior"> => {
+  const button = ({ runId, workspaceId, posted, postAs, cantPost, newer }: Wanted): Pick<PluginButton, "title" | "label" | "behavior"> => {
     const open = { kind: "action" as const, onPress: () => openReview(runId, workspaceId) };
     if (posted) return { title: "Open the review", label: "Review posted", behavior: open };
     return {
@@ -66,8 +70,11 @@ export function contributeReviewPills(client: PluginClientContext): () => void {
         kind: "menu",
         items: [
           { kind: "item", id: "open", title: "Open review", icon: "ClipboardCheck", behavior: open },
-          // Shown greyed out with its reason when posting isn't possible, so it doesn't just disappear.
-          { kind: "item", id: "post", title: postAs ? `Post as ${postAs}…` : `Can't post: ${cantPost ?? "not ready"}`, icon: "Send", disabled: postAs === null, behavior: postBehavior },
+          newer
+            ? // A push started a fresh reviewer: its draft is posted from its own review, in its own workspace.
+              { kind: "item", id: "newer", title: "Open the newer draft to post it", icon: "Send", behavior: { kind: "action", onPress: () => openReview(newer.runId, newer.workspaceId) } }
+            : // Shown greyed out with its reason when posting isn't possible, so it doesn't just disappear.
+              { kind: "item", id: "post", title: postAs ? `Post as ${postAs}…` : `Can't post: ${cantPost ?? "not ready"}`, icon: "Send", disabled: postAs === null, behavior: postBehavior },
         ],
       },
     };
@@ -76,24 +83,28 @@ export function contributeReviewPills(client: PluginClientContext): () => void {
   const sync = () => {
     const view = snapshot();
     if (!view) return;
-    const wanted = new Map<string, { workspaceId: string; itemKey: string; runId: string; posted: boolean; postAs: Verdict | null; cantPost: string | null }>();
+    const wanted = new Map<string, Wanted>();
     for (const run of view.runs) {
       if (!run.agentId || !run.workspaceId || wanted.has(run.agentId)) continue;
       const pill = reviewPill(view.runs, view, run.agentId);
-      if (pill) wanted.set(run.agentId, { workspaceId: run.workspaceId, itemKey: run.itemKey, ...pill });
+      if (!pill) continue;
+      const { newer: newerId, ...rest } = pill;
+      const newer = newerId ? { runId: newerId, workspaceId: view.runs.find((candidate) => candidate.id === newerId)?.workspaceId ?? null } : null;
+      wanted.set(run.agentId, { workspaceId: run.workspaceId, itemKey: run.itemKey, ...rest, newer });
     }
     for (const [agentId, pill] of pills) {
       if (wanted.has(agentId)) continue;
       pill.registration.remove();
       pills.delete(agentId);
     }
-    for (const [agentId, { workspaceId, itemKey, runId, posted, postAs, cantPost }] of wanted) {
-      const key = `${runId}\0${posted}\0${postAs ?? ""}\0${cantPost ?? ""}`;
+    for (const [agentId, pill] of wanted) {
+      const { workspaceId, itemKey, runId, posted, postAs, cantPost, newer } = pill;
+      const key = `${runId}\0${posted}\0${postAs ?? ""}\0${cantPost ?? ""}\0${newer?.runId ?? ""}\0${newer?.workspaceId ?? ""}`;
       const existing = pills.get(agentId);
       if (existing?.key === key) continue;
       // Only on a real change: a new behavior closes the menu or popover the human has open.
-      if (existing) existing.registration.update(button(runId, workspaceId, posted, postAs, cantPost));
-      const registration = existing?.registration ?? client.addComposerPill({ id: "review", workspaceId, agentId, button: { icon: "ClipboardCheck", ...button(runId, workspaceId, posted, postAs, cantPost) } });
+      if (existing) existing.registration.update(button(pill));
+      const registration = existing?.registration ?? client.addComposerPill({ id: "review", workspaceId, agentId, button: { icon: "ClipboardCheck", ...button(pill) } });
       pills.set(agentId, { registration, key, target: postAs ? { runId, itemKey, own: isMine(view.items[itemKey]?.pr, view.me) } : null });
     }
     for (const listener of listeners) listener();
