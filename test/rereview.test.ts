@@ -12,7 +12,7 @@ import { DISMISSED, plan, reopen, runId, setRun, type Pr, type State } from "../
 import { parsePatch } from "../shared/diff";
 import { unifiedPatch } from "../shared/linediff";
 import { buildRecap, lookLabel, preview, priorSection, recapPanel, splitPath, RecapSchema, threadCommits, threadStatus, touchedSince, type Thread } from "../shared/recap";
-import { anchorAt, askedAgain, locate, reanchorDraft, sideLines, sinceBase, sinceChanges, type Compare, type ReviewRequest, type Since } from "../shared/rereview";
+import { anchorAt, askedAgain, locate, pushedMessage, reanchorDraft, sideLines, sinceBase, sinceChanges, type Compare, type ReviewRequest, type Since } from "../shared/rereview";
 import { composeReview, effectiveVerdict, RecapInputSchema, toDraft, updateComment, ReviewInputSchema, type PrDetails, type PrFile } from "../shared/review";
 import { config, emptyState, later, NOW, pr } from "./fixtures";
 
@@ -196,6 +196,82 @@ async function drafted(overrides: Partial<InboxDeps> = {}, results: () => Pr[] =
 }
 
 const details = (headSha: string, files: PrFile[]): PrDetails => ({ body: "", author: "ola", baseRef: "main", headRef: "x", headSha, additions: 1, deletions: 0, changedFiles: files.length, createdAt: NOW, closedAt: null, mergedAt: null, files, threads: [], title: "t", requestedReviewers: [] });
+
+describe("a push on a review the human took over", () => {
+  /** agent-1 drafted at A and the human talked to it; `head` is what the next poll finds. */
+  async function takenOver(follow?: (inbox: Inbox, reviews: ReviewStore, runId: string) => Promise<void>, status: () => string | null = () => "idle") {
+    let head = A;
+    const started: string[] = [];
+    const told: string[] = [];
+    let ctx: { inbox: Inbox; reviews: ReviewStore } | null = null;
+    const live = () => details(head, [file(["// header", ...OLD])]);
+    const reanchor = { details: async () => live(), filesAt: filesAt(() => null, async () => ({ status: "ahead" as const, behindBy: 0, commits: [], files: [file(OLD)] })) };
+    const result = await drafted(
+      {
+        start: async (request) => (started.push(request.run.version), { agentId: `agent-${started.length}`, workspaceId: `ws-${started.length}` }),
+        workspaceStatus: async () => status(),
+        follow: async (run) => {
+          if (follow) return follow(ctx!.inbox, ctx!.reviews, run.id);
+          const moved = await reanchorRun(ctx!.inbox, ctx!.reviews, run.id, reanchor, NOW);
+          told.push(pushedMessage("acme/shop#7", run.version, head, moved));
+        },
+      },
+      () => [pr({ headSha: head })],
+    );
+    ctx = result;
+    result.inbox.turnStarted("agent-1", { kind: "human" });
+    return { ...result, started, told, push: async (sha: string) => ((head = sha), await result.inbox.poll()) };
+  }
+
+  it("moves the draft to the new head in the same chat and tells its agent, with no fresh reviewer", async () => {
+    const { push, state, started, told, reviews } = await takenOver();
+    await push(B);
+    expect(started).toEqual([A]);
+    expect(state().runs.map((run) => [run.version, run.state, run.agentId])).toEqual([
+      [A, "done", "agent-1"],
+      [B, "needs-decision", "agent-1"],
+    ]);
+    expect(state().runs[1]).toMatchObject({ takenOver: true, reason: "review moved to bbbbbbb from aaaaaaa" });
+    expect(reviews.get(state().runs[1]!.id)?.comments).toHaveLength(1);
+    expect(told).toEqual([pushedMessage("acme/shop#7", A, B, { moved: 1, drifted: 0, unchanged: 0 })]);
+  });
+
+  it("waits while its agent is mid-turn, then moves it", async () => {
+    let status = "running";
+    const { push, inbox, state, started } = await takenOver(undefined, () => status);
+    await push(B);
+    expect(started).toEqual([A]);
+    expect(state().runs.map((run) => [run.version, run.state])).toEqual([[A, "needs-decision"]]);
+    status = "idle";
+    await inbox.poll();
+    expect(state().runs.map((run) => [run.version, run.state])).toEqual([[A, "done"], [B, "needs-decision"]]);
+  });
+
+  it("hands the new head to a fresh reviewer when the draft can't move", async () => {
+    const { push, state, started } = await takenOver(async () => Promise.reject(new Error("No review draft for this run")));
+    await push(B);
+    expect(started).toEqual([A, B]);
+    expect(state().runs.map((run) => [run.version, run.state, run.reason])).toEqual([
+      [A, "stale", "new push bbbbbbb"],
+      [B, "running", "read-only run: no trust check"],
+    ]);
+  });
+
+  it("still starts a fresh reviewer for a run nobody took over", async () => {
+    let head = A;
+    const { inbox, state } = await drafted({ follow: async () => Promise.reject(new Error("not expected")) }, () => [pr({ headSha: head })]);
+    head = B;
+    await inbox.poll();
+    expect(state().runs.map((run) => [run.version, run.state])).toEqual([[A, "stale"], [B, "running"]]);
+  });
+
+  it("tells the agent what happened to its comments and to revise the same draft", () => {
+    const text = pushedMessage("https://github.com/acme/shop/pull/7", A, B, { moved: 2, drifted: 1, unchanged: 0 });
+    expect(text).toContain("aaaaaaa → bbbbbbb");
+    expect(text).toContain("2 followed their code, 1 lost their line and went into the review body");
+    expect(text).toContain("inbox_review_revise");
+  });
+});
 
 describe("postable drafts", () => {
   it("lists a draft waiting on the human with the verdict it posts as, until it is posted", async () => {

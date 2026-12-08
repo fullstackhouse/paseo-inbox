@@ -1,4 +1,4 @@
-import { CANCELED, DISMISSED, START_FAILED, draftsReviews, isMine, explainedReason, unexplained, type PrOutcome, latestRound, latestRuns, modeFor, moveRun, noCheckoutReason, plan, renderPrompt, providerFor, reopen, reopenable, requeue, runId, setRun, startable, superseded, type Config, type InboxView, type Pr, type Run, type State } from "../shared/inbox";
+import { CANCELED, DISMISSED, START_FAILED, draftsReviews, followsPushes, isMine, explainedReason, unexplained, type PrOutcome, latestRound, latestRuns, modeFor, moveRun, noCheckoutReason, plan, renderPrompt, providerFor, reopen, reopenable, requeue, runId, setRun, startable, superseded, type Config, type InboxView, type Pr, type Run, type State } from "../shared/inbox";
 import { askedAgain, type ReviewRequest } from "../shared/rereview";
 import type { Verdict } from "../shared/review";
 
@@ -6,6 +6,8 @@ import type { Verdict } from "../shared/review";
 const REOPEN_CHECKS = 10;
 /** At most this many "why did it leave?" PR reads per poll; older runs catch up over later polls. */
 const EXPLAIN_CHECKS = 10;
+/** At most this many taken-over reviews moved to a new head per poll. */
+const FOLLOW_CHECKS = 10;
 /** At most this many superseded workspaces archived per poll; a backlog clears over later polls. */
 const ARCHIVE_CHECKS = 10;
 
@@ -58,6 +60,11 @@ export interface InboxDeps {
   draftOf?: (runId: string) => { posted: boolean; verdict: Verdict } | null;
   /** Whether a run has a review draft on disk; cheaper than `draftOf`, asked on every list. */
   hasDraft?: (runId: string) => boolean;
+  /**
+   * Carries a taken-over run's draft to the PR's new head and tells its agent (`followsPushes`). Throws when
+   * it can't move it (no draft, say); the run then goes stale and a fresh reviewer takes the new head.
+   */
+  follow?: (run: Run) => Promise<void>;
   /** Moves a run's (background) workspace into the sidebar, once the human works in it. */
   reveal?: (workspaceId: string) => Promise<void>;
   /** False until the plugin has a Paseo session to create agents with; queued runs wait. */
@@ -167,11 +174,36 @@ export class Inbox {
     );
     this.commit(plan({ config, results, state: this.state, now: this.now(), ...(this.login ? { me: this.login } : {}) }));
     await this.reopenAsked(config, results);
+    await this.followPushes(config);
     await this.explainLeft();
     this.lastPollAt = this.now();
     this.errors = errors;
     await this.dispatch(config);
     await this.archiveSuperseded();
+  }
+
+  /**
+   * Taken-over reviews whose PR moved on (`plan` left them for this): each moves to the new head in its own
+   * chat. One waits while its agent works or asks, so a message never lands mid-turn. A failed move hands
+   * the head to a fresh reviewer, as for any other run.
+   */
+  private async followPushes(config: Config): Promise<void> {
+    const due = [...latestRuns(this.state.runs).values()].filter((run) => followsPushes(run) && this.state.items[run.itemKey] && this.state.items[run.itemKey]!.pr.headSha !== run.version);
+    // Followed by later polls, once there is a Paseo session to tell the agent with.
+    if (this.deps.follow && this.deps.ready && !this.deps.ready()) return;
+    for (const run of due.slice(0, FOLLOW_CHECKS)) {
+      const status = this.deps.follow && run.workspaceId ? await this.deps.workspaceStatus?.(run.workspaceId).catch(() => null) : null;
+      if (status === "running" || status === "needs_input") continue;
+      try {
+        if (!this.deps.follow) throw new Error("this host can't move reviews");
+        await this.deps.follow(run);
+      } catch (error) {
+        const head = this.state.items[run.itemKey]!.pr.headSha;
+        if (this.deps.follow) console.error(`inbox: couldn't move ${run.id} to ${head}; a fresh reviewer takes it`, message(error));
+        this.commit(setRun(this.state, run.id, { state: "stale", reason: `new push ${head.slice(0, 7)}` }, this.now()));
+        this.commit(requeue(this.state, config, run.itemKey, run.rule, this.now(), { source: run.source }));
+      }
+    }
   }
 
   /**

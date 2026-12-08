@@ -320,11 +320,16 @@ export function plan({ config, results, state, now, me }: PlanInput): State {
       if (rule && runs.some((run) => run.itemKey === pr.key && run.source === source && run.version === pr.headSha && run.rule !== ruleName && !REDECIDED.has(run.state))) continue;
 
       const earlier = runs.filter((run) => run.itemKey === pr.key && run.rule === ruleName && run.version !== pr.headSha);
+      // A review the human took over moves to the new head in its own chat (`Inbox.followPushes`): no fresh reviewer.
+      const last = earlier.at(-1);
+      const followed = rule && draftsReviews(rule) && last && followsPushes(last) ? last : undefined;
       runs = runs.map((run) =>
-        earlier.includes(run) && OPEN_STATES.has(run.state) && run.state !== "running"
+        earlier.includes(run) && run !== followed && OPEN_STATES.has(run.state) && run.state !== "running"
           ? { ...run, state: "stale", reason: `new push ${pr.headSha.slice(0, 7)}`, updatedAt: now }
           : run,
       );
+
+      if (followed) continue;
 
       const base = { id, itemKey: pr.key, source, rule: ruleName, version: pr.headSha, createdAt: now, updatedAt: now, ...keepChats(existing) };
       let next: Run | null;
@@ -372,6 +377,12 @@ export function plan({ config, results, state, now, me }: PlanInput): State {
   runs = runs.filter((run) => items[run.itemKey]);
   return { items, runs };
 }
+
+/**
+ * A drafted review the human took over follows new pushes in its own chat instead of handing the PR to
+ * a fresh reviewer, so their questions and the comments they asked for stay in one place.
+ */
+export const followsPushes = (run: Run) => Boolean(run.takenOver && run.agentId && run.state === "needs-decision");
 
 /** The latest run that got anywhere was dismissed: a push doesn't bring it back, only being asked again does. */
 function dismissed(runs: readonly Run[]): boolean {

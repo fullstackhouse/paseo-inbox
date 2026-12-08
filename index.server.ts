@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { compareCommits, completeCompare, ghWithInput, GithubMembership, GithubSource, latestReviewBy, postPullReview, prCommits, prOutcome, PrDetailsCache, reviewRequests, reviewsBy, whoami } from "./server/github";
 import { CompareCache, filesAt, reanchorRun, recapRun, sinceRun } from "./server/rereview";
 import { priorSection, reviewRecap } from "./shared/recap";
-import { reanchorReview, reviewSince, type Compare } from "./shared/rereview";
+import { pushedMessage, reanchorReview, reviewSince, type Compare } from "./shared/rereview";
 import { Inbox, type StartRequest, type TurnOrigin } from "./server/inbox";
 import { listen } from "./server/listener";
 import { handoffDraft, postDraft, previewDraft } from "./server/post";
@@ -262,6 +262,16 @@ export default function contribute(server: PluginServerContext) {
     workspaceShown: async (workspaceId) => {
       if (!paseo) throw new Error("No Paseo session yet");
       return (await paseo.workspaces.ref(workspaceId).refresh())?.background === false;
+    },
+    follow: async (run) => {
+      if (!paseo || !run.agentId) throw new Error("No Paseo session or agent");
+      const moved = await reanchorRun(inbox, reviews, run.id, { details, filesAt: draftFilesAt });
+      const to = inbox.run(moved.runId)?.version ?? "";
+      // The run moved already: an agent that missed the message still has the draft at the new head.
+      await paseo.agents
+        .ref(run.agentId)
+        .send(pushedMessage(inbox.item(run.itemKey)?.pr.url ?? run.itemKey, run.version, to, moved))
+        .catch((error) => console.error("telling the reviewer about the push failed", run.agentId, error));
     },
     reveal: async (workspaceId) => {
       if (!paseo) return;
