@@ -7,10 +7,10 @@ import { Inbox, type StartRequest } from "../server/inbox";
 import { handoffDraft, postDraft, previewDraft } from "../server/post";
 import { ReviewStore } from "../server/reviews";
 import { callTool, permissionAnswer, withInboxTools } from "../server/tools";
-import { emptyState, isUnconfigured, type State } from "../shared/inbox";
+import { emptyState, isUnconfigured, reviewPill, type State } from "../shared/inbox";
 import { composeReview, prContext, ReviewInputSchema, toDraft, updateComment, type PrDetails } from "../shared/review";
 import { decideTrust, parseTrust, untrustedAllows } from "../shared/trust";
-import { config, NOW, pr } from "./fixtures";
+import { config, later, NOW, pr } from "./fixtures";
 
 const PATH = "src/basket/BasketPage.tsx";
 const files = [{ path: PATH, status: "modified", additions: 2, deletions: 0, patch: "@@ -10,3 +10,5 @@\n a\n+b\n+c\n d\n+e" }];
@@ -125,6 +125,52 @@ async function drafted(extra: Partial<Parameters<typeof toDraft>[0]> = {}) {
   await callTool(inbox, reviews, "agent-1", "inbox_review_draft", { verdict: "approve", confidence: 90, summary: "Fine.", comments: [{ path: PATH, line: 11, body: "Same as kuba.", raised: 501 }], ...extra }, NOW);
   return { inbox, reviews, state: () => state, started, runId: state.runs[0]!.id };
 }
+
+describe("the review pill on the reviewer's chat", () => {
+  /** An inbox whose PR head the test moves, each run started by its own agent. */
+  async function inboxWithDraft() {
+    let state: State = emptyState();
+    let head = pr();
+    let agents = 0;
+    const reviews = new ReviewStore(mkdtempSync(join(tmpdir(), "inbox-pill-")));
+    const inbox = new Inbox({
+      loadConfig: () => config({ trust: ["@ola"] }),
+      search: async (query) => (query.includes("review-requested") ? [head] : []),
+      start: async () => ({ agentId: `agent-${++agents}`, workspaceId: `ws-${agents}` }),
+      load: () => state,
+      save: (next) => (state = next),
+      now: () => NOW,
+      draftOf: (runId) => { const draft = reviews.get(runId); return draft ? { posted: false, verdict: draft.verdict } : null; },
+      hasDraft: (runId) => reviews.has(runId),
+      trust: async (target, cfg) => decideTrust(target.author, cfg.trust, { inOrg: async () => false, inTeam: async () => false }),
+    });
+    await inbox.poll();
+    await callTool(inbox, reviews, "agent-1", "inbox_review_draft", { verdict: "approve", confidence: 90, summary: "Fine." }, NOW);
+    const push = async (headSha: string) => {
+      head = pr({ headSha, updatedAt: later(5) });
+      await inbox.poll();
+    };
+    return { inbox, reviews, push, pill: (agentId: string) => reviewPill(inbox.view().runs, inbox.view(), agentId) };
+  }
+
+  it("keeps the draft postable from its chat after the reviewer revises it", async () => {
+    const { inbox, reviews, pill } = await inboxWithDraft();
+    const result = await callTool(inbox, reviews, "agent-1", "inbox_review_revise", { add: [{ path: PATH, line: 11, body: "Asked by the human." }] }, NOW);
+    expect(result.isError).toBeFalsy();
+    expect(pill("agent-1")).toEqual({ runId: inbox.view().runs[0]!.id, posted: false, postAs: "approve", cantPost: null });
+  });
+
+  it("points the old chat at the newer draft a push started, instead of a dead end", async () => {
+    const { inbox, reviews, push, pill } = await inboxWithDraft();
+    await push("bbbbbbb222");
+    const newer = inbox.view().runs.find((run) => run.agentId === "agent-2")!;
+    expect(pill("agent-1")).toMatchObject({ postAs: null, cantPost: "a newer review is being drafted" });
+    expect(pill("agent-1")?.newer).toBeUndefined();
+    await callTool(inbox, reviews, "agent-2", "inbox_review_draft", { verdict: "comment", confidence: 80, summary: "Still fine." }, NOW);
+    expect(pill("agent-1")).toMatchObject({ postAs: null, cantPost: "a newer draft is waiting", newer: newer.id });
+    expect(pill("agent-2")).toMatchObject({ runId: newer.id, postAs: "comment" });
+  });
+});
 
 describe("trust at dispatch", () => {
   it("records whether the run was trusted, and why not", async () => {
