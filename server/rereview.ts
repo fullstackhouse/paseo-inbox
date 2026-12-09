@@ -1,6 +1,6 @@
 import { runId as makeRunId } from "../shared/inbox";
 import { buildRecap, threadCommits, type Recap, type Thread } from "../shared/recap";
-import { reanchorDraft, sinceBase, sinceChanges, type Compare, type MyReview, type Since } from "../shared/rereview";
+import { reanchorDraft, RetryLater, sinceBase, sinceChanges, type Compare, type MyReview, type Since } from "../shared/rereview";
 import { humanWorkedOn, type PrDetails, type PrFile } from "../shared/review";
 import type { Inbox } from "./inbox";
 import type { Details, FilesAt } from "./post";
@@ -33,12 +33,15 @@ export async function reanchorRun(inbox: Inbox, reviews: ReviewStore, runId: str
   const needsOld = draft.comments.some((comment) => comment.line !== null && !comment.anchor);
   const oldFiles = needsOld ? await deps.filesAt(item.pr.repo, item.pr.number, draft.version, live).catch(() => null) : [];
   const result = reanchorDraft(draft, oldFiles, live.files, { version: live.headSha, runId: target }, now);
+  // A reviewer drafting where the human can see it is theirs to stop: Move would close the chat they have open.
+  const drafting = inbox.run(target);
+  if (drafting?.state === "running" && drafting.workspaceId && (await inbox.shown(drafting.workspaceId))) throw new Error(`The reviewer at ${live.headSha.slice(0, 7)} is open in your sidebar; stop it there first, or open its draft from the Inbox`);
   // Read again after the last await: a poll may have started the fresh reviewer, or it may have finished.
   const there = assertReplaceable(inbox, reviews, target, live.headSha);
   reviews.save(result.draft);
   const id = inbox.moved(runId, live.headSha);
   // After the move, so the stopped agent's last turn finds no run of its own to fail or announce.
-  if (there?.state === "running") await inbox.stopReplaced(there, id);
+  if (there) inbox.retireReplaced(there, id);
   return { runId: id, moved: result.moved, drifted: result.drifted, unchanged: result.unchanged };
 }
 
@@ -52,7 +55,7 @@ function assertReplaceable(inbox: Inbox, reviews: ReviewStore, target: string, h
   const fresh = reviews.get(target);
   if (fresh?.postedUrl) throw new Error(`A review at ${short} was already posted: ${fresh.postedUrl}`);
   if ((fresh && humanWorkedOn(fresh)) || there?.takenOver) throw new Error(`There's already a draft at ${short} with your changes; open it from the Inbox`);
-  if (there?.state === "running" && !there.agentId) throw new Error(`A fresh reviewer at ${short} is starting; try again in a moment`);
+  if (there?.state === "running" && !there.agentId) throw new RetryLater(`A fresh reviewer at ${short} is starting; try again in a moment`);
   return there;
 }
 
