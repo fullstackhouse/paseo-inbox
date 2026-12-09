@@ -93,6 +93,19 @@ export function queueBlockers(pr: Pick<Pr, "mergeState" | "checks">, reviewers: 
   return blockers;
 }
 
+/**
+ * The card's status chips (R5) from what the poller knows, before any GitHub call: changes requested,
+ * checks, then merge state, blockers first. The opened review reads GitHub's own decision instead.
+ */
+export function queueChips(pr: Pick<Pr, "checks" | "isDraft" | "mergeState">, reviewers: Reviewer[]): StatusChip[] {
+  const chips: StatusChip[] = [];
+  if (reviewers.some((reviewer) => reviewer.state === "changes")) chips.push({ id: "state", tone: "danger", label: "Changes requested" });
+  chips.push(...statusChips(undefined, { checks: pr.checks, isDraft: pr.isDraft }));
+  if (pr.mergeState === "conflicts") chips.push({ id: "merge", tone: "danger", label: "Merge conflicts" });
+  else if (pr.mergeState === "behind") chips.push({ id: "merge", tone: "muted", label: "Behind base" });
+  return chips;
+}
+
 /** "1 approved · 1 changes · 2 waiting"; empty parts drop out. */
 export function reviewerSummary(reviewers: Reviewer[]): string {
   const count = (states: ReviewerState[]) => reviewers.filter((reviewer) => states.includes(reviewer.state)).length;

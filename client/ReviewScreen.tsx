@@ -7,7 +7,7 @@ import { tag } from "../shared/hosts";
 import { useQuery } from "@tanstack/react-query";
 import { deployRefetch, getPrDeployments, getPrUpstream } from "../shared/upstream";
 import { Deployments } from "./Deployments";
-import { BranchLine, COLUMN_MIN_WIDTH, PeopleColumn, PrStateIcon, type PrLifecycle, type StatusProps, PeopleRow, StatusRow } from "./PrFacts";
+import { BranchLine, COLUMN_MIN_WIDTH, PeopleColumn, PeopleLine, PrStateIcon, type PrLifecycle, type StatusProps, PeopleRow, StatusRow } from "./PrFacts";
 import { reviewersOf, statusChips } from "../shared/prFacts";
 import { usePrTabTitle } from "./prTabTitle";
 import { GitHubTab } from "./GitHubTab";
@@ -245,7 +245,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
     setError(null);
     setNotice(carried.current);
     carried.current = null;
-    setTab("summary");
+    setTab(params.tab === "github" ? "github" : "summary");
     setAskingSummary(params.ask === "summary");
     setPreviewing(false);
     setOpenFiles(new Set());
@@ -805,7 +805,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
               {!split && queue.length > 1 && position >= 0 ? `  ·  ${position + 1} of ${queue.length}` : ""}
               {"  ·  "}
               <Text style={{ color: theme.colors.statusSuccess }}>+{details?.additions ?? pr.additions}</Text> <Text style={{ color: theme.colors.statusDanger }}>−{details?.deletions ?? pr.deletions}</Text>
-              {`  ·  ${details?.changedFiles ?? pr.files.length} files`}
+              {layout.compact ? "" : `  ·  ${details?.changedFiles ?? pr.files.length} files`}
             </Text>
             {!split && queue.length > 1 ? (
               <>
@@ -820,7 +820,11 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
           <Text style={{ color: theme.colors.foreground, fontSize: layout.compact ? 18 : 22, fontWeight: "700", lineHeight: layout.compact ? 24 : 28 }}>{pr.title}</Text>
           {details ? <BranchLine theme={theme} base={details.baseRef} head={details.headRef} /> : null}
           {column ? null : <StatusRow theme={theme} {...status} trailing={<Deployments theme={theme} entries={deployments.data} onOpen={openUrl} collapse />} />}
-          {column ? null : <PeopleRow theme={theme} facts={upstream.data?.facts} reviewers={reviewers} me={view?.me} stale={Boolean(upstreamFailedAt)} onOpenUrl={openUrl} />}
+          {column ? null : layout.compact ? (
+            <PeopleLine theme={theme} facts={upstream.data?.facts} reviewers={reviewers} me={view?.me} stale={Boolean(upstreamFailedAt)} loading url={pr.url} onOpenUrl={openUrl} />
+          ) : (
+            <PeopleRow theme={theme} facts={upstream.data?.facts} reviewers={reviewers} me={view?.me} stale={Boolean(upstreamFailedAt)} onOpenUrl={openUrl} />
+          )}
           {stale && run.state !== "running" ? (
             <Banner theme={theme} color={theme.colors.statusWarning}>
               <Text style={{ ...muted, flex: 1, minWidth: 220 }}>
