@@ -12,8 +12,8 @@ import { DISMISSED, plan, reopen, runId, setRun, type Pr, type State } from "../
 import { parsePatch } from "../shared/diff";
 import { unifiedPatch } from "../shared/linediff";
 import { buildRecap, lookLabel, preview, priorSection, recapPanel, splitPath, RecapSchema, threadCommits, threadStatus, touchedSince, type Thread } from "../shared/recap";
-import { anchorAt, askedAgain, locate, pushedMessage, reanchorDraft, sideLines, sinceBase, sinceChanges, type Compare, type ReviewRequest, type Since } from "../shared/rereview";
-import { composeReview, effectiveVerdict, RecapInputSchema, toDraft, updateComment, ReviewInputSchema, type PrDetails, type PrFile } from "../shared/review";
+import { anchorAt, askedAgain, locate, pushedMessage, RetryLater, reanchorDraft, sideLines, sinceBase, sinceChanges, type Compare, type ReviewRequest, type Since } from "../shared/rereview";
+import { composeReview, effectiveVerdict, humanWorkedOn, RecapInputSchema, toDraft, updateComment, ReviewInputSchema, type PrDetails, type PrFile } from "../shared/review";
 import { config, emptyState, later, NOW, pr } from "./fixtures";
 
 const PATH = "src/basket/BasketPage.tsx";
@@ -257,6 +257,19 @@ describe("a push on a review the human took over", () => {
     ]);
   });
 
+  it("tries the move again on the next poll when a reviewer at the new head is still starting", async () => {
+    let attempts = 0;
+    const { push, inbox, state, started } = await takenOver(async () => {
+      attempts++;
+      throw new RetryLater("A fresh reviewer at bbbbbbb is starting; try again in a moment");
+    });
+    await push(B);
+    await inbox.poll();
+    expect(attempts).toBe(2);
+    expect(started).toEqual([A]);
+    expect(state().runs.map((run) => [run.version, run.state])).toEqual([[A, "needs-decision"]]);
+  });
+
   it("still starts a fresh reviewer for a run nobody took over", async () => {
     let head = A;
     const { inbox, state } = await drafted({ follow: async () => Promise.reject(new Error("not expected")) }, () => [pr({ headSha: head })]);
@@ -320,10 +333,10 @@ describe("reanchorRun", () => {
   });
 
   /** A push to B after the human's draft at A: the poll queues a fresh reviewer (agent-2 in ws-2). */
-  async function pushed(onArchive: (workspaceId: string) => void = () => undefined) {
+  async function pushed(onArchive: (workspaceId: string) => unknown = () => undefined, overrides: Partial<InboxDeps> = {}) {
     let head = A;
     let agents = 0;
-    const result = await drafted({ start: async () => (agents++, { agentId: `agent-${agents}`, workspaceId: `ws-${agents}` }), archive: async (id) => onArchive(id) }, () => [pr({ headSha: head })]);
+    const result = await drafted({ start: async () => (agents++, { agentId: `agent-${agents}`, workspaceId: `ws-${agents}` }), archive: async (id) => void (await onArchive(id)), ...overrides }, () => [pr({ headSha: head })]);
     result.reviews.save({ ...result.reviews.get(result.runId)!, verdictOverride: "comment" });
     head = B;
     await result.inbox.poll();
@@ -377,13 +390,58 @@ describe("reanchorRun", () => {
 
   it("replaces a fresh draft at the new head the human hasn't touched", async () => {
     const archived: string[] = [];
-    const { inbox, reviews: store, runId: from, deps, fresh } = await pushed((id) => archived.push(id));
+    const { inbox, reviews: store, runId: from, deps, fresh } = await pushed((id) => archived.push(id), { workspaceStatus: async () => "idle" });
     await callTool(inbox, store, "agent-2", "inbox_review_draft", { verdict: "approve", confidence: 80, summary: "Fresh.", comments: [] }, NOW);
     expect(store.get(fresh)?.summary).toBe("Fresh.");
     await reanchorRun(inbox, store, from, deps, NOW);
     expect(store.get(fresh)).toMatchObject({ summary: "Fine.", verdictOverride: "comment", comments: [{ body: "Sum skips discounts." }] });
-    expect(archived).toEqual([]);
+    // Its finished chat is idle: archived like any replaced chat.
+    await vi.waitFor(() => expect(archived).toContain("ws-2"));
   });
+
+  it("refuses while the fresh reviewer is open in the human's sidebar", async () => {
+    const archived: string[] = [];
+    const { inbox, reviews: store, runId: from, deps, fresh } = await pushed((id) => archived.push(id), { workspaceShown: async (id) => id === "ws-2" });
+    await expect(reanchorRun(inbox, store, from, deps, NOW)).rejects.toThrow("open in your sidebar");
+    expect(archived).toEqual([]);
+    expect(inbox.run(fresh)).toMatchObject({ state: "running", agentId: "agent-2" });
+  });
+
+  it("doesn't wait for the worktree removal, and a failed archive leaves the moved draft the human's", async () => {
+    const slow = await pushed(() => new Promise<void>(() => undefined));
+    await expect(reanchorRun(slow.inbox, slow.reviews, slow.runId, slow.deps, NOW)).resolves.toMatchObject({ runId: slow.fresh });
+    const failing = await pushed(async () => Promise.reject(new Error("archive failed")));
+    await reanchorRun(failing.inbox, failing.reviews, failing.runId, failing.deps, NOW);
+    const refused = await callTool(failing.inbox, failing.reviews, "agent-2", "inbox_review_draft", { verdict: "approve", confidence: 80, summary: "Fresh.", comments: [] }, NOW);
+    expect(refused).toMatchObject({ isError: true });
+    expect(failing.reviews.get(failing.fresh)).toMatchObject({ summary: "Fine.", verdictOverride: "comment" });
+  });
+
+  it("checks the new head again after reading the old diff", async () => {
+    const { inbox, reviews: store, runId: from, fresh } = await pushed();
+    const deps = {
+      details: async () => details(B, [file(OLD)]),
+      filesAt: async () => {
+        // The fresh review gets posted while the old diff is read.
+        store.save({ ...store.get(from)!, runId: fresh, version: B, postedUrl: "https://github.com/acme/shop/pull/7#pullrequestreview-9" });
+        return [file(OLD)];
+      },
+    };
+    await expect(reanchorRun(inbox, store, from, deps, NOW)).rejects.toThrow("already posted");
+    expect(inbox.run(fresh)).toMatchObject({ agentId: "agent-2" });
+  });
+});
+
+describe("humanWorkedOn", () => {
+  const draft = draftWith([{ line: 4, body: "Sum skips discounts." }]);
+  it.each([
+    ["nothing", draft, false],
+    ["a kept comment", { ...draft, comments: draft.comments.map((comment) => ({ ...comment, status: "kept" as const })) }, true],
+    ["a comment they wrote", { ...draft, comments: draft.comments.map((comment) => ({ ...comment, author: "human" as const })) }, true],
+    ["a verdict", { ...draft, verdictOverride: "comment" as const }, true],
+    ["the body", { ...draft, bodyOverride: "Edited." }, true],
+    ["a file viewed", { ...draft, viewed: { [PATH]: "x" } }, true],
+  ])("%s", (_label, value, expected) => expect(humanWorkedOn(value)).toBe(expected));
 });
 
 describe("sinceRun", () => {

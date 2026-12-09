@@ -3,6 +3,9 @@ import { z } from "zod";
 import { parsePatch } from "./diff";
 import { PrFileSchema, type Anchor, type PrFile, type ReviewDraft, type StoredComment } from "./review";
 
+/** A refusal that clears on its own (a reviewer still starting): try again on the next poll or click. */
+export class RetryLater extends Error {}
+
 // ---------- Comments following the code (Cerber §13.3) ----------
 
 const CONTEXT = 3;

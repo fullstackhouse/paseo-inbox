@@ -1,5 +1,5 @@
 import { CANCELED, DISMISSED, START_FAILED, draftsReviews, followsPushes, isMine, explainedReason, unexplained, type PrOutcome, latestRound, latestRuns, modeFor, moveRun, noCheckoutReason, plan, renderPrompt, providerFor, reopen, reopenable, requeue, runId, setRun, startable, superseded, type Config, type InboxView, type Pr, type Run, type State } from "../shared/inbox";
-import { askedAgain, type ReviewRequest } from "../shared/rereview";
+import { askedAgain, RetryLater, type ReviewRequest } from "../shared/rereview";
 import type { Verdict } from "../shared/review";
 
 /** At most this many "asked again?" timeline reads per poll. */
@@ -198,6 +198,8 @@ export class Inbox {
         if (!this.deps.follow) throw new Error("this host can't move reviews");
         await this.deps.follow(run);
       } catch (error) {
+        // A reviewer at the new head is still starting: the next poll tries again.
+        if (error instanceof RetryLater) continue;
         const head = this.state.items[run.itemKey]!.pr.headSha;
         if (this.deps.follow) console.error(`inbox: couldn't move ${run.id} to ${head}; a fresh reviewer takes it`, message(error));
         this.commit(setRun(this.state, run.id, { state: "stale", reason: `new push ${head.slice(0, 7)}` }, this.now()));
@@ -379,14 +381,17 @@ export class Inbox {
   }
 
   /**
-   * A move replaced a run whose agent was still drafting: archiving its workspace stops the agent, and
-   * the worktree was made for that run alone. Skipped when the moved run lives there too. A failed
-   * archive leaves the agent running, but its tool calls are refused: it is no longer the run's reviewer.
+   * The worktree of a run a move replaced was made for that run alone. A reviewer still drafting is
+   * stopped by archiving it (Move refused already when the human has that workspace open); an idle one
+   * is archived like any replaced chat (`archiveIdle`). Skipped when the moved run lives there too. Not
+   * awaited: removing a worktree is slow and Move shouldn't wait on it. A failed archive leaves the agent
+   * running, but its tool calls are refused: it is no longer the run's reviewer.
    */
-  async stopReplaced(replaced: Run, movedId: string): Promise<void> {
+  retireReplaced(replaced: Run, movedId: string): void {
     const { workspaceId } = replaced;
     if (!workspaceId || this.run(movedId)?.workspaceId === workspaceId) return;
-    await this.deps.archive?.(workspaceId).catch((error) => console.error("archive failed", workspaceId, error));
+    const archive = replaced.state === "running" ? this.deps.archive?.(workspaceId) : this.archiveIdle(workspaceId);
+    void archive?.catch((error) => console.error("archive failed", workspaceId, error));
   }
 
   /** Done with it: the run is not re-decided by later polls, and its background workspaces are archived. */
@@ -415,7 +420,7 @@ export class Inbox {
   }
 
   /** Whether a workspace is in the sidebar: taken over, or not background. Counts as shown when that can't be read. */
-  private async shown(workspaceId: string): Promise<boolean> {
+  async shown(workspaceId: string): Promise<boolean> {
     if (this.state.runs.some((run) => run.workspaceId === workspaceId && run.takenOver)) return true;
     return (await this.deps.workspaceShown?.(workspaceId).catch(() => true)) ?? false;
   }
