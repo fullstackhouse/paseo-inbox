@@ -106,12 +106,13 @@ export function queueChips(pr: Pick<Pr, "checks" | "isDraft" | "mergeState">, re
   return chips;
 }
 
-/** "1 approved · 1 changes · 2 waiting"; empty parts drop out. */
+/** "1 approved · 1 change requested · 2 waiting"; empty parts drop out. */
 export function reviewerSummary(reviewers: Reviewer[]): string {
   const count = (states: ReviewerState[]) => reviewers.filter((reviewer) => states.includes(reviewer.state)).length;
+  const changes = count(["changes"]);
   const parts: [number, string][] = [
     [count(["approved"]), "approved"],
-    [count(["changes"]), "changes"],
+    [changes, changes === 1 ? "change requested" : "changes requested"],
     [count(["commented"]), "commented"],
     [count(["requested", "rerequested"]), "waiting"],
   ];
