@@ -112,6 +112,9 @@ export const isViewed = (draft: Pick<ReviewDraft, "viewed"> | null, file: { path
 
 export const touchedByHuman = (comment: StoredComment) => comment.author === "human" || comment.status !== "draft";
 
+/** The human did something on this draft: decided on or wrote a comment, picked a verdict, edited the body, ticked a file viewed. */
+export const humanWorkedOn = (draft: ReviewDraft) => draft.comments.some(touchedByHuman) || draft.verdictOverride !== undefined || draft.bodyOverride !== undefined || Object.keys(draft.viewed).length > 0;
+
 export function toDraft(input: ReviewInput, run: { id: string; itemKey: string; version: string }, now: string): ReviewDraft {
   return {
     ...input,

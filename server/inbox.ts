@@ -378,6 +378,17 @@ export class Inbox {
     return id;
   }
 
+  /**
+   * A move replaced a run whose agent was still drafting: archiving its workspace stops the agent, and
+   * the worktree was made for that run alone. Skipped when the moved run lives there too. A failed
+   * archive leaves the agent running, but its tool calls are refused: it is no longer the run's reviewer.
+   */
+  async stopReplaced(replaced: Run, movedId: string): Promise<void> {
+    const { workspaceId } = replaced;
+    if (!workspaceId || this.run(movedId)?.workspaceId === workspaceId) return;
+    await this.deps.archive?.(workspaceId).catch((error) => console.error("archive failed", workspaceId, error));
+  }
+
   /** Done with it: the run is not re-decided by later polls, and its background workspaces are archived. */
   async skip(itemKey: string, rule: string): Promise<void> {
     // The run the list shows: a move gives the old and moved runs the same `updatedAt`, and the moved one counts.
