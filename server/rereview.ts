@@ -28,18 +28,32 @@ export async function reanchorRun(inbox: Inbox, reviews: ReviewStore, runId: str
   const live = await deps.details(item.pr.repo, item.pr.number);
   if (live.headSha === draft.version) throw new Error("This draft is already at the PR's head");
   const target = makeRunId(run.itemKey, run.rule, live.headSha);
-  const there = inbox.run(target);
-  const fresh = reviews.get(target);
-  if (fresh && (fresh.postedUrl || humanWorkedOn(fresh))) throw new Error(`There's already a draft at ${live.headSha.slice(0, 7)} with your changes; open it from the Inbox`);
+  assertReplaceable(inbox, reviews, target, live.headSha);
   // Comments moved before carry their anchors; only a first move needs the old diff.
   const needsOld = draft.comments.some((comment) => comment.line !== null && !comment.anchor);
   const oldFiles = needsOld ? await deps.filesAt(item.pr.repo, item.pr.number, draft.version, live).catch(() => null) : [];
   const result = reanchorDraft(draft, oldFiles, live.files, { version: live.headSha, runId: target }, now);
+  // Read again after the last await: a poll may have started the fresh reviewer, or it may have finished.
+  const there = assertReplaceable(inbox, reviews, target, live.headSha);
   reviews.save(result.draft);
   const id = inbox.moved(runId, live.headSha);
   // After the move, so the stopped agent's last turn finds no run of its own to fail or announce.
   if (there?.state === "running") await inbox.stopReplaced(there, id);
   return { runId: id, moved: result.moved, drifted: result.drifted, unchanged: result.unchanged };
+}
+
+/**
+ * What Move would replace at the new head, refused when it belongs to the human or can't be stopped yet:
+ * a reviewer still starting has no agent to stop, and when its start returns it would claim the moved run.
+ */
+function assertReplaceable(inbox: Inbox, reviews: ReviewStore, target: string, head: string) {
+  const short = head.slice(0, 7);
+  const there = inbox.run(target);
+  const fresh = reviews.get(target);
+  if (fresh?.postedUrl) throw new Error(`A review at ${short} was already posted: ${fresh.postedUrl}`);
+  if ((fresh && humanWorkedOn(fresh)) || there?.takenOver) throw new Error(`There's already a draft at ${short} with your changes; open it from the Inbox`);
+  if (there?.state === "running" && !there.agentId) throw new Error(`A fresh reviewer at ${short} is starting; try again in a moment`);
+  return there;
 }
 
 export interface SinceDeps {

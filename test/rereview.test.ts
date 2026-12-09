@@ -346,6 +346,35 @@ describe("reanchorRun", () => {
     expect(inbox.assignment("agent-2")).toMatchObject({ replaced: true });
   });
 
+  it("waits while the fresh reviewer is still starting, so its start can't claim the moved run", async () => {
+    let head = A;
+    let release: (value: { agentId: string; workspaceId: string }) => void = () => undefined;
+    let agents = 0;
+    const result = await drafted({ start: async () => (++agents === 1 ? { agentId: "agent-1", workspaceId: "ws-1" } : new Promise((resolve) => (release = resolve))) }, () => [pr({ headSha: head })]);
+    head = B;
+    const polling = result.inbox.poll();
+    const fresh = runId("acme/shop#7", "draft-review", B);
+    await vi.waitFor(() => expect(result.inbox.run(fresh)?.state).toBe("running"));
+    const deps = { details: async () => details(B, [file(OLD)]), filesAt: async () => [file(OLD)] };
+    await expect(reanchorRun(result.inbox, result.reviews, result.runId, deps, NOW)).rejects.toThrow("is starting");
+    release({ agentId: "agent-2", workspaceId: "ws-2" });
+    await polling;
+    await reanchorRun(result.inbox, result.reviews, result.runId, deps, NOW);
+    expect(result.inbox.run(fresh)).toMatchObject({ agentId: "agent-1", workspaceId: "ws-1" });
+  });
+
+  it("won't replace a fresh reviewer the human took over, or a fresh review already posted", async () => {
+    const archived: string[] = [];
+    const { inbox, reviews: store, runId: from, deps, fresh } = await pushed((id) => archived.push(id));
+    inbox.takeOver(fresh);
+    await expect(reanchorRun(inbox, store, from, deps, NOW)).rejects.toThrow("with your changes");
+    expect(archived).toEqual([]);
+    const other = await pushed();
+    await callTool(other.inbox, other.reviews, "agent-2", "inbox_review_draft", { verdict: "approve", confidence: 80, summary: "Fresh.", comments: [] }, NOW);
+    other.reviews.save({ ...other.reviews.get(other.fresh)!, postedUrl: "https://github.com/acme/shop/pull/7#pullrequestreview-9" });
+    await expect(reanchorRun(other.inbox, other.reviews, other.runId, other.deps, NOW)).rejects.toThrow("already posted");
+  });
+
   it("replaces a fresh draft at the new head the human hasn't touched", async () => {
     const archived: string[] = [];
     const { inbox, reviews: store, runId: from, deps, fresh } = await pushed((id) => archived.push(id));
