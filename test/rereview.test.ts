@@ -311,11 +311,49 @@ describe("reanchorRun", () => {
     await expect(reanchorRun(inbox, reviews, result.runId, deps)).rejects.toThrow("Already posted");
   });
 
-  it("won't move onto a head that already has a draft, or a draft that's current", async () => {
+  it("won't move a draft that's current, or onto a draft at the new head the human worked on", async () => {
     const { inbox, reviews, runId: from } = await drafted();
     await expect(reanchorRun(inbox, reviews, from, { details: async () => details(A, [file(OLD)]), filesAt: async () => null })).rejects.toThrow("already at the PR's head");
-    reviews.save({ ...reviews.get(from)!, runId: runId("acme/shop#7", "draft-review", B), version: B });
-    await expect(reanchorRun(inbox, reviews, from, { details: async () => details(B, [file(OLD)]), filesAt: async () => null })).rejects.toThrow("already a draft at bbbbbbb");
+    const fresh = { ...reviews.get(from)!, runId: runId("acme/shop#7", "draft-review", B), version: B };
+    reviews.save({ ...fresh, comments: fresh.comments.map((comment) => ({ ...comment, status: "kept" as const })) });
+    await expect(reanchorRun(inbox, reviews, from, { details: async () => details(B, [file(OLD)]), filesAt: async () => null })).rejects.toThrow("already a draft at bbbbbbb with your changes");
+  });
+
+  /** A push to B after the human's draft at A: the poll queues a fresh reviewer (agent-2 in ws-2). */
+  async function pushed(onArchive: (workspaceId: string) => void = () => undefined) {
+    let head = A;
+    let agents = 0;
+    const result = await drafted({ start: async () => (agents++, { agentId: `agent-${agents}`, workspaceId: `ws-${agents}` }), archive: async (id) => onArchive(id) }, () => [pr({ headSha: head })]);
+    result.reviews.save({ ...result.reviews.get(result.runId)!, verdictOverride: "comment" });
+    head = B;
+    await result.inbox.poll();
+    const deps = { details: async () => details(B, [file(OLD)]), filesAt: async () => [file(OLD)] };
+    return { ...result, deps, fresh: runId("acme/shop#7", "draft-review", B) };
+  }
+
+  it("stops a fresh reviewer still drafting at the new head and moves the human's draft there", async () => {
+    const archived: string[] = [];
+    const { inbox, reviews: store, state, runId: from, deps, fresh } = await pushed((id) => archived.push(id));
+    expect(inbox.run(fresh)).toMatchObject({ state: "running", agentId: "agent-2" });
+    const result = await reanchorRun(inbox, store, from, deps, NOW);
+    expect(result).toMatchObject({ runId: fresh, unchanged: 1 });
+    expect(archived).toEqual(["ws-2"]);
+    expect(state().runs.find((run) => run.id === fresh)).toMatchObject({ state: "needs-decision", agentId: "agent-1", workspaceId: "ws-1" });
+    expect(store.get(fresh)).toMatchObject({ version: B, verdictOverride: "comment" });
+    // The stopped agent's turn ends canceled: the moved run stays the human's.
+    inbox.turnEnded("agent-2", { kind: "canceled", reason: "archived" });
+    expect(inbox.run(fresh)?.state).toBe("needs-decision");
+    expect(inbox.assignment("agent-2")).toMatchObject({ replaced: true });
+  });
+
+  it("replaces a fresh draft at the new head the human hasn't touched", async () => {
+    const archived: string[] = [];
+    const { inbox, reviews: store, runId: from, deps, fresh } = await pushed((id) => archived.push(id));
+    await callTool(inbox, store, "agent-2", "inbox_review_draft", { verdict: "approve", confidence: 80, summary: "Fresh.", comments: [] }, NOW);
+    expect(store.get(fresh)?.summary).toBe("Fresh.");
+    await reanchorRun(inbox, store, from, deps, NOW);
+    expect(store.get(fresh)).toMatchObject({ summary: "Fine.", verdictOverride: "comment", comments: [{ body: "Sum skips discounts." }] });
+    expect(archived).toEqual([]);
   });
 });
 
