@@ -7,6 +7,7 @@ import { Animated, PanResponder, Pressable, Text, View } from "react-native";
 import { caughtUpLine, deckQueue, inReviewCount, mainAction, newCommits, otherVerdicts, putOffCount, releasedSwipe, type CheckItem, type MainAction } from "../shared/deck";
 import { isMine, isUnconfigured, runNow, skipRun, type InboxView, type Run } from "../shared/inbox";
 import { prRefLabel } from "../shared/pane";
+import { queueChips, queueReviewers } from "../shared/prFacts";
 import { effectiveVerdict, type Verdict } from "../shared/review";
 import { inboxSettings } from "../shared/settings";
 import { Avatar } from "./Avatar";
@@ -14,6 +15,7 @@ import { useDeckActions, useDeckState } from "./deckActions";
 import { MoreMenu, useBlockPanelSwipes, type MenuEntry } from "./hostUi";
 import { openInboxSettings, openReviewerChat, openScreen, REVIEW_SCREEN } from "./nav";
 import { openUrl } from "./openUrl";
+import { PeopleLine, StatusRow } from "./PrFacts";
 import { CheckList, SinceYourReview, useBrief, useLiveHead, useRecap, VerdictPill } from "./ReviewBrief";
 import { ago, MONO } from "./ui";
 import { useAllInboxes } from "./hosts";
@@ -222,8 +224,9 @@ function DeckCard(props: {
   ];
   const kind = draft?.recap || run.round ? "Re-review" : "Review";
   const lines = pr ? pr.additions + pr.deletions : null;
-  const checksColor = pr?.checks === "failing" ? theme.colors.statusDanger : pr?.checks === "passing" ? theme.colors.statusSuccess : theme.colors.foregroundMuted;
-  const checksText = pr?.checks === "failing" ? "checks ✗" : pr?.checks === "passing" ? "checks ✓" : pr?.checks === "pending" ? "checks pending" : "no checks";
+  // Blockers come before the verdict, so a swipe that posts happens after you've seen them.
+  const reviewers = pr ? queueReviewers(pr) : [];
+  const chips = pr ? queueChips(pr, reviewers) : [];
 
   return (
     <View style={styles.cardSlot}>
@@ -248,11 +251,10 @@ function DeckCard(props: {
             <View style={styles.body}>
             <Text style={styles.title}>{pr?.title ?? run.itemKey}</Text>
             <Text style={styles.facts}>
-              {lines !== null ? `${lines} lines · ` : ""}
-              {pr ? `${pr.files.length} file${pr.files.length === 1 ? "" : "s"} · ` : ""}
-              <Text style={{ color: checksColor }}>{checksText}</Text>
-              {pr?.isDraft ? " · draft PR" : ""}
+              {[lines !== null ? `${lines} lines` : "", pr ? `${pr.files.length} file${pr.files.length === 1 ? "" : "s"}` : "", pr?.isDraft ? "draft PR" : ""].filter(Boolean).join(" · ")}
             </Text>
+            {chips.length ? <StatusRow theme={theme} chips={chips} onOpen={() => openReview({ tab: "github" })} /> : null}
+            {pr && reviewers.length ? <PeopleLine theme={theme} facts={undefined} reviewers={reviewers} me={view.me} url={pr.url} onOpenUrl={openUrl} /> : null}
             {draft && verdict ? (
               <View style={styles.verdictRow}>
                 <VerdictPill theme={theme} verdict={verdict} confidence={draft.confidence} />
