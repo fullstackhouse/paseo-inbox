@@ -151,7 +151,7 @@ export function PrPreview(props: {
           </Text>
           {details ? <BranchLine theme={theme} base={details.baseRef} head={details.headRef} /> : null}
           {column ? null : <StatusRow theme={theme} {...status} trailing={status.previews} />}
-          {column ? null : compact && preview ? <PeopleLine {...people} url={preview.url} /> : <PeopleRow {...people} />}
+          {column ? null : compact && preview ? <PeopleLine {...people} loading url={preview.url} /> : <PeopleRow {...people} />}
           {props.error ? <Text style={{ color: theme.colors.statusDanger, fontSize: 13 }}>{props.error}</Text> : null}
         </View>
 

@@ -383,10 +383,12 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
  * The people on a phone (R4, R5): one 44px line with the stack, its summary and how many assignees and
  * labels, that opens the PR details sheet. Phones have no hover, so the names live in the sheet.
  */
-export function PeopleLine(props: { theme: PluginTheme; facts: Facts | undefined; reviewers: Reviewer[]; me?: string | null; stale?: boolean; url: string; onOpenUrl(url: string): void }) {
+export function PeopleLine(props: { theme: PluginTheme; facts: Facts | undefined; reviewers: Reviewer[]; me?: string | null; stale?: boolean; loading?: boolean; url: string; onOpenUrl(url: string): void }) {
   const { theme, facts, reviewers } = props;
   const [open, setOpen] = useState(false);
   const muted = { color: theme.colors.foregroundMuted, fontSize: 12 };
+  // Until GitHub answers the reviewers are an empty list, which would read as "No reviewers requested".
+  const pending = props.loading && !facts;
   const counts = facts ? [facts.assignees.length ? plural(facts.assignees.length, "assignee") : "", facts.labels.length ? plural(facts.labels.length, "label") : ""].filter(Boolean) : [];
   return (
     <>
@@ -396,15 +398,21 @@ export function PeopleLine(props: { theme: PluginTheme; facts: Facts | undefined
         onPress={() => setOpen(true)}
         style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8, opacity: props.stale ? 0.6 : 1 }}
       >
-        {reviewers.length ? <ReviewerStack theme={theme} reviewers={reviewers} me={props.me} size={20} /> : null}
-        <Text numberOfLines={1} style={{ ...muted, flex: 1, minWidth: 0 }}>
-          {[reviewers.length ? reviewerSummary(reviewers) : "No reviewers requested", ...counts].join(" · ")}
-        </Text>
+        {pending ? null : reviewers.length ? <ReviewerStack theme={theme} reviewers={reviewers} me={props.me} size={20} /> : null}
+        {pending && !props.stale ? (
+          <View style={{ flex: 1 }}>
+            <Skeleton theme={theme} width={150} />
+          </View>
+        ) : (
+          <Text numberOfLines={1} style={{ ...muted, flex: 1, minWidth: 0 }}>
+            {pending ? "Couldn't load reviewers" : [reviewers.length ? reviewerSummary(reviewers) : "No reviewers requested", ...counts].join(" · ")}
+          </Text>
+        )}
         <Icon name="ChevronRight" size={16} color={theme.colors.foregroundMuted} />
       </Pressable>
       <Modal title="PR details" open={open} onOpenChange={setOpen}>
         <Modal.Content>
-          <PeopleSections theme={theme} facts={facts} reviewers={reviewers} me={props.me} onOpenUrl={props.onOpenUrl} detailed />
+          <PeopleSections theme={theme} facts={facts} reviewers={reviewers} me={props.me} onOpenUrl={props.onOpenUrl} loading={pending} detailed />
           <Text accessibilityRole="link" onPress={() => props.onOpenUrl(props.url)} style={{ color: theme.colors.accent, fontSize: 13 }}>
             Request or remove reviewers on GitHub ↗
           </Text>

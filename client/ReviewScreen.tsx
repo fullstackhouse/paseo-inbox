@@ -821,7 +821,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
           {details ? <BranchLine theme={theme} base={details.baseRef} head={details.headRef} /> : null}
           {column ? null : <StatusRow theme={theme} {...status} trailing={<Deployments theme={theme} entries={deployments.data} onOpen={openUrl} collapse />} />}
           {column ? null : layout.compact ? (
-            <PeopleLine theme={theme} facts={upstream.data?.facts} reviewers={reviewers} me={view?.me} stale={Boolean(upstreamFailedAt)} url={pr.url} onOpenUrl={openUrl} />
+            <PeopleLine theme={theme} facts={upstream.data?.facts} reviewers={reviewers} me={view?.me} stale={Boolean(upstreamFailedAt)} loading url={pr.url} onOpenUrl={openUrl} />
           ) : (
             <PeopleRow theme={theme} facts={upstream.data?.facts} reviewers={reviewers} me={view?.me} stale={Boolean(upstreamFailedAt)} onOpenUrl={openUrl} />
           )}
