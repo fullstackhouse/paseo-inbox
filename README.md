@@ -84,12 +84,13 @@ Inbox agents get one MCP tool, `inbox_review_draft`. It takes a verdict, a confi
 
 ## Trust
 
-Trust decides one thing: whether a review run may execute commands. Rules name people, as Cerber's do: `@login` (a `*` glob within the name), `@org/team`, `@org/*`; a leading `!` denies. Denials win, then the first grant. No match, and no rules at all, means untrusted. Repos can't be trusted, because a repo takes PRs from anyone.
+Trust decides one thing: whether a review run may execute commands beyond simple read-only ones. Rules name people, as Cerber's do: `@login` (a `*` glob within the name), `@org/team`, `@org/*`; a leading `!` denies. Denials win, then the first grant. No match, and no rules at all, means untrusted. Repos can't be trusted, because a repo takes PRs from anyone.
 
 The decision is made when a run starts and stays with its agent for good. An inbox agent without a decision counts as untrusted: its prompts are answered as below and it gets no credentials when its session opens, but its mode doesn't change.
 
 An untrusted run is **read-only**:
-- It runs in Claude's asking mode, and the inbox answers every prompt: reading files and the inbox tools pass, everything else (Bash, edits, web, other MCP servers) is denied.
+- It runs in Claude's asking mode, and the inbox answers every prompt: reading files and the inbox tools pass, everything else (other shell commands, edits, web, other MCP servers) is denied.
+- Some shell commands never prompt, so the inbox can't deny them. Claude Code runs [its built-in read-only set](https://code.claude.com/docs/en/permissions) without asking: `ls`, `cat`, `grep`, `find`, `git log` and the like, inside the checkout. `touch`, `node` and `curl` do prompt, and are denied. Allow rules in your own Claude settings skip the prompt too, and so do the repo's if Claude Code trusts the folder. To stop one of these commands, add an `ask` rule for it to your Claude settings; the inbox then denies it.
 - Its environment holds no GitHub or git credentials and no ssh identities.
 
 The reviewer reads the PR through `inbox_pr`: description, diff, and other reviewers' comments. This is credential hygiene, not a sandbox. The repo's own Claude hooks still run in the checkout.
@@ -107,7 +108,7 @@ On a host with plugin notifications (FSH's Paseo build, fullstackhouse/paseo#46)
 
 ## Writes to GitHub
 
-The run prompt tells agents not to post to their PR until you say so: reviews go through the review screen's **Post as …** button, which the plugin runs itself, and other writes through a Send click on the agent's ask. Trusted runs keep your `gh` login, so this is an instruction, not a block. Untrusted runs can't run commands and get no GitHub credentials (see trust above).
+The run prompt tells agents not to post to their PR until you say so: reviews go through the review screen's **Post as …** button, which the plugin runs itself, and other writes through a Send click on the agent's ask. Trusted runs keep your `gh` login, so this is an instruction, not a block. Untrusted runs can run only simple read-only commands and get no GitHub credentials (see trust above).
 
 ## The inbox screen
 
