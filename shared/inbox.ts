@@ -748,16 +748,19 @@ function whyNotPostable(later: readonly Run[], run: Run): string {
   return "the draft isn't ready yet";
 }
 
-/** `https://github.com/o/r/pull/12` or `o/r#12` → repo and number. */
 /**
  * A GitHub link a click can open in the review screen. `#123` in chat resolves to `/issues/123` even for a PR
- * (GitHub redirects), so an issues link is only maybe a PR. Sub-pages (`/files`, `#discussion…`) count.
+ * (GitHub redirects), so an issues link is only maybe a PR. Sub-pages (`/files`, `#diff-…`) count. A link to one
+ * comment or review (`#issuecomment-1`, `#discussion_r1`, `#r1`, `#pullrequestreview-1`) stays with GitHub, which
+ * scrolls to it; the review screen would open at the top.
  */
 export function prLink(url: string): { ref: string; maybeIssue: boolean } | null {
+  if (/#(?:issuecomment-|discussion_r|r|pullrequestreview-)\d+$/.test(url)) return null;
   const match = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(pull|issues)\/(\d+)(?:[/?#].*)?$/.exec(url);
   return match ? { ref: `${match[1]}#${match[3]}`, maybeIssue: match[2] === "issues" } : null;
 }
 
+/** `https://github.com/o/r/pull/12` or `o/r#12` → repo and number. */
 export function parsePrRef(ref: string): { repo: string; number: number } | null {
   const url = /github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/.exec(ref);
   if (url) return { repo: url[1]!, number: Number(url[2]) };
