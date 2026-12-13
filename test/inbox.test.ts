@@ -628,6 +628,17 @@ describe("prLink", () => {
   it("treats an issues link, which #123 shorthand resolves to, as maybe a PR", () => {
     expect(prLink("https://github.com/o/r/issues/7")).toEqual({ ref: "o/r#7", maybeIssue: true });
   });
+  it("leaves links to one comment or review to GitHub, which scrolls to it", () => {
+    for (const url of [
+      "https://github.com/o/r/pull/12#issuecomment-7663176150",
+      "https://github.com/o/r/pull/12#discussion_r123",
+      "https://github.com/o/r/pull/12/files#r123",
+      "https://github.com/o/r/pull/12#pullrequestreview-456",
+      "https://github.com/o/r/issues/7#issuecomment-1",
+    ]) {
+      expect(prLink(url)).toBeNull();
+    }
+  });
   it("leaves other links alone", () => {
     for (const url of ["https://github.com/o/r", "https://github.com/o/r/pulls", "https://github.com/o/r/pull/12x", "https://gitlab.com/o/r/pull/1", "http://github.com/o/r/pull/1"]) {
       expect(prLink(url)).toBeNull();
