@@ -1,5 +1,6 @@
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
-import { Icon, Modal, useToast } from "@getpaseo/plugin/client/ui";
+// The host's ScrollView lets the GitHub tab scroll a linked comment into view; sticky tabs keep working on FSH Paseo.
+import { Icon, Modal, ScrollView as HostScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { useHostScope, useRpc } from "./rpc";
 import { cachedDetails, cachedDraft, cachedRecap, hasCachedDraft, rememberDetails, rememberDraft, rememberRecap, useCacheKey, usePostReview, usePrefetchReview } from "./reviewCache";
 import { draftLoading as waitingForDraft } from "../shared/reviewCache";
@@ -543,6 +544,10 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
     jumpTo(path);
   };
   // Opened from a card's comment (`{ file }`): straight to that file once the diff is in.
+  // Another comment link to the PR on screen moves to the GitHub tab, where the panel scrolls to it.
+  useEffect(() => {
+    if (params.comment) setTab("github");
+  }, [params.comment]);
   const fileParam = params.file;
   const jumpedTo = useRef<string | null>(null);
   useEffect(() => {
@@ -610,6 +615,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
         compact={layout.compact}
         prRef={prRef}
         prLabel={prLabel}
+        comment={params.comment}
         setTitle={setTitle}
         starting={busy === "start"}
         error={error}
@@ -778,7 +784,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
     // Keyed so it mounts fresh: react-native-web starts measuring a View only if it has onLayout when it mounts, and React would otherwise reuse the spinner's View above.
     <View key="review" ref={root} style={{ flex: 1, backgroundColor: theme.colors.surface0 }} onLayout={(event) => setPaneWidth(Math.round(event.nativeEvent.layout.width))}>
       <View style={{ flex: 1, flexDirection: "row" }}>
-      <ScrollView
+      <HostScrollView
         ref={scroll}
         stickyHeaderIndices={[1]}
         contentContainerStyle={{ paddingBottom: 24 }}
@@ -1035,7 +1041,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
               <GitHubTab key={run.itemKey} data={upstream.data} error={upstream.error} loading={upstream.isFetching} onRefresh={() => {
                 void upstream.refetch();
                 void deployments.refetch();
-              }} pr={pr} theme={theme} />
+              }} pr={pr} theme={theme} focusUrl={params.comment} />
             </>
           ) : null}
 
@@ -1063,7 +1069,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
           ) : null}
           {editable ? <SelectionAsk theme={theme} container={content} about={selectionAbout} onAsk={ask} resetKey={`${runId} ${tab}`} /> : null}
         </View>
-      </ScrollView>
+      </HostScrollView>
       {column ? <PeopleColumn theme={theme} facts={upstream.data?.facts} reviewers={reviewers} me={view?.me} stale={Boolean(upstreamFailedAt)} onOpenUrl={openUrl} status={status} /> : null}
       </View>
 

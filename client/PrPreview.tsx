@@ -1,9 +1,11 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
+// The host's ScrollView lets the GitHub tab scroll a linked comment into view; sticky tabs keep working on FSH Paseo.
+import { ScrollView } from "@getpaseo/plugin/client/ui";
 import { useRpc } from "./rpc";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Platform, Pressable, Text, View } from "react-native";
 import { previewPr, previewPrHead, prState, type PrDetails } from "../shared/review";
 import { deployRefetch, previewPrDeployments, previewPrUpstream } from "../shared/upstream";
 import { reviewersOf, statusChips } from "../shared/prFacts";
@@ -40,6 +42,8 @@ export function PrPreview(props: {
   compact: boolean;
   prRef: string;
   prLabel: string;
+  /** A comment or review URL: the preview opens on its GitHub tab at that comment. */
+  comment?: string;
   setTitle: PluginScreenProps["setTitle"];
   starting: boolean;
   error: string | null;
@@ -49,7 +53,10 @@ export function PrPreview(props: {
   const load = useRpc(previewPr);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("description");
+  const [tab, setTab] = useState<Tab>(props.comment ? "github" : "description");
+  useEffect(() => {
+    if (props.comment) setTab("github");
+  }, [props.comment]);
   const [openFiles, setOpenFiles] = useState<Set<string>>(new Set());
   const [paneWidth, setPaneWidth] = useState(0);
   const loadUpstream = useRpc(previewPrUpstream);
@@ -184,6 +191,7 @@ export function PrPreview(props: {
               }}
               pr={{ ...preview, title: preview.details.title || prLabel }}
               theme={theme}
+              focusUrl={props.comment}
             />
           ) : null}
           {details && tab === "files" ? (
