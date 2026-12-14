@@ -70,9 +70,12 @@ const reviewsInExplorer = () => Boolean(options.explorerTabs) && options.reviewL
 export const openReview = (runId: string, workspaceId?: string | null) =>
   openScreen({ screenId: REVIEW_SCREEN, params: { runId }, ...(workspaceId ? { workspaceId, ...(reviewsInExplorer() ? { location: "explorer" as const } : {}) } : {}) });
 
-/** Opens the review screen of a PR by link (`owner/repo#N` or URL): its newest review, or a preview to start one. */
-export const openPrReview = (pr: string, workspaceId?: string | null) =>
-  openScreen({ screenId: REVIEW_SCREEN, params: { pr }, ...(workspaceId ? { workspaceId, ...(reviewsInExplorer() ? { location: "explorer" as const } : {}) } : {}) });
+/**
+ * Opens the review screen of a PR by link (`owner/repo#N` or URL): its newest review, or a preview to start one.
+ * With a `comment` URL it opens on the GitHub tab at that comment.
+ */
+export const openPrReview = (pr: string, workspaceId?: string | null, comment?: string) =>
+  openScreen({ screenId: REVIEW_SCREEN, params: { pr, ...(comment ? { tab: "github", comment } : {}) }, ...(workspaceId ? { workspaceId, ...(reviewsInExplorer() ? { location: "explorer" as const } : {}) } : {}) });
 
 /**
  * Opens the reviewer chat in the main pane. With reviews in the Explorer sidebar it keeps the review beside

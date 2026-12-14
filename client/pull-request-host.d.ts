@@ -62,6 +62,8 @@ declare module "@getpaseo/plugin/client/ui" {
     showHeader?: boolean;
     /** Optional freshness or commit label beside the shared toolbar actions. */
     toolbarMeta?: ReactNode;
+    /** A comment or review URL: the panel opens, highlights and scrolls to it (FSH Paseo, fullstackhouse/paseo#444). */
+    focusUrl?: string;
   }
 
   /** The Explorer's checks and activity UI with plugin-supplied data; no workspace or writes. */

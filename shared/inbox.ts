@@ -751,13 +751,14 @@ function whyNotPostable(later: readonly Run[], run: Run): string {
 /**
  * A GitHub link a click can open in the review screen. `#123` in chat resolves to `/issues/123` even for a PR
  * (GitHub redirects), so an issues link is only maybe a PR. Sub-pages (`/files`, `#diff-…`) count. A link to one
- * comment or review (`#issuecomment-1`, `#discussion_r1`, `#r1`, `#pullrequestreview-1`) stays with GitHub, which
- * scrolls to it; the review screen would open at the top.
+ * comment or review (`#issuecomment-1`, `#discussion_r1`, `#r1`, `#pullrequestreview-1`) carries it as `comment`,
+ * so the screen opens its GitHub tab at that comment.
  */
-export function prLink(url: string): { ref: string; maybeIssue: boolean } | null {
-  if (/#(?:issuecomment-|discussion_r|r|pullrequestreview-)\d+$/.test(url)) return null;
+export function prLink(url: string): { ref: string; maybeIssue: boolean; comment?: string } | null {
   const match = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(pull|issues)\/(\d+)(?:[/?#].*)?$/.exec(url);
-  return match ? { ref: `${match[1]}#${match[3]}`, maybeIssue: match[2] === "issues" } : null;
+  if (!match) return null;
+  const link = { ref: `${match[1]}#${match[3]}`, maybeIssue: match[2] === "issues" };
+  return /#(?:issuecomment-|discussion_r|r|pullrequestreview-)\d+$/.test(url) ? { ...link, comment: url } : link;
 }
 
 /** `https://github.com/o/r/pull/12` or `o/r#12` → repo and number. */

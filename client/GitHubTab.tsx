@@ -13,6 +13,7 @@ export function GitHubTab({
   onRefresh,
   pr,
   theme,
+  focusUrl,
 }: {
   data: PrUpstream | undefined;
   error: Error | null;
@@ -20,6 +21,8 @@ export function GitHubTab({
   onRefresh: () => void;
   pr: Pick<Pr, "number" | "title" | "url" | "repo">;
   theme: PluginTheme;
+  /** A comment or review URL to open the activity at. */
+  focusUrl?: string;
 }) {
   const muted = { color: theme.colors.foregroundMuted, fontSize: 13 };
   if (typeof PullRequestPanel === "undefined") {
@@ -56,6 +59,7 @@ export function GitHubTab({
             data={pullRequestPanelData(pr, data)}
             scrollable={false}
             showHeader={false}
+            focusUrl={focusUrl}
             onRefresh={onRefresh}
             isRefreshing={loading}
           />

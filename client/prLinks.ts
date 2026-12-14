@@ -23,7 +23,7 @@ export function contributePrLinks(client: PluginClientContext): () => void {
         const isPr = await rpc(previewPr, { ref: link.ref }).then(() => true, () => false);
         if (!isPr) return void (await openExternalUrl(url));
       }
-      openPrReview(link.ref, workspaceId);
+      openPrReview(link.ref, workspaceId, link.comment);
     },
   });
 }
