@@ -285,9 +285,9 @@ export class PrDetailsCache {
 
 /**
  * Patch text one PR sends to the screen. Over it, the biggest patches go (shown as "No diff to show"),
- * so the rest stay reviewable and the RPC stays well under the relay's 32 MB frame.
+ * so the rest stay reviewable and a phone gets a few MB, not tens: a 9 MB answer dropped its connection.
  */
-export const PATCH_BUDGET_BYTES = 8 * 1024 * 1024;
+export const PATCH_BUDGET_BYTES = 2 * 1024 * 1024;
 
 /** Drops the largest patches, in place, until the rest fit `budget` bytes. */
 export function capPatches(files: PrDetails["files"], budget = PATCH_BUDGET_BYTES): void {
