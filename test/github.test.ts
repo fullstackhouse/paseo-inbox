@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { GithubSource, PrDetailsCache, prOutcome, queryArgs, summarizeChecks } from "../server/github";
+import { capPatches, GithubSource, PrDetailsCache, prOutcome, queryArgs, summarizeChecks } from "../server/github";
 import { prState } from "../shared/review";
 
 import { fetchPrUpstream } from "../server/upstream";
@@ -511,6 +511,27 @@ describe("PrDetailsCache", () => {
     expect(prState(details)).toEqual({ state: "merged", at: "2026-11-16T17:13:41Z" });
     expect(prState({ ...details, mergedAt: null })).toEqual({ state: "closed", at: "2026-11-16T17:13:42Z" });
     expect(prState({ ...details, mergedAt: null, closedAt: null })).toEqual({ state: "open", at: "2026-11-04T10:00:00Z" });
+  });
+});
+
+describe("capPatches", () => {
+  const file = (path: string, size: number) => ({ path, status: "modified", additions: 1, deletions: 0, patch: size ? "x".repeat(size) : undefined });
+
+  it("drops the largest patches until the rest fit, keeping the order", () => {
+    const files = [file("big", 60), file("small", 10), file("none", 0), file("mid", 30)];
+    capPatches(files, 50);
+    expect(files.map((f) => [f.path, f.patch?.length])).toEqual([
+      ["big", undefined],
+      ["small", 10],
+      ["none", undefined],
+      ["mid", 30],
+    ]);
+  });
+
+  it("keeps every patch under the budget", () => {
+    const files = [file("a", 20), file("b", 30)];
+    capPatches(files, 50);
+    expect(files.every((f) => f.patch)).toBe(true);
   });
 });
 
