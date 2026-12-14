@@ -15,8 +15,9 @@ const PATH = [process.env.PATH, "/opt/homebrew/bin", "/usr/local/bin"].filter(Bo
 
 export type Gh = (args: string[]) => Promise<string>;
 
+// A rebase PR's `/files` pages run past 20 MB; the review screen's cut comes later (`capPatches`).
 export const gh: Gh = async (args) => {
-  const { stdout } = await exec("gh", args, { timeout: 30_000, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, PATH } });
+  const { stdout } = await exec("gh", args, { timeout: 30_000, maxBuffer: 256 * 1024 * 1024, env: { ...process.env, PATH } });
   return stdout;
 };
 
@@ -258,6 +259,7 @@ export class PrDetailsCache {
       .parse(JSON.parse(pages))
       .flat()
       .map(toPrFile);
+    capPatches(files);
     this.cache.set(key, files);
     return files;
   }
@@ -278,6 +280,22 @@ export class PrDetailsCache {
         url: comment.html_url,
         inReplyTo: comment.in_reply_to_id ?? null,
       }));
+  }
+}
+
+/**
+ * Patch text one PR sends to the screen. Over it, the biggest patches go (shown as "No diff to show"),
+ * so the rest stay reviewable and the RPC stays well under the relay's 32 MB frame.
+ */
+export const PATCH_BUDGET_BYTES = 8 * 1024 * 1024;
+
+/** Drops the largest patches, in place, until the rest fit `budget` bytes. */
+export function capPatches(files: PrDetails["files"], budget = PATCH_BUDGET_BYTES): void {
+  const bySize = files.filter((file) => file.patch).sort((a, b) => a.patch!.length - b.patch!.length);
+  let total = 0;
+  for (const file of bySize) {
+    total += Buffer.byteLength(file.patch!);
+    if (total > budget) file.patch = undefined;
   }
 }
 

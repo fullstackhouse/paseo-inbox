@@ -196,7 +196,7 @@ export function FileDiff({
               />
             </View>
           ) : !file.patch ? (
-            <Text style={{ color: theme.colors.foregroundMuted, padding: 12, fontSize: 13 }}>No diff to show (binary, or too large for GitHub's API).</Text>
+            <Text style={{ color: theme.colors.foregroundMuted, padding: 12, fontSize: 13 }}>No diff to show (binary, or too large).</Text>
           ) : !diffShown ? (
             <Pressable onPress={() => setShowBig(true)} style={{ padding: 12 }}>
               <Text style={{ color: theme.colors.accent, fontSize: 13 }}>Show {total} diff lines</Text>
