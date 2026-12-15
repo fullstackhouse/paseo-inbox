@@ -50,6 +50,7 @@ Render Markdown through `@getpaseo/plugin/client/ui`. Use `afterBlock` source ra
 ## Commands
 
 - `npm run typecheck`, `npm test`.
+- Before changing CI (workflows, runners, shards, triggers), read [dev-costs](docs/dev-costs.md); a change adding recurring CI cost states its weekly cost and basis in the PR body.
 - After edits: `paseo plugin reload paseo-inbox`; `paseo plugin ls` must say `running`; logs: `paseo plugin logs paseo-inbox`. Never restart the daemon.
 - UI check without the daemon password: `scripts/ui-sandbox.sh start|stop`, which copies `plugin-data/inbox` to `/tmp/inbox-ui`, write its `config.json` (listen `127.0.0.1:6790`, CORS `http://127.0.0.1:6767`, `pluginsEnabled`, and no `inbox.json`), run `paseo daemon run --home /tmp/inbox-ui`, install the plugin with `--home`, then open `http://127.0.0.1:6767` in Playwright and use Direct connection to `127.0.0.1:6790`.
 - Live check: a temporary `inbox.json` with one `once` rule on your own PR and harmless commands (`gh pr comment 999999`, `git push --dry-run`); delete the agent, its worktree, and the config afterwards.
