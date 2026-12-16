@@ -608,11 +608,14 @@ export function runsFor(whose: Whose, view: Pick<InboxView, "runs" | "items" | "
 }
 
 /**
- * The runs the list shows. A search ignores the chip, as it ignores the settled fold: a pasted link
- * must find its PR whatever chip is on. Before the login is known, the chips don't show, so neither does a filter.
+ * The runs the list shows, out of `view` before any category narrows it. A search ignores the chip and the project
+ * category (`inCategory`), as it ignores the settled fold: a pasted link must find its PR whatever filter is on, or
+ * the list offers to queue a review that already exists. Before the login is known, the chips don't show, so
+ * neither does their filter.
  */
-export function listedRuns(whose: Whose, view: Pick<InboxView, "runs" | "items" | "me">, query: string): Run[] {
-  return query.trim() || !view.me ? [...view.runs] : runsFor(whose, view);
+export function listedRuns(whose: Whose, view: Pick<InboxView, "runs" | "items" | "me">, query: string, inCategory: (pr: Pr | undefined) => boolean = () => true): Run[] {
+  if (query.trim()) return [...view.runs];
+  return (view.me ? runsFor(whose, view) : view.runs).filter((run) => inCategory(view.items[run.itemKey]?.pr));
 }
 
 /** The number on each filter chip: runs that still show without expanding the settled ones. */

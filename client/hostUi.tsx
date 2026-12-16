@@ -4,18 +4,30 @@ import { useState, type ComponentType } from "react";
 import { Platform, Pressable, Text, View, type TextInputProps } from "react-native";
 import type { PluginTheme } from "@getpaseo/plugin";
 
-export type MenuEntry = { id: string; label: string; icon?: string; destructive?: boolean; disabled?: boolean; onSelect(): void } | { id: string; separator: true };
+export type MenuEntry =
+  | {
+      id: string;
+      label: string;
+      icon?: string;
+      destructive?: boolean;
+      disabled?: boolean;
+      /** The current choice; the host draws its check after the label. Older hosts ignore it. */
+      selected?: boolean;
+      onSelect(): void;
+    }
+  | { id: string; separator: true };
 
 interface MenuProps {
   items: readonly MenuEntry[];
   trigger: { icon: string; accessibilityLabel: string; label?: string };
   compactMode?: "sheet" | "popover";
   disabled?: boolean;
+  testID?: string;
 }
 
 // COMPAT(hostMenu): FSH hosts export `Menu` (the host's popover / bottom-sheet engine), as paseo-asks uses it; typed
 // locally until the npm SDK has it. Older hosts get the items as quiet text buttons. Remove after 2027-03-01.
-const HostMenu = (hostUi as { Menu?: ComponentType<MenuProps> }).Menu;
+export const HostMenu = (hostUi as { Menu?: ComponentType<MenuProps> }).Menu;
 
 /** A card's ⋯ menu: the host's menu (a bottom sheet on a phone), or its items inline on hosts without one. */
 export function MoreMenu({ items, theme }: { items: readonly MenuEntry[]; theme: PluginTheme }) {
