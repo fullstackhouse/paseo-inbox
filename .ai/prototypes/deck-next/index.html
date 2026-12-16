@@ -16,7 +16,7 @@
 <div class="doc-toolbar">
   <button class="btn btn-outline btn-sm ka-menu" id="ka-menu" type="button" aria-controls="ka-side" aria-expanded="false" aria-label="Views" title="Views"><svg aria-hidden="true"><use href="#ic-menu"/></svg></button>
   <strong style="font-size:0.875rem">Deck next — UI atlas</strong>
-  <span class="muted" style="font-size:0.75rem">cards · 1 views · 5 states · 3 open questions · illustrative only</span>
+  <span class="muted" style="font-size:0.75rem">cards · 1 views · 5 states · illustrative only</span>
   <span style="flex:1"></span>
   <button class="btn btn-outline btn-sm" id="changes-toggle" type="button" aria-pressed="true" title="Outline what is new, changed or removed against today’s app">Changes</button>
   <button class="btn btn-outline btn-sm" id="theme-toggle" type="button"><svg aria-hidden="true"><use href="#ic-sun"/></svg> Theme</button>
@@ -24,12 +24,9 @@
 <div class="ka-layout">
 <aside class="ka-side" id="ka-side"><nav class="ka-nav" aria-label="Views">
     <div class="ka-group"><a href="#overview" data-view="overview"><span class="ka-id">·</span><span class="ka-name">Overview: proposal and open questions</span></a></div>
-    <div class="ka-group"><h3>Open questions</h3><a href="#Q1" data-view="Q1"><span class="ka-id">Q1</span><span class="ka-name">Where Next sits</span><span class="ka-change ka-change-open">open</span></a>
-      <div class="ka-states" data-view="Q1" hidden><a href="#Q1-s1" title="You are on #198 and want #212 first."><code>s1</code> You are on #198 and want #212 first.</a><a href="#Q1-s2" title="You moved on: #212 is up."><code>s2</code> You moved on: #212 is up.</a></div><a href="#Q2" data-view="Q2"><span class="ka-id">Q2</span><span class="ka-name">A swipe for Next</span><span class="ka-change ka-change-open">open</span></a>
-      <div class="ka-states" data-view="Q2" hidden><a href="#Q2-s1" title="You move on from #198 with one thumb."><code>s1</code> You move on from #198 with one thumb.</a></div><a href="#Q3" data-view="Q3"><span class="ka-id">Q3</span><span class="ka-name">After you reopen the app</span><span class="ka-change ka-change-open">open</span></a>
-      <div class="ka-states" data-view="Q3" hidden><a href="#Q3-s1" title="You skip #198 and close the app."><code>s1</code> You skip #198 and close the app.</a><a href="#Q3-s2" title="An hour later you open the cards again."><code>s2</code> An hour later you open the cards again.</a></div></div>
+    
     <div class="ka-group"><h3>Cards</h3><a href="#area-c" data-view="area-c"><span class="ka-id">·</span><span class="ka-name">Area rules</span></a><a href="#C1" data-view="C1"><span class="ka-id">C1</span><span class="ka-name">Review card</span><span class="ka-change ka-change-changed">changed</span></a>
-      <div class="ka-states" data-view="C1" hidden><a href="#C1-s1" title="Three cards to decide: Later, › and the main button"><code>s1</code> Three cards to decide: Later, › and the main button</a><a href="#C1-s2" title="After › — the next card is up and Undo is lit; the count stays 3"><code>s2</code> After › — the next card is up and Undo is lit; the count stays 3</a><a href="#C1-s3" title="A long verdict — &quot;Post request changes&quot; still fits beside ›"><code>s3</code> A long verdict — &quot;Post request changes&quot; still fits beside ›</a><a href="#C1-s4" title="One card left — no ›"><code>s4</code> One card left — no ›</a><a href="#C1-s5" title="Pressed › on every card — the first one skipped is up again"><code>s5</code> Pressed › on every card — the first one skipped is up again</a></div></div>
+      <div class="ka-states" data-view="C1" hidden><a href="#C1-s1" title="Three cards — ‹ 1 of 3 ›, Back off on the first"><code>s1</code> Three cards — ‹ 1 of 3 ›, Back off on the first</a><a href="#C1-s2" title="After › — 2 of 3, both arrows on"><code>s2</code> After › — 2 of 3, both arrows on</a><a href="#C1-s4" title="One card left — 1 of 1, both arrows off"><code>s4</code> One card left — 1 of 1, both arrows off</a><a href="#C1-s6" title="The last card — 3 of 3, Next off"><code>s6</code> The last card — 3 of 3, Next off</a><a href="#C1-s7" title="Posted 3 of 3 — the card before it is up, 2 of 2"><code>s7</code> Posted 3 of 3 — the card before it is up, 2 of 2</a></div></div>
   </nav></aside>
 <main class="doc ka-main">
 <header class="doc-head" hidden><h1>Deck next — UI atlas</h1></header>
@@ -38,217 +35,34 @@
     <p>1 views with 5 states. Drawn: Cards.</p></div>
   <div class="ka-proposal">
     <p><b>Everything in the views is the proposal:</b> the decided answers plus the recommended option of each open question. Each open question has one page comparing its options side by side.</p>
-    <h3 class="ka-h3">Open questions (3)</h3>
-    <ul class="ka-open"><li><a href="#Q1"><code>Q1</code> Where Next sits</a> <span class="ka-muted">Recommended: (a) A › button in the footer, between Later and Post. 3 options compared.</span></li><li><a href="#Q2"><code>Q2</code> A swipe for Next</a> <span class="ka-muted">Recommended: (a) Buttons only. 2 options compared.</span></li><li><a href="#Q3"><code>Q3</code> After you reopen the app</a> <span class="ka-muted">Recommended: (a) Skips are forgotten: the oldest card is first again. 2 options compared.</span></li></ul>
-    
+    <h3 class="ka-h3">Open questions (0)</h3>
+    <p class="ka-muted">None: every question is decided.</p>
+    <h3 class="ka-h3">Decided (3)</h3><ol class="ka-decided ka-md ka-prose"><li>Back and Next sit in the header, around the card's position: ‹ 2 of 27 ›.</li><li>No swipe for Next: the header arrows only.</li><li>The deck opens at its first card.</li></ol><p class="ka-muted">Full wording in <a href="../../specs/deck-next.md"><code>deck-next.md</code></a>.</p>
   </div>
   <div class="ka-callout"><b>Illustrative only.</b> Low-fi wireframes on the app’s tokens: they decide anatomy, states and copy intent, not the final look. All names and data are fictional. The view bullets, decisions and questions come from <a href="../../specs/deck-next.md"><code>deck-next.md</code></a>; view names, state captions and frames from the mockup modules: change them and regenerate. Link to a view or a state by id: <code>#A1</code>, <code>#A1-s2</code>.</div>
   <h3 class="ka-h3">Compared with today’s app</h3>
   <div class="ka-md ka-prose ka-narrow"><p>The plugin at main 8002f07 (2026-12-16): the deck footer has <b>Later</b> and the main button, and the header has ✕, <i>N to decide</i> and <b>Undo</b> (<a href="../../specs/../../docs/specs/inbox-cards-ui-deck.md">deck spec</a>).</p><p>1 changed views. Inside frames, while <b>Changes</b> is on: <span class="ka-change ka-change-new">new</span> <span class="ka-change ka-change-changed">changed</span> <span class="ka-change ka-change-removed">removed</span> (removed parts show only then).</p></div>
   <h3 class="ka-h3">Navigation</h3>
-  <div class="ka-md ka-prose ka-narrow"><p>Unchanged. Phone: the Inbox row in the sidebar opens the cards. Next lives on the card screen only. The split view on a wide window already moves with J/K and a click on any row.</p></div>
+  <div class="ka-md ka-prose ka-narrow"><p>Unchanged. Phone: the Inbox row in the sidebar opens the cards. Back and Next live on the card screen only. The split view on a wide window already moves with J/K and a click on any row.</p></div>
   
   
 </section>
-<section class="screen ka-view ka-decision" id="Q1">
-  <div class="screen-meta ka-view-head">
-    <h2><span class="ka-id">Q1</span> Where Next sits</h2>
-    <div class="ka-tags"><span class="ka-change ka-change-open">open question</span><span class="ka-tag">3 options · 2 steps</span><a class="ka-tag" href="../../specs/deck-next.md#open-questions">question: deck-next.md</a></div>
-  </div>
-  <div class="ka-card ka-decision-card"><div class="ka-md"><p>You open #198 <i>Rework checkout totals</i>, but want to post the small docs fix #212 first and come back to #198.</p><p class="ka-muted">Every view draws <b>(a) A › button in the footer, between Later and Post</b>, the recommended option. The other options are drawn only here. Once answered, this page goes away and the views keep the winner.</p></div></div>
-  <div class="ka-cmp-grid ka-cmp-head" style="--ka-cols:3"><div class="ka-cmp-option is-recommended"><div class="ka-cmp-name"><b>(a)</b> A › button in the footer, between Later and Post <span class="ka-change ka-change-new">Recommended</span></div><div class="ka-md ka-prose"><p>One tap, in the same row as the other moves.</p><p class="ka-muted"><b>Trade-off:</b> an icon has no word on it, so you learn it the first time.</p></div></div><div class="ka-cmp-option"><div class="ka-cmp-name"><b>(b)</b> A &quot;Next&quot; text button in the footer</div><div class="ka-md ka-prose"><p>It says what it does.</p><p class="ka-muted"><b>Trade-off:</b> three text buttons leave the main button too little room for &quot;Post request changes&quot;.</p></div></div><div class="ka-cmp-option"><div class="ka-cmp-name"><b>(c)</b> ‹ › arrows in the header around &quot;1 of 3&quot;</div><div class="ka-md ka-prose"><p>It adds Back and a position.</p><p class="ka-muted"><b>Trade-off:</b> the header gets busy, and &quot;1 of 3&quot; changes as cards arrive and leave.</p></div></div></div>
-  <nav class="ka-state-index" aria-label="Q1 steps"><a href="#Q1-s1"><code>Q1-s1</code> You are on #198 and want #212 first.</a><a href="#Q1-s2"><code>Q1-s2</code> You moved on: #212 is up.</a></nav>
-  <figure class="ka-state ka-cmp-row" id="Q1-s1">
-    <figcaption><a class="ka-sid" href="#Q1-s1">Q1-s1</a><span>You are on #198 and want #212 first.</span></figcaption>
-    <div class="ka-cmp-grid" style="--ka-cols:3"><div class="ka-cmp-cell is-recommended"><div class="ka-cmp-label"><b>(a)</b> A › button in the footer, between Later and Post <span class="ka-change ka-change-new">Recommended</span><button class="btn btn-outline btn-sm ka-zoom" type="button" title="Open this frame full screen"><svg aria-hidden="true"><use href="#ic-zoom-in"/></svg> Zoom</button></div><div class="frame ka-cell"><div class="frame ic-frame ic-pframe"><div class="ic-screen ic-ph"><div class="ic-top"><button type="button" class="ic-iconbtn" aria-label="Back to the list"><svg aria-hidden="true"><use href="#ic-x"/></svg></button><span class="ic-left">3 to decide</span><button type="button" class="ic-undo is-off"><svg aria-hidden="true"><use href="#ic-undo"/></svg>Undo</button></div><div class="ic-stage"><div class="ic-card">
-      <div class="ic-band"><span class="ic-kind"><svg aria-hidden="true"><use href="#ic-git-pull-request"/></svg>Review</span><span class="ic-ref">acme/shop-api#198</span><span class="ic-age">tomek-w · 3 h</span></div>
-      <div class="ic-cbody">
-        <h2 class="ic-title">Rework checkout totals</h2>
-        <div class="ic-facts"><span>640 lines</span><i>·</i><span>14 files</span><i>·</i><span class="ic-ok">checks ✓</span></div>
-        <div class="ic-verdict"><span class="ic-pill ic-pill-error">Request changes 71%</span><span>Totals change for multi-currency carts and nothing covers it.</span></div>
-        <div class="ic-excerpt">Moves discount, tax and rounding into one totals module. Tax and discount now apply in a different order than in the cart.</div>
-        <div class="ic-sec"><div class="ic-h">What to check</div><div class="ic-item"><span class="ic-dot ic-dot-blocker"></span><div><code>src/checkout/totals.ts:88</code><p>Tax is applied after the discount here and before it in cart.ts.</p></div></div><div class="ic-item"><span class="ic-dot ic-dot-blocker"></span><div><code>src/checkout/currency.ts:41</code><p>Rounds each line, not the sum; refunds will not match the charge.</p></div></div></div>
-      </div>
-      <div class="ic-second"><button type="button" class="ic-link">Open review</button><button type="button" class="ic-link">Ask the reviewer</button><button type="button" class="ic-iconbtn" aria-label="More"><svg aria-hidden="true"><use href="#ic-more-horizontal"/></svg></button></div>
-      
-    </div></div><div class="ic-bar"><div class="ic-btns"><button type="button" class="ic-btn ic-btn-later dn-hug">Later</button><button type="button" class="ic-btn dn-next" aria-label="Next"><svg aria-hidden="true"><use href="#ic-chevron-right"/></svg></button><button type="button" class="ic-btn ic-btn-main is-post dn-main">Post request changes</button></div></div></div></div></div></div><div class="ka-cmp-cell"><div class="ka-cmp-label"><b>(b)</b> A &quot;Next&quot; text button in the footer<button class="btn btn-outline btn-sm ka-zoom" type="button" title="Open this frame full screen"><svg aria-hidden="true"><use href="#ic-zoom-in"/></svg> Zoom</button></div><div class="frame ka-cell"><div class="frame ic-frame ic-pframe"><div class="ic-screen ic-ph"><div class="ic-top"><button type="button" class="ic-iconbtn" aria-label="Back to the list"><svg aria-hidden="true"><use href="#ic-x"/></svg></button><span class="ic-left">3 to decide</span><button type="button" class="ic-undo is-off"><svg aria-hidden="true"><use href="#ic-undo"/></svg>Undo</button></div><div class="ic-stage"><div class="ic-card">
-      <div class="ic-band"><span class="ic-kind"><svg aria-hidden="true"><use href="#ic-git-pull-request"/></svg>Review</span><span class="ic-ref">acme/shop-api#198</span><span class="ic-age">tomek-w · 3 h</span></div>
-      <div class="ic-cbody">
-        <h2 class="ic-title">Rework checkout totals</h2>
-        <div class="ic-facts"><span>640 lines</span><i>·</i><span>14 files</span><i>·</i><span class="ic-ok">checks ✓</span></div>
-        <div class="ic-verdict"><span class="ic-pill ic-pill-error">Request changes 71%</span><span>Totals change for multi-currency carts and nothing covers it.</span></div>
-        <div class="ic-excerpt">Moves discount, tax and rounding into one totals module. Tax and discount now apply in a different order than in the cart.</div>
-        <div class="ic-sec"><div class="ic-h">What to check</div><div class="ic-item"><span class="ic-dot ic-dot-blocker"></span><div><code>src/checkout/totals.ts:88</code><p>Tax is applied after the discount here and before it in cart.ts.</p></div></div><div class="ic-item"><span class="ic-dot ic-dot-blocker"></span><div><code>src/checkout/currency.ts:41</code><p>Rounds each line, not the sum; refunds will not match the charge.</p></div></div></div>
-      </div>
-      <div class="ic-second"><button type="button" class="ic-link">Open review</button><button type="button" class="ic-link">Ask the reviewer</button><button type="button" class="ic-iconbtn" aria-label="More"><svg aria-hidden="true"><use href="#ic-more-horizontal"/></svg></button></div>
-      
-    </div></div><div class="ic-bar"><div class="ic-btns dn-three"><button type="button" class="ic-btn ic-btn-later ">Later</button><button type="button" class="ic-btn ic-btn-later">Next</button><button type="button" class="ic-btn ic-btn-main is-post dn-main">Post request changes</button></div></div></div></div></div></div><div class="ka-cmp-cell"><div class="ka-cmp-label"><b>(c)</b> ‹ › arrows in the header around &quot;1 of 3&quot;<button class="btn btn-outline btn-sm ka-zoom" type="button" title="Open this frame full screen"><svg aria-hidden="true"><use href="#ic-zoom-in"/></svg> Zoom</button></div><div class="frame ka-cell"><div class="frame ic-frame ic-pframe"><div class="ic-screen ic-ph"><div class="ic-top"><button type="button" class="ic-iconbtn" aria-label="Back to the list"><svg aria-hidden="true"><use href="#ic-x"/></svg></button><span class="ic-left dn-pager"><button type="button" class="ic-iconbtn" aria-label="Back"><svg aria-hidden="true"><use href="#ic-chevron-left"/></svg></button>1 of 3<button type="button" class="ic-iconbtn" aria-label="Next"><svg aria-hidden="true"><use href="#ic-chevron-right"/></svg></button></span><button type="button" class="ic-undo is-off"><svg aria-hidden="true"><use href="#ic-undo"/></svg>Undo</button></div><div class="ic-stage"><div class="ic-card">
-      <div class="ic-band"><span class="ic-kind"><svg aria-hidden="true"><use href="#ic-git-pull-request"/></svg>Review</span><span class="ic-ref">acme/shop-api#198</span><span class="ic-age">tomek-w · 3 h</span></div>
-      <div class="ic-cbody">
-        <h2 class="ic-title">Rework checkout totals</h2>
-        <div class="ic-facts"><span>640 lines</span><i>·</i><span>14 files</span><i>·</i><span class="ic-ok">checks ✓</span></div>
-        <div class="ic-verdict"><span class="ic-pill ic-pill-error">Request changes 71%</span><span>Totals change for multi-currency carts and nothing covers it.</span></div>
-        <div class="ic-excerpt">Moves discount, tax and rounding into one totals module. Tax and discount now apply in a different order than in the cart.</div>
-        <div class="ic-sec"><div class="ic-h">What to check</div><div class="ic-item"><span class="ic-dot ic-dot-blocker"></span><div><code>src/checkout/totals.ts:88</code><p>Tax is applied after the discount here and before it in cart.ts.</p></div></div><div class="ic-item"><span class="ic-dot ic-dot-blocker"></span><div><code>src/checkout/currency.ts:41</code><p>Rounds each line, not the sum; refunds will not match the charge.</p></div></div></div>
-      </div>
-      <div class="ic-second"><button type="button" class="ic-link">Open review</button><button type="button" class="ic-link">Ask the reviewer</button><button type="button" class="ic-iconbtn" aria-label="More"><svg aria-hidden="true"><use href="#ic-more-horizontal"/></svg></button></div>
-      
-    </div></div><div class="ic-bar"><div class="ic-btns"><button type="button" class="ic-btn ic-btn-later ">Later</button><button type="button" class="ic-btn ic-btn-main is-post dn-main">Post request changes</button></div></div></div></div></div></div></div>
-    
-  </figure>
-<figure class="ka-state ka-cmp-row" id="Q1-s2">
-    <figcaption><a class="ka-sid" href="#Q1-s2">Q1-s2</a><span>You moved on: #212 is up.</span></figcaption>
-    <div class="ka-cmp-grid" style="--ka-cols:3"><div class="ka-cmp-cell is-recommended"><div class="ka-cmp-label"><b>(a)</b> A › button in the footer, between Later and Post <span class="ka-change ka-change-new">Recommended</span><button class="btn btn-outline btn-sm ka-zoom" type="button" title="Open this frame full screen"><svg aria-hidden="true"><use href="#ic-zoom-in"/></svg> Zoom</button></div><div class="frame ka-cell"><div class="frame ic-frame ic-pframe"><div class="ic-screen ic-ph"><div class="ic-top"><button type="button" class="ic-iconbtn" aria-label="Back to the list"><svg aria-hidden="true"><use href="#ic-x"/></svg></button><span class="ic-left">3 to decide</span><button type="button" class="ic-undo"><svg aria-hidden="true"><use href="#ic-undo"/></svg>Undo</button></div><div class="ic-stage"><div class="ic-card">
-      <div class="ic-band"><span class="ic-kind"><svg aria-hidden="true"><use href="#ic-git-pull-request"/></svg>Review</span><span class="ic-ref">acme/shop-api#212</span><span class="ic-age">mira-k · 1 h</span></div>
-      <div class="ic-cbody">
-        <h2 class="ic-title">Fix typo in deploy docs</h2>
-        <div class="ic-facts"><span>14 lines</span><i>·</i><span>1 file</span><i>·</i><span class="ic-ok">checks ✓</span></div>
-        <div class="ic-verdict"><span class="ic-pill ic-pill-success">Approve 94%</span><span>Docs only; the wording now matches deploy.sh.</span></div>
-        <div class="ic-excerpt">Corrects two typos in the deploy guide and renames the staging variable to match the script.</div>
-        
-      </div>
-      <div class="ic-second"><button type="button" class="ic-link">Open review</button><button type="button" class="ic-link">Ask the reviewer</button><button type="button" class="ic-iconbtn" aria-label="More"><svg aria-hidden="true"><use href="#ic-more-horizontal"/></svg></button></div>
-      
-    </div></div><div class="ic-bar"><div class="ic-btns"><button type="button" class="ic-btn ic-btn-later dn-hug">Later</button><button type="button" class="ic-btn dn-next" aria-label="Next"><svg aria-hidden="true"><use href="#ic-chevron-right"/></svg></button><button type="button" class="ic-btn ic-btn-main is-post dn-main">Post approve</button></div></div></div></div></div></div><div class="ka-cmp-cell"><div class="ka-cmp-label"><b>(b)</b> A &quot;Next&quot; text button in the footer<button class="btn btn-outline btn-sm ka-zoom" type="button" title="Open this frame full screen"><svg aria-hidden="true"><use href="#ic-zoom-in"/></svg> Zoom</button></div><div class="frame ka-cell"><div class="frame ic-frame ic-pframe"><div class="ic-screen ic-ph"><div class="ic-top"><button type="button" class="ic-iconbtn" aria-label="Back to the list"><svg aria-hidden="true"><use href="#ic-x"/></svg></button><span class="ic-left">3 to decide</span><button type="button" class="ic-undo"><svg aria-hidden="true"><use href="#ic-undo"/></svg>Undo</button></div><div class="ic-stage"><div class="ic-card">
-      <div class="ic-band"><span class="ic-kind"><svg aria-hidden="true"><use href="#ic-git-pull-request"/></svg>Review</span><span class="ic-ref">acme/shop-api#212</span><span class="ic-age">mira-k · 1 h</span></div>
-      <div class="ic-cbody">
-        <h2 class="ic-title">Fix typo in deploy docs</h2>
-        <div class="ic-facts"><span>14 lines</span><i>·</i><span>1 file</span><i>·</i><span class="ic-ok">checks ✓</span></div>
-        <div class="ic-verdict"><span class="ic-pill ic-pill-success">Approve 94%</span><span>Docs only; the wording now matches deploy.sh.</span></div>
-        <div class="ic-excerpt">Corrects two typos in the deploy guide and renames the staging variable to match the script.</div>
-        
-      </div>
-      <div class="ic-second"><button type="button" class="ic-link">Open review</button><button type="button" class="ic-link">Ask the reviewer</button><button type="button" class="ic-iconbtn" aria-label="More"><svg aria-hidden="true"><use href="#ic-more-horizontal"/></svg></button></div>
-      
-    </div></div><div class="ic-bar"><div class="ic-btns dn-three"><button type="button" class="ic-btn ic-btn-later ">Later</button><button type="button" class="ic-btn ic-btn-later">Next</button><button type="button" class="ic-btn ic-btn-main is-post dn-main">Post approve</button></div></div></div></div></div></div><div class="ka-cmp-cell"><div class="ka-cmp-label"><b>(c)</b> ‹ › arrows in the header around &quot;1 of 3&quot;<button class="btn btn-outline btn-sm ka-zoom" type="button" title="Open this frame full screen"><svg aria-hidden="true"><use href="#ic-zoom-in"/></svg> Zoom</button></div><div class="frame ka-cell"><div class="frame ic-frame ic-pframe"><div class="ic-screen ic-ph"><div class="ic-top"><button type="button" class="ic-iconbtn" aria-label="Back to the list"><svg aria-hidden="true"><use href="#ic-x"/></svg></button><span class="ic-left dn-pager"><button type="button" class="ic-iconbtn" aria-label="Back"><svg aria-hidden="true"><use href="#ic-chevron-left"/></svg></button>2 of 3<button type="button" class="ic-iconbtn" aria-label="Next"><svg aria-hidden="true"><use href="#ic-chevron-right"/></svg></button></span><button type="button" class="ic-undo"><svg aria-hidden="true"><use href="#ic-undo"/></svg>Undo</button></div><div class="ic-stage"><div class="ic-card">
-      <div class="ic-band"><span class="ic-kind"><svg aria-hidden="true"><use href="#ic-git-pull-request"/></svg>Review</span><span class="ic-ref">acme/shop-api#212</span><span class="ic-age">mira-k · 1 h</span></div>
-      <div class="ic-cbody">
-        <h2 class="ic-title">Fix typo in deploy docs</h2>
-        <div class="ic-facts"><span>14 lines</span><i>·</i><span>1 file</span><i>·</i><span class="ic-ok">checks ✓</span></div>
-        <div class="ic-verdict"><span class="ic-pill ic-pill-success">Approve 94%</span><span>Docs only; the wording now matches deploy.sh.</span></div>
-        <div class="ic-excerpt">Corrects two typos in the deploy guide and renames the staging variable to match the script.</div>
-        
-      </div>
-      <div class="ic-second"><button type="button" class="ic-link">Open review</button><button type="button" class="ic-link">Ask the reviewer</button><button type="button" class="ic-iconbtn" aria-label="More"><svg aria-hidden="true"><use href="#ic-more-horizontal"/></svg></button></div>
-      
-    </div></div><div class="ic-bar"><div class="ic-btns"><button type="button" class="ic-btn ic-btn-later ">Later</button><button type="button" class="ic-btn ic-btn-main is-post dn-main">Post approve</button></div></div></div></div></div></div></div>
-    
-  </figure>
-</section>
-<section class="screen ka-view ka-decision" id="Q2">
-  <div class="screen-meta ka-view-head">
-    <h2><span class="ka-id">Q2</span> A swipe for Next</h2>
-    <div class="ka-tags"><span class="ka-change ka-change-open">open question</span><span class="ka-tag">2 options · 1 step</span><a class="ka-tag" href="../../specs/deck-next.md#open-questions">question: deck-next.md</a></div>
-  </div>
-  <div class="ka-card ka-decision-card"><div class="ka-md"><p>You move on from #198 with one thumb.</p><p class="ka-muted">Every view draws <b>(a) Buttons only</b>, the recommended option. The other options are drawn only here. Once answered, this page goes away and the views keep the winner.</p></div></div>
-  <div class="ka-cmp-grid ka-cmp-head" style="--ka-cols:2"><div class="ka-cmp-option is-recommended"><div class="ka-cmp-name"><b>(a)</b> Buttons only <span class="ka-change ka-change-new">Recommended</span></div><div class="ka-md ka-prose"><p>Left stays Later and right stays Post.</p><p class="ka-muted"><b>Trade-off:</b> Next always takes a tap.</p></div></div><div class="ka-cmp-option"><div class="ka-cmp-name"><b>(b)</b> Swipe up moves on</div><div class="ka-md ka-prose"><p>One move, like left and right.</p><p class="ka-muted"><b>Trade-off:</b> the card's body scrolls up, so a long card would move on by mistake.</p></div></div></div>
-  <nav class="ka-state-index" aria-label="Q2 steps"><a href="#Q2-s1"><code>Q2-s1</code> You move on from #198 with one thumb.</a></nav>
-  <figure class="ka-state ka-cmp-row" id="Q2-s1">
-    <figcaption><a class="ka-sid" href="#Q2-s1">Q2-s1</a><span>You move on from #198 with one thumb.</span></figcaption>
-    <div class="ka-cmp-grid" style="--ka-cols:2"><div class="ka-cmp-cell is-recommended"><div class="ka-cmp-label"><b>(a)</b> Buttons only <span class="ka-change ka-change-new">Recommended</span><button class="btn btn-outline btn-sm ka-zoom" type="button" title="Open this frame full screen"><svg aria-hidden="true"><use href="#ic-zoom-in"/></svg> Zoom</button></div><div class="frame ka-cell"><div class="frame ic-frame ic-pframe"><div class="ic-screen ic-ph"><div class="ic-top"><button type="button" class="ic-iconbtn" aria-label="Back to the list"><svg aria-hidden="true"><use href="#ic-x"/></svg></button><span class="ic-left">3 to decide</span><button type="button" class="ic-undo is-off"><svg aria-hidden="true"><use href="#ic-undo"/></svg>Undo</button></div><div class="ic-stage"><div class="ic-card">
-      <div class="ic-band"><span class="ic-kind"><svg aria-hidden="true"><use href="#ic-git-pull-request"/></svg>Review</span><span class="ic-ref">acme/shop-api#198</span><span class="ic-age">tomek-w · 3 h</span></div>
-      <div class="ic-cbody">
-        <h2 class="ic-title">Rework checkout totals</h2>
-        <div class="ic-facts"><span>640 lines</span><i>·</i><span>14 files</span><i>·</i><span class="ic-ok">checks ✓</span></div>
-        <div class="ic-verdict"><span class="ic-pill ic-pill-error">Request changes 71%</span><span>Totals change for multi-currency carts and nothing covers it.</span></div>
-        <div class="ic-excerpt">Moves discount, tax and rounding into one totals module. Tax and discount now apply in a different order than in the cart.</div>
-        <div class="ic-sec"><div class="ic-h">What to check</div><div class="ic-item"><span class="ic-dot ic-dot-blocker"></span><div><code>src/checkout/totals.ts:88</code><p>Tax is applied after the discount here and before it in cart.ts.</p></div></div><div class="ic-item"><span class="ic-dot ic-dot-blocker"></span><div><code>src/checkout/currency.ts:41</code><p>Rounds each line, not the sum; refunds will not match the charge.</p></div></div></div>
-      </div>
-      <div class="ic-second"><button type="button" class="ic-link">Open review</button><button type="button" class="ic-link">Ask the reviewer</button><button type="button" class="ic-iconbtn" aria-label="More"><svg aria-hidden="true"><use href="#ic-more-horizontal"/></svg></button></div>
-      
-    </div></div><div class="ic-bar"><div class="ic-btns"><button type="button" class="ic-btn ic-btn-later dn-hug">Later</button><button type="button" class="ic-btn dn-next is-pressed" aria-label="Next"><svg aria-hidden="true"><use href="#ic-chevron-right"/></svg></button><button type="button" class="ic-btn ic-btn-main is-post dn-main">Post request changes</button></div></div></div></div></div></div><div class="ka-cmp-cell"><div class="ka-cmp-label"><b>(b)</b> Swipe up moves on<button class="btn btn-outline btn-sm ka-zoom" type="button" title="Open this frame full screen"><svg aria-hidden="true"><use href="#ic-zoom-in"/></svg> Zoom</button></div><div class="frame ka-cell"><div class="frame ic-frame ic-pframe"><div class="ic-screen ic-ph"><div class="ic-top"><button type="button" class="ic-iconbtn" aria-label="Back to the list"><svg aria-hidden="true"><use href="#ic-x"/></svg></button><span class="ic-left">3 to decide</span><button type="button" class="ic-undo is-off"><svg aria-hidden="true"><use href="#ic-undo"/></svg>Undo</button></div><div class="ic-stage"><div class="ic-card dn-drag-up">
-      <div class="ic-band"><span class="ic-kind"><svg aria-hidden="true"><use href="#ic-git-pull-request"/></svg>Review</span><span class="ic-ref">acme/shop-api#198</span><span class="ic-age">tomek-w · 3 h</span></div>
-      <div class="ic-cbody">
-        <h2 class="ic-title">Rework checkout totals</h2>
-        <div class="ic-facts"><span>640 lines</span><i>·</i><span>14 files</span><i>·</i><span class="ic-ok">checks ✓</span></div>
-        <div class="ic-verdict"><span class="ic-pill ic-pill-error">Request changes 71%</span><span>Totals change for multi-currency carts and nothing covers it.</span></div>
-        <div class="ic-excerpt">Moves discount, tax and rounding into one totals module. Tax and discount now apply in a different order than in the cart.</div>
-        <div class="ic-sec"><div class="ic-h">What to check</div><div class="ic-item"><span class="ic-dot ic-dot-blocker"></span><div><code>src/checkout/totals.ts:88</code><p>Tax is applied after the discount here and before it in cart.ts.</p></div></div><div class="ic-item"><span class="ic-dot ic-dot-blocker"></span><div><code>src/checkout/currency.ts:41</code><p>Rounds each line, not the sum; refunds will not match the charge.</p></div></div></div>
-      </div>
-      <div class="ic-second"><button type="button" class="ic-link">Open review</button><button type="button" class="ic-link">Ask the reviewer</button><button type="button" class="ic-iconbtn" aria-label="More"><svg aria-hidden="true"><use href="#ic-more-horizontal"/></svg></button></div>
-      <div class="dn-stamp">Next</div>
-    </div></div><div class="ic-bar"><div class="ic-btns"><button type="button" class="ic-btn ic-btn-later dn-hug">Later</button><button type="button" class="ic-btn dn-next" aria-label="Next"><svg aria-hidden="true"><use href="#ic-chevron-right"/></svg></button><button type="button" class="ic-btn ic-btn-main is-post dn-main">Post request changes</button></div></div></div></div></div></div></div>
-    
-  </figure>
-</section>
-<section class="screen ka-view ka-decision" id="Q3">
-  <div class="screen-meta ka-view-head">
-    <h2><span class="ka-id">Q3</span> After you reopen the app</h2>
-    <div class="ka-tags"><span class="ka-change ka-change-open">open question</span><span class="ka-tag">2 options · 2 steps</span><a class="ka-tag" href="../../specs/deck-next.md#open-questions">question: deck-next.md</a></div>
-  </div>
-  <div class="ka-card ka-decision-card"><div class="ka-md"><p>You skip #198 with Next, close the app, and open the cards an hour later.</p><p class="ka-muted">Every view draws <b>(a) Skips are forgotten: the oldest card is first again</b>, the recommended option. The other options are drawn only here. Once answered, this page goes away and the views keep the winner.</p></div></div>
-  <div class="ka-cmp-grid ka-cmp-head" style="--ka-cols:2"><div class="ka-cmp-option is-recommended"><div class="ka-cmp-name"><b>(a)</b> Skips are forgotten: the oldest card is first again <span class="ka-change ka-change-new">Recommended</span></div><div class="ka-md ka-prose"><p>Nothing is saved, so the deck stays oldest first.</p><p class="ka-muted"><b>Trade-off:</b> a card you skipped comes back first.</p></div></div><div class="ka-cmp-option"><div class="ka-cmp-name"><b>(b)</b> Skips are kept on this phone</div><div class="ka-md ka-prose"><p>#198 stays at the back.</p><p class="ka-muted"><b>Trade-off:</b> a skip that stays looks like Later, but only on one device.</p></div></div></div>
-  <nav class="ka-state-index" aria-label="Q3 steps"><a href="#Q3-s1"><code>Q3-s1</code> You skip #198 and close the app.</a><a href="#Q3-s2"><code>Q3-s2</code> An hour later you open the cards again.</a></nav>
-  <figure class="ka-state ka-cmp-row" id="Q3-s1">
-    <figcaption><a class="ka-sid" href="#Q3-s1">Q3-s1</a><span>You skip #198 and close the app.</span></figcaption>
-    <div class="ka-cmp-grid" style="--ka-cols:2"><div class="ka-cmp-cell is-recommended"><div class="ka-cmp-label"><b>(a)</b> Skips are forgotten: the oldest card is first again <span class="ka-change ka-change-new">Recommended</span><button class="btn btn-outline btn-sm ka-zoom" type="button" title="Open this frame full screen"><svg aria-hidden="true"><use href="#ic-zoom-in"/></svg> Zoom</button></div><div class="frame ka-cell"><div class="frame ic-frame ic-pframe"><div class="ic-screen ic-ph"><div class="ic-top"><button type="button" class="ic-iconbtn" aria-label="Back to the list"><svg aria-hidden="true"><use href="#ic-x"/></svg></button><span class="ic-left">3 to decide</span><button type="button" class="ic-undo"><svg aria-hidden="true"><use href="#ic-undo"/></svg>Undo</button></div><div class="ic-stage"><div class="ic-card">
-      <div class="ic-band"><span class="ic-kind"><svg aria-hidden="true"><use href="#ic-git-pull-request"/></svg>Review</span><span class="ic-ref">acme/shop-api#212</span><span class="ic-age">mira-k · 1 h</span></div>
-      <div class="ic-cbody">
-        <h2 class="ic-title">Fix typo in deploy docs</h2>
-        <div class="ic-facts"><span>14 lines</span><i>·</i><span>1 file</span><i>·</i><span class="ic-ok">checks ✓</span></div>
-        <div class="ic-verdict"><span class="ic-pill ic-pill-success">Approve 94%</span><span>Docs only; the wording now matches deploy.sh.</span></div>
-        <div class="ic-excerpt">Corrects two typos in the deploy guide and renames the staging variable to match the script.</div>
-        
-      </div>
-      <div class="ic-second"><button type="button" class="ic-link">Open review</button><button type="button" class="ic-link">Ask the reviewer</button><button type="button" class="ic-iconbtn" aria-label="More"><svg aria-hidden="true"><use href="#ic-more-horizontal"/></svg></button></div>
-      
-    </div></div><div class="ic-bar"><div class="ic-btns"><button type="button" class="ic-btn ic-btn-later dn-hug">Later</button><button type="button" class="ic-btn dn-next" aria-label="Next"><svg aria-hidden="true"><use href="#ic-chevron-right"/></svg></button><button type="button" class="ic-btn ic-btn-main is-post dn-main">Post approve</button></div></div></div></div></div></div><div class="ka-cmp-cell"><div class="ka-cmp-label"><b>(b)</b> Skips are kept on this phone<button class="btn btn-outline btn-sm ka-zoom" type="button" title="Open this frame full screen"><svg aria-hidden="true"><use href="#ic-zoom-in"/></svg> Zoom</button></div><div class="frame ka-cell"><div class="frame ic-frame ic-pframe"><div class="ic-screen ic-ph"><div class="ic-top"><button type="button" class="ic-iconbtn" aria-label="Back to the list"><svg aria-hidden="true"><use href="#ic-x"/></svg></button><span class="ic-left">3 to decide</span><button type="button" class="ic-undo"><svg aria-hidden="true"><use href="#ic-undo"/></svg>Undo</button></div><div class="ic-stage"><div class="ic-card">
-      <div class="ic-band"><span class="ic-kind"><svg aria-hidden="true"><use href="#ic-git-pull-request"/></svg>Review</span><span class="ic-ref">acme/shop-api#212</span><span class="ic-age">mira-k · 1 h</span></div>
-      <div class="ic-cbody">
-        <h2 class="ic-title">Fix typo in deploy docs</h2>
-        <div class="ic-facts"><span>14 lines</span><i>·</i><span>1 file</span><i>·</i><span class="ic-ok">checks ✓</span></div>
-        <div class="ic-verdict"><span class="ic-pill ic-pill-success">Approve 94%</span><span>Docs only; the wording now matches deploy.sh.</span></div>
-        <div class="ic-excerpt">Corrects two typos in the deploy guide and renames the staging variable to match the script.</div>
-        
-      </div>
-      <div class="ic-second"><button type="button" class="ic-link">Open review</button><button type="button" class="ic-link">Ask the reviewer</button><button type="button" class="ic-iconbtn" aria-label="More"><svg aria-hidden="true"><use href="#ic-more-horizontal"/></svg></button></div>
-      
-    </div></div><div class="ic-bar"><div class="ic-btns"><button type="button" class="ic-btn ic-btn-later dn-hug">Later</button><button type="button" class="ic-btn dn-next" aria-label="Next"><svg aria-hidden="true"><use href="#ic-chevron-right"/></svg></button><button type="button" class="ic-btn ic-btn-main is-post dn-main">Post approve</button></div></div></div></div></div></div></div>
-    
-  </figure>
-<figure class="ka-state ka-cmp-row" id="Q3-s2">
-    <figcaption><a class="ka-sid" href="#Q3-s2">Q3-s2</a><span>An hour later you open the cards again.</span></figcaption>
-    <div class="ka-cmp-grid" style="--ka-cols:2"><div class="ka-cmp-cell is-recommended"><div class="ka-cmp-label"><b>(a)</b> Skips are forgotten: the oldest card is first again <span class="ka-change ka-change-new">Recommended</span><button class="btn btn-outline btn-sm ka-zoom" type="button" title="Open this frame full screen"><svg aria-hidden="true"><use href="#ic-zoom-in"/></svg> Zoom</button></div><div class="frame ka-cell"><div class="frame ic-frame ic-pframe"><div class="ic-screen ic-ph"><div class="ic-top"><button type="button" class="ic-iconbtn" aria-label="Back to the list"><svg aria-hidden="true"><use href="#ic-x"/></svg></button><span class="ic-left">3 to decide</span><button type="button" class="ic-undo is-off"><svg aria-hidden="true"><use href="#ic-undo"/></svg>Undo</button></div><div class="ic-stage"><div class="ic-card">
-      <div class="ic-band"><span class="ic-kind"><svg aria-hidden="true"><use href="#ic-git-pull-request"/></svg>Review</span><span class="ic-ref">acme/shop-api#198</span><span class="ic-age">tomek-w · 3 h</span></div>
-      <div class="ic-cbody">
-        <h2 class="ic-title">Rework checkout totals</h2>
-        <div class="ic-facts"><span>640 lines</span><i>·</i><span>14 files</span><i>·</i><span class="ic-ok">checks ✓</span></div>
-        <div class="ic-verdict"><span class="ic-pill ic-pill-error">Request changes 71%</span><span>Totals change for multi-currency carts and nothing covers it.</span></div>
-        <div class="ic-excerpt">Moves discount, tax and rounding into one totals module. Tax and discount now apply in a different order than in the cart.</div>
-        <div class="ic-sec"><div class="ic-h">What to check</div><div class="ic-item"><span class="ic-dot ic-dot-blocker"></span><div><code>src/checkout/totals.ts:88</code><p>Tax is applied after the discount here and before it in cart.ts.</p></div></div><div class="ic-item"><span class="ic-dot ic-dot-blocker"></span><div><code>src/checkout/currency.ts:41</code><p>Rounds each line, not the sum; refunds will not match the charge.</p></div></div></div>
-      </div>
-      <div class="ic-second"><button type="button" class="ic-link">Open review</button><button type="button" class="ic-link">Ask the reviewer</button><button type="button" class="ic-iconbtn" aria-label="More"><svg aria-hidden="true"><use href="#ic-more-horizontal"/></svg></button></div>
-      
-    </div></div><div class="ic-bar"><div class="ic-btns"><button type="button" class="ic-btn ic-btn-later dn-hug">Later</button><button type="button" class="ic-btn dn-next" aria-label="Next"><svg aria-hidden="true"><use href="#ic-chevron-right"/></svg></button><button type="button" class="ic-btn ic-btn-main is-post dn-main">Post request changes</button></div></div></div></div></div></div><div class="ka-cmp-cell"><div class="ka-cmp-label"><b>(b)</b> Skips are kept on this phone<button class="btn btn-outline btn-sm ka-zoom" type="button" title="Open this frame full screen"><svg aria-hidden="true"><use href="#ic-zoom-in"/></svg> Zoom</button></div><div class="frame ka-cell"><div class="frame ic-frame ic-pframe"><div class="ic-screen ic-ph"><div class="ic-top"><button type="button" class="ic-iconbtn" aria-label="Back to the list"><svg aria-hidden="true"><use href="#ic-x"/></svg></button><span class="ic-left">3 to decide</span><button type="button" class="ic-undo is-off"><svg aria-hidden="true"><use href="#ic-undo"/></svg>Undo</button></div><div class="ic-stage"><div class="ic-card">
-      <div class="ic-band"><span class="ic-kind"><svg aria-hidden="true"><use href="#ic-git-pull-request"/></svg>Review</span><span class="ic-ref">acme/shop-api#212</span><span class="ic-age">mira-k · 1 h</span></div>
-      <div class="ic-cbody">
-        <h2 class="ic-title">Fix typo in deploy docs</h2>
-        <div class="ic-facts"><span>14 lines</span><i>·</i><span>1 file</span><i>·</i><span class="ic-ok">checks ✓</span></div>
-        <div class="ic-verdict"><span class="ic-pill ic-pill-success">Approve 94%</span><span>Docs only; the wording now matches deploy.sh.</span></div>
-        <div class="ic-excerpt">Corrects two typos in the deploy guide and renames the staging variable to match the script.</div>
-        
-      </div>
-      <div class="ic-second"><button type="button" class="ic-link">Open review</button><button type="button" class="ic-link">Ask the reviewer</button><button type="button" class="ic-iconbtn" aria-label="More"><svg aria-hidden="true"><use href="#ic-more-horizontal"/></svg></button></div>
-      
-    </div></div><div class="ic-bar"><div class="ic-btns"><button type="button" class="ic-btn ic-btn-later dn-hug">Later</button><button type="button" class="ic-btn dn-next" aria-label="Next"><svg aria-hidden="true"><use href="#ic-chevron-right"/></svg></button><button type="button" class="ic-btn ic-btn-main is-post dn-main">Post approve</button></div></div></div></div></div></div></div>
-    
-  </figure>
-</section>
+
 <section class="screen ka-view" id="area-c">
   <div class="screen-meta ka-view-head"><h2>Cards — area rules</h2>
     <div class="ka-tags"><a class="ka-tag" href="../../specs/deck-next.md#c--cards">spec: deck-next.md</a></div></div>
-  <div class="ka-md ka-prose ka-narrow"><p>Phone, 390 px. Next works only on this device: the list, the sidebar count and the other devices never see it. Swipe left and Later still put the draft off everywhere, and swipe right and the main button still post.</p></div>
+  <div class="ka-md ka-prose ka-narrow"><p>Phone, 390 px. Back and Next work only on this device: the list, the sidebar count and the other devices never see them. Swipe left and Later still put the draft off everywhere, and swipe right and the main button still post.</p></div>
 </section>
 <section class="screen ka-view" id="C1">
   <div class="screen-meta ka-view-head">
     <h2><span class="ka-id">C1</span> Review card</h2>
     <div class="ka-tags"><span class="ka-change ka-change-changed">changed</span><span class="ka-tag">5 states · 390 phone</span><a class="ka-tag" href="../../specs/deck-next.md#c1-review-card">spec: deck-next.md</a></div>
   </div>
-  <div class="ka-card"><div class="ka-col"><div class="ka-field"><h4>Change</h4><div class="ka-md"><p>Changed — a › (Next) button between Later and the main button; Later is as wide as its word; Undo also takes back the last Next.</p></div></div><div class="ka-field"><h4>Permission</h4><div class="ka-md"><p>None: everyone who sees the Inbox.</p></div></div><div class="ka-field"><h4>Get here</h4><div class="ka-md"><p>Inbox row in the sidebar on a phone; <b>Cards</b> on the list.</p></div></div></div><div class="ka-col"><div class="ka-field"><h4>Edge cases</h4><div class="ka-md"><ul><li>Only one card left → no ›: there is nowhere to move on to.</li><li>You have pressed Next on every card → Next keeps cycling, and the card you skipped first is up again. The count stays the same.</li><li>A new draft arrives → it is dealt ahead of the cards you skipped.</li><li>Next, then Undo → the card you left is back on top.</li><li>A long verdict on a narrow phone → &quot;Post request changes&quot; shrinks a little to fit, never cut off.</li><li>A post on another card fails → that card comes back in front, ahead of the skipped ones (as today).</li></ul></div></div></div></div>
-  <nav class="ka-state-index" aria-label="C1 states"><a href="#C1-s1"><code>C1-s1</code> Three cards to decide: Later, › and the main button</a><a href="#C1-s2"><code>C1-s2</code> After › — the next card is up and Undo is lit; the count stays 3</a><a href="#C1-s3"><code>C1-s3</code> A long verdict — &quot;Post request changes&quot; still fits beside ›</a><a href="#C1-s4"><code>C1-s4</code> One card left — no ›</a><a href="#C1-s5"><code>C1-s5</code> Pressed › on every card — the first one skipped is up again</a></nav>
+  <div class="ka-card"><div class="ka-col"><div class="ka-field"><h4>Change</h4><div class="ka-md"><p>Changed — the header's <i>N to decide</i> becomes ‹ <i>2 of N</i> ›: Back, the card's position and Next.</p></div></div><div class="ka-field"><h4>Permission</h4><div class="ka-md"><p>None: everyone who sees the Inbox.</p></div></div><div class="ka-field"><h4>Get here</h4><div class="ka-md"><p>Inbox row in the sidebar on a phone; <b>Cards</b> on the list.</p></div></div></div><div class="ka-col"><div class="ka-field"><h4>Edge cases</h4><div class="ka-md"><ul><li>The first card → ‹ is off. The last card → › is off.</li><li>Only one card left → &quot;1 of 1&quot;, both arrows off.</li><li>You post or put off a card → the one after it takes its place (&quot;3 of 3&quot; becomes &quot;2 of 2&quot; when it was the last).</li><li>A new draft arrives → it joins at the end, and the card you are on stays up; the count grows.</li><li>Undo of a Later or a post → that card comes back on screen, at its place in the deck.</li><li>A post fails → that card comes back on screen at the front, &quot;1 of N&quot; (as today).</li><li>Nothing left → &quot;0 to decide&quot; and the caught-up screen (as today).</li></ul></div></div></div></div>
+  <nav class="ka-state-index" aria-label="C1 states"><a href="#C1-s1"><code>C1-s1</code> Three cards — ‹ 1 of 3 ›, Back off on the first</a><a href="#C1-s2"><code>C1-s2</code> After › — 2 of 3, both arrows on</a><a href="#C1-s4"><code>C1-s4</code> One card left — 1 of 1, both arrows off</a><a href="#C1-s6"><code>C1-s6</code> The last card — 3 of 3, Next off</a><a href="#C1-s7"><code>C1-s7</code> Posted 3 of 3 — the card before it is up, 2 of 2</a></nav>
   <figure class="ka-state" id="C1-s1">
-    <figcaption><a class="ka-sid" href="#C1-s1">C1-s1</a><span>Three cards to decide: Later, › and the main button</span><button class="btn btn-outline btn-sm ka-zoom" type="button" title="Open this frame full screen"><svg aria-hidden="true"><use href="#ic-zoom-in"/></svg> Zoom</button></figcaption>
-    <div class="frame ic-frame ic-pframe"><div class="ic-screen ic-ph"><div class="ic-top"><button type="button" class="ic-iconbtn" aria-label="Back to the list"><svg aria-hidden="true"><use href="#ic-x"/></svg></button><span class="ic-left">3 to decide</span><button type="button" class="ic-undo is-off"><svg aria-hidden="true"><use href="#ic-undo"/></svg>Undo</button></div><div class="ic-stage"><div class="ic-card">
+    <figcaption><a class="ka-sid" href="#C1-s1">C1-s1</a><span>Three cards — ‹ 1 of 3 ›, Back off on the first</span><button class="btn btn-outline btn-sm ka-zoom" type="button" title="Open this frame full screen"><svg aria-hidden="true"><use href="#ic-zoom-in"/></svg> Zoom</button></figcaption>
+    <div class="frame ic-frame ic-pframe"><div class="ic-screen ic-ph"><div class="ic-top"><button type="button" class="ic-iconbtn" aria-label="Back to the list"><svg aria-hidden="true"><use href="#ic-x"/></svg></button><span class="ic-left dn-pager" data-change="changed"><button type="button" class="ic-iconbtn dn-off" aria-label="Back"><svg aria-hidden="true"><use href="#ic-chevron-left"/></svg></button>1 of 3<button type="button" class="ic-iconbtn" aria-label="Next"><svg aria-hidden="true"><use href="#ic-chevron-right"/></svg></button></span><button type="button" class="ic-undo is-off"><svg aria-hidden="true"><use href="#ic-undo"/></svg>Undo</button></div><div class="ic-stage"><div class="ic-card">
       <div class="ic-band"><span class="ic-kind"><svg aria-hidden="true"><use href="#ic-git-pull-request"/></svg>Re-review</span><span class="ic-ref">acme/shop-web#187</span><span class="ic-age">devon-r · 5 h</span></div>
       <div class="ic-cbody">
         <h2 class="ic-title">Retry failed webhook deliveries</h2>
@@ -258,13 +72,12 @@
         <div class="ic-sec"><div class="ic-h">What to check</div><div class="ic-item"><span class="ic-dot ic-dot-comment"></span><div><code>src/webhooks/worker.ts:57</code><p>The retry timer is not cleared when the job is cancelled.</p></div></div></div>
       </div>
       <div class="ic-second"><button type="button" class="ic-link">Open review</button><button type="button" class="ic-link">Ask the reviewer</button><button type="button" class="ic-iconbtn" aria-label="More"><svg aria-hidden="true"><use href="#ic-more-horizontal"/></svg></button></div>
-      
-    </div></div><div class="ic-bar"><div class="ic-btns"><button type="button" class="ic-btn ic-btn-later dn-hug" data-change="changed">Later</button><button type="button" class="ic-btn dn-next" aria-label="Next" data-change="new"><svg aria-hidden="true"><use href="#ic-chevron-right"/></svg></button><button type="button" class="ic-btn ic-btn-main is-post dn-main">Post approve</button></div></div></div></div>
-    <div class="notes"><div class="note"><b>1</b><span>› moves on without saving anything: the list, the sidebar count and other devices stay the same.</span></div></div>
+    </div></div><div class="ic-bar"><div class="ic-btns"><button type="button" class="ic-btn ic-btn-later">Later</button><button type="button" class="ic-btn ic-btn-main is-post">Post approve</button></div></div></div></div>
+    <div class="notes"><div class="note"><b>1</b><span>‹ and › move on without saving anything: the list, the sidebar count and other devices stay the same.</span></div></div>
   </figure>
 <figure class="ka-state" id="C1-s2">
-    <figcaption><a class="ka-sid" href="#C1-s2">C1-s2</a><span>After › — the next card is up and Undo is lit; the count stays 3</span><button class="btn btn-outline btn-sm ka-zoom" type="button" title="Open this frame full screen"><svg aria-hidden="true"><use href="#ic-zoom-in"/></svg> Zoom</button></figcaption>
-    <div class="frame ic-frame ic-pframe"><div class="ic-screen ic-ph"><div class="ic-top"><button type="button" class="ic-iconbtn" aria-label="Back to the list"><svg aria-hidden="true"><use href="#ic-x"/></svg></button><span class="ic-left">3 to decide</span><button type="button" class="ic-undo"><svg aria-hidden="true"><use href="#ic-undo"/></svg>Undo</button></div><div class="ic-stage"><div class="ic-card">
+    <figcaption><a class="ka-sid" href="#C1-s2">C1-s2</a><span>After › — 2 of 3, both arrows on</span><button class="btn btn-outline btn-sm ka-zoom" type="button" title="Open this frame full screen"><svg aria-hidden="true"><use href="#ic-zoom-in"/></svg> Zoom</button></figcaption>
+    <div class="frame ic-frame ic-pframe"><div class="ic-screen ic-ph"><div class="ic-top"><button type="button" class="ic-iconbtn" aria-label="Back to the list"><svg aria-hidden="true"><use href="#ic-x"/></svg></button><span class="ic-left dn-pager" data-change="changed"><button type="button" class="ic-iconbtn" aria-label="Back"><svg aria-hidden="true"><use href="#ic-chevron-left"/></svg></button>2 of 3<button type="button" class="ic-iconbtn" aria-label="Next"><svg aria-hidden="true"><use href="#ic-chevron-right"/></svg></button></span><button type="button" class="ic-undo is-off"><svg aria-hidden="true"><use href="#ic-undo"/></svg>Undo</button></div><div class="ic-stage"><div class="ic-card">
       <div class="ic-band"><span class="ic-kind"><svg aria-hidden="true"><use href="#ic-git-pull-request"/></svg>Review</span><span class="ic-ref">acme/shop-api#198</span><span class="ic-age">tomek-w · 3 h</span></div>
       <div class="ic-cbody">
         <h2 class="ic-title">Rework checkout totals</h2>
@@ -274,29 +87,12 @@
         <div class="ic-sec"><div class="ic-h">What to check</div><div class="ic-item"><span class="ic-dot ic-dot-blocker"></span><div><code>src/checkout/totals.ts:88</code><p>Tax is applied after the discount here and before it in cart.ts.</p></div></div><div class="ic-item"><span class="ic-dot ic-dot-blocker"></span><div><code>src/checkout/currency.ts:41</code><p>Rounds each line, not the sum; refunds will not match the charge.</p></div></div></div>
       </div>
       <div class="ic-second"><button type="button" class="ic-link">Open review</button><button type="button" class="ic-link">Ask the reviewer</button><button type="button" class="ic-iconbtn" aria-label="More"><svg aria-hidden="true"><use href="#ic-more-horizontal"/></svg></button></div>
-      
-    </div></div><div class="ic-bar"><div class="ic-btns"><button type="button" class="ic-btn ic-btn-later dn-hug" data-change="changed">Later</button><button type="button" class="ic-btn dn-next" aria-label="Next" data-change="new"><svg aria-hidden="true"><use href="#ic-chevron-right"/></svg></button><button type="button" class="ic-btn ic-btn-main is-post dn-main">Post request changes</button></div></div></div></div>
+    </div></div><div class="ic-bar"><div class="ic-btns"><button type="button" class="ic-btn ic-btn-later">Later</button><button type="button" class="ic-btn ic-btn-main is-post">Post request changes</button></div></div></div></div>
     
   </figure>
-<figure class="ka-state" id="C1-s3">
-    <figcaption><a class="ka-sid" href="#C1-s3">C1-s3</a><span>A long verdict — &quot;Post request changes&quot; still fits beside ›</span><button class="btn btn-outline btn-sm ka-zoom" type="button" title="Open this frame full screen"><svg aria-hidden="true"><use href="#ic-zoom-in"/></svg> Zoom</button></figcaption>
-    <div class="frame ic-frame ic-pframe"><div class="ic-screen ic-ph"><div class="ic-top"><button type="button" class="ic-iconbtn" aria-label="Back to the list"><svg aria-hidden="true"><use href="#ic-x"/></svg></button><span class="ic-left">3 to decide</span><button type="button" class="ic-undo is-off"><svg aria-hidden="true"><use href="#ic-undo"/></svg>Undo</button></div><div class="ic-stage"><div class="ic-card">
-      <div class="ic-band"><span class="ic-kind"><svg aria-hidden="true"><use href="#ic-git-pull-request"/></svg>Review</span><span class="ic-ref">acme/shop-api#198</span><span class="ic-age">tomek-w · 3 h</span></div>
-      <div class="ic-cbody">
-        <h2 class="ic-title">Rework checkout totals</h2>
-        <div class="ic-facts"><span>640 lines</span><i>·</i><span>14 files</span><i>·</i><span class="ic-ok">checks ✓</span></div>
-        <div class="ic-verdict"><span class="ic-pill ic-pill-error">Request changes 71%</span><span>Totals change for multi-currency carts and nothing covers it.</span></div>
-        <div class="ic-excerpt">Moves discount, tax and rounding into one totals module. Tax and discount now apply in a different order than in the cart.</div>
-        <div class="ic-sec"><div class="ic-h">What to check</div><div class="ic-item"><span class="ic-dot ic-dot-blocker"></span><div><code>src/checkout/totals.ts:88</code><p>Tax is applied after the discount here and before it in cart.ts.</p></div></div><div class="ic-item"><span class="ic-dot ic-dot-blocker"></span><div><code>src/checkout/currency.ts:41</code><p>Rounds each line, not the sum; refunds will not match the charge.</p></div></div></div>
-      </div>
-      <div class="ic-second"><button type="button" class="ic-link">Open review</button><button type="button" class="ic-link">Ask the reviewer</button><button type="button" class="ic-iconbtn" aria-label="More"><svg aria-hidden="true"><use href="#ic-more-horizontal"/></svg></button></div>
-      
-    </div></div><div class="ic-bar"><div class="ic-btns"><button type="button" class="ic-btn ic-btn-later dn-hug" data-change="changed">Later</button><button type="button" class="ic-btn dn-next" aria-label="Next" data-change="new"><svg aria-hidden="true"><use href="#ic-chevron-right"/></svg></button><button type="button" class="ic-btn ic-btn-main is-post dn-main">Post request changes</button></div></div></div></div>
-    <div class="notes"><div class="note"><b>1</b><span>On a narrower phone the label shrinks a little instead of being cut off.</span></div></div>
-  </figure>
 <figure class="ka-state" id="C1-s4">
-    <figcaption><a class="ka-sid" href="#C1-s4">C1-s4</a><span>One card left — no ›</span><button class="btn btn-outline btn-sm ka-zoom" type="button" title="Open this frame full screen"><svg aria-hidden="true"><use href="#ic-zoom-in"/></svg> Zoom</button></figcaption>
-    <div class="frame ic-frame ic-pframe"><div class="ic-screen ic-ph"><div class="ic-top"><button type="button" class="ic-iconbtn" aria-label="Back to the list"><svg aria-hidden="true"><use href="#ic-x"/></svg></button><span class="ic-left">1 to decide</span><button type="button" class="ic-undo is-off"><svg aria-hidden="true"><use href="#ic-undo"/></svg>Undo</button></div><div class="ic-stage"><div class="ic-card">
+    <figcaption><a class="ka-sid" href="#C1-s4">C1-s4</a><span>One card left — 1 of 1, both arrows off</span><button class="btn btn-outline btn-sm ka-zoom" type="button" title="Open this frame full screen"><svg aria-hidden="true"><use href="#ic-zoom-in"/></svg> Zoom</button></figcaption>
+    <div class="frame ic-frame ic-pframe"><div class="ic-screen ic-ph"><div class="ic-top"><button type="button" class="ic-iconbtn" aria-label="Back to the list"><svg aria-hidden="true"><use href="#ic-x"/></svg></button><span class="ic-left dn-pager" data-change="changed"><button type="button" class="ic-iconbtn dn-off" aria-label="Back"><svg aria-hidden="true"><use href="#ic-chevron-left"/></svg></button>1 of 1<button type="button" class="ic-iconbtn dn-off" aria-label="Next"><svg aria-hidden="true"><use href="#ic-chevron-right"/></svg></button></span><button type="button" class="ic-undo is-off"><svg aria-hidden="true"><use href="#ic-undo"/></svg>Undo</button></div><div class="ic-stage"><div class="ic-card">
       <div class="ic-band"><span class="ic-kind"><svg aria-hidden="true"><use href="#ic-git-pull-request"/></svg>Review</span><span class="ic-ref">acme/shop-api#212</span><span class="ic-age">mira-k · 1 h</span></div>
       <div class="ic-cbody">
         <h2 class="ic-title">Fix typo in deploy docs</h2>
@@ -306,25 +102,38 @@
         
       </div>
       <div class="ic-second"><button type="button" class="ic-link">Open review</button><button type="button" class="ic-link">Ask the reviewer</button><button type="button" class="ic-iconbtn" aria-label="More"><svg aria-hidden="true"><use href="#ic-more-horizontal"/></svg></button></div>
-      
-    </div></div><div class="ic-bar"><div class="ic-btns"><button type="button" class="ic-btn ic-btn-later dn-hug" data-change="changed">Later</button><button type="button" class="ic-btn ic-btn-main is-post dn-main">Post approve</button></div></div></div></div>
+    </div></div><div class="ic-bar"><div class="ic-btns"><button type="button" class="ic-btn ic-btn-later">Later</button><button type="button" class="ic-btn ic-btn-main is-post">Post approve</button></div></div></div></div>
     
   </figure>
-<figure class="ka-state" id="C1-s5">
-    <figcaption><a class="ka-sid" href="#C1-s5">C1-s5</a><span>Pressed › on every card — the first one skipped is up again</span><button class="btn btn-outline btn-sm ka-zoom" type="button" title="Open this frame full screen"><svg aria-hidden="true"><use href="#ic-zoom-in"/></svg> Zoom</button></figcaption>
-    <div class="frame ic-frame ic-pframe"><div class="ic-screen ic-ph"><div class="ic-top"><button type="button" class="ic-iconbtn" aria-label="Back to the list"><svg aria-hidden="true"><use href="#ic-x"/></svg></button><span class="ic-left">3 to decide</span><button type="button" class="ic-undo"><svg aria-hidden="true"><use href="#ic-undo"/></svg>Undo</button></div><div class="ic-stage"><div class="ic-card">
-      <div class="ic-band"><span class="ic-kind"><svg aria-hidden="true"><use href="#ic-git-pull-request"/></svg>Re-review</span><span class="ic-ref">acme/shop-web#187</span><span class="ic-age">devon-r · 5 h</span></div>
+<figure class="ka-state" id="C1-s6">
+    <figcaption><a class="ka-sid" href="#C1-s6">C1-s6</a><span>The last card — 3 of 3, Next off</span><button class="btn btn-outline btn-sm ka-zoom" type="button" title="Open this frame full screen"><svg aria-hidden="true"><use href="#ic-zoom-in"/></svg> Zoom</button></figcaption>
+    <div class="frame ic-frame ic-pframe"><div class="ic-screen ic-ph"><div class="ic-top"><button type="button" class="ic-iconbtn" aria-label="Back to the list"><svg aria-hidden="true"><use href="#ic-x"/></svg></button><span class="ic-left dn-pager" data-change="changed"><button type="button" class="ic-iconbtn" aria-label="Back"><svg aria-hidden="true"><use href="#ic-chevron-left"/></svg></button>3 of 3<button type="button" class="ic-iconbtn dn-off" aria-label="Next"><svg aria-hidden="true"><use href="#ic-chevron-right"/></svg></button></span><button type="button" class="ic-undo is-off"><svg aria-hidden="true"><use href="#ic-undo"/></svg>Undo</button></div><div class="ic-stage"><div class="ic-card">
+      <div class="ic-band"><span class="ic-kind"><svg aria-hidden="true"><use href="#ic-git-pull-request"/></svg>Review</span><span class="ic-ref">acme/shop-api#212</span><span class="ic-age">mira-k · 1 h</span></div>
       <div class="ic-cbody">
-        <h2 class="ic-title">Retry failed webhook deliveries</h2>
-        <div class="ic-facts"><span>96 lines</span><i>·</i><span>5 files</span><i>·</i><span class="ic-ok">checks ✓</span></div>
-        <div class="ic-verdict"><span class="ic-pill ic-pill-success">Approve 82%</span><span>Backoff is fixed; two new spots need a second look.</span></div>
-        <div class="ic-excerpt">The retry loop now backs off and gives up after five attempts.</div>
-        <div class="ic-sec"><div class="ic-h">What to check</div><div class="ic-item"><span class="ic-dot ic-dot-comment"></span><div><code>src/webhooks/worker.ts:57</code><p>The retry timer is not cleared when the job is cancelled.</p></div></div></div>
+        <h2 class="ic-title">Fix typo in deploy docs</h2>
+        <div class="ic-facts"><span>14 lines</span><i>·</i><span>1 file</span><i>·</i><span class="ic-ok">checks ✓</span></div>
+        <div class="ic-verdict"><span class="ic-pill ic-pill-success">Approve 94%</span><span>Docs only; the wording now matches deploy.sh.</span></div>
+        <div class="ic-excerpt">Corrects two typos in the deploy guide and renames the staging variable to match the script.</div>
+        
       </div>
       <div class="ic-second"><button type="button" class="ic-link">Open review</button><button type="button" class="ic-link">Ask the reviewer</button><button type="button" class="ic-iconbtn" aria-label="More"><svg aria-hidden="true"><use href="#ic-more-horizontal"/></svg></button></div>
-      
-    </div></div><div class="ic-bar"><div class="ic-btns"><button type="button" class="ic-btn ic-btn-later dn-hug" data-change="changed">Later</button><button type="button" class="ic-btn dn-next" aria-label="Next" data-change="new"><svg aria-hidden="true"><use href="#ic-chevron-right"/></svg></button><button type="button" class="ic-btn ic-btn-main is-post dn-main">Post approve</button></div></div></div></div>
-    <div class="notes"><div class="note"><b>1</b><span>A new draft that arrives meanwhile is dealt ahead of the skipped cards.</span></div></div>
+    </div></div><div class="ic-bar"><div class="ic-btns"><button type="button" class="ic-btn ic-btn-later">Later</button><button type="button" class="ic-btn ic-btn-main is-post">Post approve</button></div></div></div></div>
+    
+  </figure>
+<figure class="ka-state" id="C1-s7">
+    <figcaption><a class="ka-sid" href="#C1-s7">C1-s7</a><span>Posted 3 of 3 — the card before it is up, 2 of 2</span><button class="btn btn-outline btn-sm ka-zoom" type="button" title="Open this frame full screen"><svg aria-hidden="true"><use href="#ic-zoom-in"/></svg> Zoom</button></figcaption>
+    <div class="frame ic-frame ic-pframe"><div class="ic-screen ic-ph"><div class="ic-top"><button type="button" class="ic-iconbtn" aria-label="Back to the list"><svg aria-hidden="true"><use href="#ic-x"/></svg></button><span class="ic-left dn-pager" data-change="changed"><button type="button" class="ic-iconbtn" aria-label="Back"><svg aria-hidden="true"><use href="#ic-chevron-left"/></svg></button>2 of 2<button type="button" class="ic-iconbtn dn-off" aria-label="Next"><svg aria-hidden="true"><use href="#ic-chevron-right"/></svg></button></span><button type="button" class="ic-undo"><svg aria-hidden="true"><use href="#ic-undo"/></svg>Undo</button></div><div class="ic-stage"><div class="ic-card">
+      <div class="ic-band"><span class="ic-kind"><svg aria-hidden="true"><use href="#ic-git-pull-request"/></svg>Review</span><span class="ic-ref">acme/shop-api#198</span><span class="ic-age">tomek-w · 3 h</span></div>
+      <div class="ic-cbody">
+        <h2 class="ic-title">Rework checkout totals</h2>
+        <div class="ic-facts"><span>640 lines</span><i>·</i><span>14 files</span><i>·</i><span class="ic-ok">checks ✓</span></div>
+        <div class="ic-verdict"><span class="ic-pill ic-pill-error">Request changes 71%</span><span>Totals change for multi-currency carts and nothing covers it.</span></div>
+        <div class="ic-excerpt">Moves discount, tax and rounding into one totals module. Tax and discount now apply in a different order than in the cart.</div>
+        <div class="ic-sec"><div class="ic-h">What to check</div><div class="ic-item"><span class="ic-dot ic-dot-blocker"></span><div><code>src/checkout/totals.ts:88</code><p>Tax is applied after the discount here and before it in cart.ts.</p></div></div><div class="ic-item"><span class="ic-dot ic-dot-blocker"></span><div><code>src/checkout/currency.ts:41</code><p>Rounds each line, not the sum; refunds will not match the charge.</p></div></div></div>
+      </div>
+      <div class="ic-second"><button type="button" class="ic-link">Open review</button><button type="button" class="ic-link">Ask the reviewer</button><button type="button" class="ic-iconbtn" aria-label="More"><svg aria-hidden="true"><use href="#ic-more-horizontal"/></svg></button></div>
+    </div></div><div class="ic-bar"><div class="ic-btns"><button type="button" class="ic-btn ic-btn-later">Later</button><button type="button" class="ic-btn ic-btn-main is-post">Post request changes</button></div></div><div class="ic-toast"><span>Posting approve on #212</span><b>Undo</b><i class="ic-count"></i></div></div></div>
+    <div class="notes"><div class="note"><b>1</b><span>Undo brings #212 back on screen, at 3 of 3.</span></div></div>
   </figure>
 </section>
 </main>

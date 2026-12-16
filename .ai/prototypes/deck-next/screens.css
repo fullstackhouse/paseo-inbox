@@ -633,13 +633,5 @@
 .ic-keys kbd { margin-left: 2px; padding: 0 3px; }
 
 /* ── dn: deck next (this atlas) ───────────────────────────────────────── */
-.ic-btn-later.dn-hug { flex: none; padding: 0 20px; }
-.dn-next { flex: none; width: 48px; padding: 0; display: inline-flex; align-items: center; justify-content: center; box-shadow: var(--shadow-xs); }
-.dn-next svg { width: 1.3rem; height: 1.3rem; }
-.dn-next.is-pressed { outline: 2px solid var(--ring, var(--primary)); outline-offset: 2px; }
-.dn-main { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dn-three .ic-btn { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dn-three .ic-btn-main { flex: 2 1 0; }
 .dn-pager { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-.ic-card.dn-drag-up { transform: translateY(-60px); border-color: var(--primary); }
-.dn-stamp { position: absolute; bottom: 70px; left: 50%; transform: translateX(-50%); padding: 4px 12px; border: 2px solid var(--primary); border-radius: var(--radius-md); font-weight: 700; font-size: 15px; background: var(--secondary); }
+.dn-off { opacity: 0.35; }

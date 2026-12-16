@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { caughtUpLine, cardBrief, clampQueueWidth, draftless, failureText, deckQueue, DelayedPosts, inReviewCount, isPutOff, mainAction, newCommits, otherVerdicts, postingText, putOffCount, releasedSwipe, skipCard, splitTabs } from "../shared/deck";
+import { caughtUpLine, cardBrief, clampQueueWidth, deckPosition, draftless, failureText, deckQueue, DelayedPosts, inReviewCount, isPutOff, mainAction, newCommits, otherVerdicts, postingText, putOffCount, releasedSwipe, splitTabs, stepCursor } from "../shared/deck";
 import { ReviewDraftSchema, type ReviewDraft } from "../shared/review";
 import { bulkPostable, chatFor, drafted, inboxSections, moveRun, ConfigSchema, DISMISSED, doneStatus, failureStatus, draftsReviews, explainedReason, globToRegExp, groupRuns, isMine, listedRuns, runsFor, whoseCounts, matchesQuery, mismatch, needsDecisionCount, opensReview, plan, prLink, renderPrompt, requeue, reviewPill, reviewRunFor, runId, runningDetail, setRun, startable, type Run } from "../shared/inbox";
 import { config, emptyState, later, NOW, pr } from "./fixtures";
@@ -696,17 +696,22 @@ describe("the cards and the split view", () => {
     expect(isPutOff(runs[2]!)).toBe(true);
   });
 
-  it("sends a card Next moves to the back without putting it off, cycling in the order they were skipped", () => {
+  it("moves through the cards with Back and Next, and fills a posted card's place with the one after it", () => {
     const runs = [run("1"), run("2"), run("3")];
-    let skipped = skipCard([], "1");
-    expect(ids(deckQueue(runs, { skipped }))).toEqual(["2", "3", "1"]);
-    skipped = skipCard(skipCard(skipped, "2"), "3");
-    expect(ids(deckQueue(runs, { skipped }))).toEqual(["1", "2", "3"]);
-    skipped = skipCard(skipped, "1");
-    expect(ids(deckQueue(runs, { skipped }))).toEqual(["2", "3", "1"]);
-    expect(ids(deckQueue([...runs, run("4")], { skipped }))).toEqual(["4", "2", "3", "1"]);
-    expect(ids(deckQueue(runs, { skipped, front: "1" }))).toEqual(["1", "2", "3"]);
-    expect(putOffCount(runs)).toBe(0);
+    const start = { id: null, index: 0 };
+    expect(deckPosition(runs, start)).toBe(0);
+    expect(stepCursor(runs, start, -1)).toBeNull();
+    const second = stepCursor(runs, start, 1)!;
+    expect(second).toEqual({ id: "2", index: 1 });
+    const last = stepCursor(runs, second, 1)!;
+    expect(stepCursor(runs, last, 1)).toBeNull();
+    expect(stepCursor(runs, last, -1)).toEqual({ id: "2", index: 1 });
+    // 2 of 3 posted: the card after it takes its place; 3 of 3 posted: the one before it is last now.
+    expect(deckPosition([run("1"), run("3")], second)).toBe(1);
+    expect(deckPosition([run("1"), run("2")], last)).toBe(1);
+    // A new draft joins at the end and the card on screen stays up.
+    expect(deckPosition([...runs, run("4")], second)).toBe(1);
+    expect(deckPosition([], second)).toBe(-1);
   });
 
   it("keeps put-off decisions at the back of the list and the split view, in the order they were put off", () => {

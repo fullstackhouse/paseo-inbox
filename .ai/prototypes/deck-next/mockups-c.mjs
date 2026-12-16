@@ -42,36 +42,24 @@ const FIX = {
 }
 
 export function deckNextMockups(kit) {
-  const marked = build(kit)
-  const plain = build(kit.unmarked)
+  const { deck } = build(kit)
   const { big, quick, re } = FIX
   return {
     C1: {
       name: 'Review card',
       states: [
-        { id: 's1', caption: 'Three cards to decide: Later, › and the main button', html: marked.deck(re, { left: '3 to decide' }), notes: ['› moves on without saving anything: the list, the sidebar count and other devices stay the same.'] },
-        { id: 's2', caption: 'After › — the next card is up and Undo is lit; the count stays 3', html: marked.deck(big, { left: '3 to decide', undo: true }) },
-        { id: 's3', caption: 'A long verdict — "Post request changes" still fits beside ›', html: marked.deck(big, { left: '3 to decide' }), notes: ['On a narrower phone the label shrinks a little instead of being cut off.'] },
-        { id: 's4', caption: 'One card left — no ›', html: marked.deck(quick, { left: '1 to decide', next: false }) },
-        { id: 's5', caption: 'Pressed › on every card — the first one skipped is up again', html: marked.deck(re, { left: '3 to decide', undo: true }), notes: ['A new draft that arrives meanwhile is dealt ahead of the skipped cards.'] },
+        { id: 's1', caption: 'Three cards — ‹ 1 of 3 ›, Back off on the first', html: deck(re, { at: 1, of: 3 }), notes: ['‹ and › move on without saving anything: the list, the sidebar count and other devices stay the same.'] },
+        { id: 's2', caption: 'After › — 2 of 3, both arrows on', html: deck(big, { at: 2, of: 3 }) },
+        { id: 's4', caption: 'One card left — 1 of 1, both arrows off', html: deck(quick, { at: 1, of: 1 }) },
+        { id: 's6', caption: 'The last card — 3 of 3, Next off', html: deck(quick, { at: 3, of: 3 }) },
+        { id: 's7', caption: 'Posted 3 of 3 — the card before it is up, 2 of 2', html: deck(big, { at: 2, of: 2, undo: true, toast: 'Posting approve on #212' }), notes: ['Undo brings #212 back on screen, at 3 of 3.'] },
       ],
+      unused: 's3, s5 (Q1 decided: (c); the footer stays as today and Next no longer cycles)',
     },
-    Q1: [
-      { id: 's1', step: 'You are on #198 and want #212 first.', cells: { a: plain.deck(big, { left: '3 to decide' }), b: plain.deck(big, { left: '3 to decide', footer: 'text' }), c: plain.deck(big, { left: '1 of 3', footer: 'none', arrows: true }) } },
-      { id: 's2', step: 'You moved on: #212 is up.', cells: { a: plain.deck(quick, { left: '3 to decide', undo: true }), b: plain.deck(quick, { left: '3 to decide', undo: true, footer: 'text' }), c: plain.deck(quick, { left: '2 of 3', undo: true, footer: 'none', arrows: true }) } },
-    ],
-    Q2: [
-      { id: 's1', step: 'You move on from #198 with one thumb.', cells: { a: plain.deck(big, { left: '3 to decide', pressed: true }), b: plain.deck(big, { left: '3 to decide', drag: 'up' }) } },
-    ],
-    Q3: [
-      { id: 's1', step: 'You skip #198 and close the app.', cells: { a: plain.deck(quick, { left: '3 to decide', undo: true }), b: plain.deck(quick, { left: '3 to decide', undo: true }) } },
-      { id: 's2', step: 'An hour later you open the cards again.', cells: { a: plain.deck(big, { left: '3 to decide' }), b: plain.deck(quick, { left: '3 to decide' }) } },
-    ],
   }
 }
 
-function build({ ic, esc: e, change = () => '', marks = true }) {
-  const mark = (kind) => (marks ? change(kind) : '')
+function build({ ic, esc: e, change }) {
   const pill = (c) => {
     const v = VERDICT[c.verdict]
     return `<span class="ic-pill ic-pill-${v.tone}">${e(v.label)} ${c.conf}%</span>`
@@ -80,7 +68,7 @@ function build({ ic, esc: e, change = () => '', marks = true }) {
     c.check.length
       ? `<div class="ic-sec"><div class="ic-h">What to check</div>${c.check.map((x) => `<div class="ic-item"><span class="ic-dot ic-dot-${x.sev}"></span><div><code>${e(x.loc)}</code><p>${e(x.text)}</p></div></div>`).join('')}</div>`
       : ''
-  const card = (c, drag) => `<div class="ic-card${drag ? ' dn-drag-up' : ''}">
+  const card = (c) => `<div class="ic-card">
       <div class="ic-band"><span class="ic-kind">${ic('git-pull-request')}${e(c.kind)}</span><span class="ic-ref">${e(c.repo)}#${c.n}</span><span class="ic-age">${e(c.author)} · ${e(c.waited)}</span></div>
       <div class="ic-cbody">
         <h2 class="ic-title">${e(c.title)}</h2>
@@ -90,26 +78,15 @@ function build({ ic, esc: e, change = () => '', marks = true }) {
         ${checkList(c)}
       </div>
       <div class="ic-second"><button type="button" class="ic-link">Open review</button><button type="button" class="ic-link">Ask the reviewer</button><button type="button" class="ic-iconbtn" aria-label="More">${ic('more-horizontal')}</button></div>
-      ${drag ? '<div class="dn-stamp">Next</div>' : ''}
     </div>`
-  const top = (left, undo, arrows) => {
-    const middle = arrows
-      ? `<span class="ic-left dn-pager"><button type="button" class="ic-iconbtn" aria-label="Back">${ic('chevron-left')}</button>${e(left)}<button type="button" class="ic-iconbtn" aria-label="Next">${ic('chevron-right')}</button></span>`
-      : `<span class="ic-left">${e(left)}</span>`
-    return `<div class="ic-top"><button type="button" class="ic-iconbtn" aria-label="Back to the list">${ic('x')}</button>${middle}<button type="button" class="ic-undo${undo ? '' : ' is-off'}">${ic('undo')}Undo</button></div>`
-  }
+  const arrow = (name, label, on) => `<button type="button" class="ic-iconbtn${on ? '' : ' dn-off'}" aria-label="${label}">${ic(name)}</button>`
+  const top = (at, of, undo) =>
+    `<div class="ic-top"><button type="button" class="ic-iconbtn" aria-label="Back to the list">${ic('x')}</button><span class="ic-left dn-pager"${change('changed')}>${arrow('chevron-left', 'Back', at > 1)}${at} of ${of}${arrow('chevron-right', 'Next', at < of)}</span><button type="button" class="ic-undo${undo ? '' : ' is-off'}">${ic('undo')}Undo</button></div>`
   const postLabel = (c) => `Post ${c.verdict}`
-  // footer: 'icon' (› between Later and Post), 'text' ("Next" between them), 'none' (Later and Post only).
-  function deck(c, { left, undo = false, next = true, footer = 'icon', arrows = false, pressed = false, drag = null } = {}) {
-    const later = `<button type="button" class="ic-btn ic-btn-later ${footer === 'icon' ? 'dn-hug' : ''}"${footer === 'icon' ? mark('changed') : ''}>Later</button>`
-    const nextBtn = !next || footer === 'none'
-      ? ''
-      : footer === 'text'
-        ? `<button type="button" class="ic-btn ic-btn-later">Next</button>`
-        : `<button type="button" class="ic-btn dn-next${pressed ? ' is-pressed' : ''}" aria-label="Next"${mark('new')}>${ic('chevron-right')}</button>`
-    const main = `<button type="button" class="ic-btn ic-btn-main is-post dn-main">${e(postLabel(c))}</button>`
-    const bar = `<div class="ic-bar"><div class="ic-btns${footer === 'text' ? ' dn-three' : ''}">${later}${nextBtn}${main}</div></div>`
-    return `<div class="frame ic-frame ic-pframe"><div class="ic-screen ic-ph">${top(left, undo, arrows)}<div class="ic-stage">${card(c, drag === 'up')}</div>${bar}</div></div>`
+  function deck(c, { at, of, undo = false, toast = null }) {
+    const bar = `<div class="ic-bar"><div class="ic-btns"><button type="button" class="ic-btn ic-btn-later">Later</button><button type="button" class="ic-btn ic-btn-main is-post">${e(postLabel(c))}</button></div></div>`
+    const note = toast ? `<div class="ic-toast"><span>${e(toast)}</span><b>Undo</b><i class="ic-count"></i></div>` : ''
+    return `<div class="frame ic-frame ic-pframe"><div class="ic-screen ic-ph">${top(at, of, undo)}<div class="ic-stage">${card(c)}</div>${bar}${note}</div></div>`
   }
   return { deck }
 }

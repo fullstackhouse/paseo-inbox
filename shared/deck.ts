@@ -30,19 +30,37 @@ export function decisionQueue(runs: readonly Run[], { snoozed = new Set(), hidde
 
 /**
  * The cards: Needs a decision, oldest arrival first, without put-off runs (unless `showPutOff`, for one
- * pass after "Show put-off drafts") or runs in review in a chat. `skipped` (Next on this device, oldest
- * first) go to the back in that order, so Next cycles through the deck. `front` (a post that failed) comes first.
+ * pass after "Show put-off drafts") or runs in review in a chat. `front` (a post that failed) comes first.
  */
-export function deckQueue(runs: readonly Run[], options: QueueOptions & { showPutOff?: boolean; front?: string | null; skipped?: readonly string[] } = {}): Run[] {
-  const dealt = deckDecisions(runs, options).filter((run) => options.showPutOff || !isPutOff(run, options.overrides));
-  const skipped = options.skipped ?? [];
-  const queue = [...dealt.filter((run) => !skipped.includes(run.id)), ...skipped.flatMap((id) => dealt.filter((run) => run.id === id))];
+export function deckQueue(runs: readonly Run[], options: QueueOptions & { showPutOff?: boolean; front?: string | null } = {}): Run[] {
+  const queue = deckDecisions(runs, options).filter((run) => options.showPutOff || !isPutOff(run, options.overrides));
   const first = queue.find((run) => run.id === options.front);
   return first ? [first, ...queue.filter((run) => run !== first)] : queue;
 }
 
-/** Next: `runId` goes to the back of the cards on this device only, without putting it off. */
-export const skipCard = (skipped: readonly string[], runId: string) => [...skipped.filter((id) => id !== runId), runId];
+/** The card on screen, kept by run id with its place in the deck when it was set. */
+export interface DeckCursor {
+  id: string | null;
+  index: number;
+}
+
+/**
+ * Where the card on screen sits in the cards: `cursor`'s run while the deck still deals it, else the
+ * card now at its place (the last one when the deck got shorter), so posting or putting off a card
+ * brings up the one after it. -1 for an empty deck.
+ */
+export function deckPosition(queue: readonly Pick<Run, "id">[], cursor: DeckCursor): number {
+  if (!queue.length) return -1;
+  const found = queue.findIndex((run) => run.id === cursor.id);
+  return found >= 0 ? found : Math.min(cursor.index, queue.length - 1);
+}
+
+/** Back (-1) or Next (1) from the card on screen; null at either end, where the arrow is off. */
+export function stepCursor(queue: readonly Pick<Run, "id">[], cursor: DeckCursor, step: 1 | -1): DeckCursor | null {
+  const index = deckPosition(queue, cursor) + step;
+  const run = queue[index];
+  return index >= 0 && run ? { id: run.id, index } : null;
+}
 
 /** A decision whose PR has a chat in the sidebar: the list shows it under In review and the cards skip it. */
 const inReview = (run: Run, runs: readonly Run[], shown: ReadonlySet<string> | undefined) => shown !== undefined && chatFor(run, runs, shown) !== null;
