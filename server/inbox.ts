@@ -37,13 +37,6 @@ export interface InboxDeps {
   save: (state: State) => void;
   /** Whether the PR's author is on the trust list; untrusted when absent. */
   trust?: (pr: Pr, config: Config) => Promise<{ trusted: boolean; because: string }>;
-  /** Tells the reviewer agent's chat a draft is ready (the "Open review" card). */
-  announce?: (run: Run, headline: string) => Promise<void>;
-  /**
-   * Tells the human a run's turn ended without a draft (completed or failed; not canceled). The
-   * agent's own "finished" notification is muted while its workspace is in the background.
-   */
-  ended?: (run: Run) => Promise<void>;
   /** Archives an inbox agent's workspace (and its worktree) once the human is done with it. */
   archive?: (workspaceId: string) => Promise<void>;
   /** A workspace's state bucket (`running`, `needs_input`, …), or null once it is gone. */
@@ -301,8 +294,6 @@ export class Inbox {
         ? { state: "needs-decision" }
         : { state: "failed", reason: outcome.kind === "failed" ? outcome.error.message : `${CANCELED}${outcome.reason}` };
     this.commit(setRun(this.state, run.id, patch, this.now()));
-    const ended = this.state.runs.find((candidate) => candidate.id === run.id);
-    if (ended && outcome.kind !== "canceled") void this.deps.ended?.(ended).catch(() => undefined);
     void this.afterChange();
   }
 
@@ -507,8 +498,6 @@ export class Inbox {
   /** A review draft was saved: the human has something to decide on, even if the agent is still finishing. */
   markDrafted(runId: string, reason: string): void {
     this.commit(setRun(this.state, runId, { state: "needs-decision", reason }, this.now()));
-    const run = this.run(runId);
-    if (run) void this.deps.announce?.(run, reason.replace(/^review drafted: /, "")).catch(() => undefined);
     void this.afterChange();
   }
 
