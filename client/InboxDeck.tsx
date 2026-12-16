@@ -2,9 +2,9 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { useSettings, type PluginScreenProps } from "@getpaseo/plugin/client";
 import { useRpc } from "./rpc";
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, PanResponder, Pressable, Text, View } from "react-native";
-import { caughtUpLine, deckQueue, inReviewCount, mainAction, newCommits, otherVerdicts, putOffCount, releasedSwipe, type CheckItem, type MainAction } from "../shared/deck";
+import { caughtUpLine, deckPosition, deckQueue, inReviewCount, stepCursor, mainAction, newCommits, otherVerdicts, putOffCount, releasedSwipe, type CheckItem, type DeckCursor, type MainAction } from "../shared/deck";
 import { isMine, isUnconfigured, runNow, skipRun, type InboxView, type Run } from "../shared/inbox";
 import { prRefLabel } from "../shared/pane";
 import { queueChips, queueReviewers } from "../shared/prFacts";
@@ -40,9 +40,10 @@ export function useRunMoves(run: Run | undefined, view: InboxView | null, naviga
 }
 
 /**
- * Drafted reviews one card at a time, for a phone, laid out like the Asks deck: ✕, *N to decide* and Undo on top,
+ * Drafted reviews one card at a time, for a phone, laid out like the Asks deck: ✕, ‹ *2 of N* › and Undo on top,
  * the card (a brief of the review), and Later and the main button under it. The main button and swipe right post
- * the drafted verdict after 6 seconds with Undo; swipe left or Later puts the draft off on every device.
+ * the drafted verdict after 6 seconds with Undo; swipe left or Later puts the draft off on every device; ‹ and ›
+ * move through the deck on this device only, saving nothing.
  */
 export function InboxDeck({ theme, layout, navigation, hostId, onShowList }: { theme: PluginTheme; layout: PluginScreenProps["layout"]; navigation: Navigation; hostId: string; onShowList(): void }) {
   const { view, error, snoozed, shown, working, hostCount, labelOf } = useAllInboxes(hostId);
@@ -57,7 +58,14 @@ export function InboxDeck({ theme, layout, navigation, hostId, onShowList }: { t
   const queue = view ? deckQueue(view.runs, { ...options, showPutOff }) : [];
   const putOff = view ? putOffCount(view.runs, options) : 0;
   const inReview = view ? inReviewCount(view.runs, options) : 0;
-  const [top, next] = queue;
+  const index = deckPosition(queue, deck.cursor);
+  const top = queue[index];
+  const back = stepCursor(queue, deck.cursor, -1);
+  const forward = stepCursor(queue, deck.cursor, 1);
+  // A posted or put-off card leaves its place to the one after it: that card is on screen now.
+  useEffect(() => {
+    if (top) actions.show({ id: top.id, index });
+  }, [top?.id, index, actions]);
   const styles = useMemo(() => deckStyles(theme), [theme]);
   // Settings win once they hold rules; a legacy inbox.json shows up as review rules in the view.
   const unconfigured = settings.status === "ready" && isUnconfigured(settings.values) && !view?.reviewRules?.length && !view?.runs.length;
@@ -68,9 +76,17 @@ export function InboxDeck({ theme, layout, navigation, hostId, onShowList }: { t
         <Pressable accessibilityRole="button" accessibilityLabel="Show as list" onPress={onShowList} style={styles.headerIcon}>
           <Icon name="X" size={22} color={theme.colors.foreground} />
         </Pressable>
-        <Text style={styles.count} numberOfLines={1}>
-          {unconfigured ? "" : `${queue.length} to decide`}
-        </Text>
+        {top ? (
+          <View style={styles.pager}>
+            <Pager theme={theme} icon="ChevronLeft" label="Back" target={back} onPress={actions.show} />
+            <Text style={styles.position} numberOfLines={1}>{`${index + 1} of ${queue.length}`}</Text>
+            <Pager theme={theme} icon="ChevronRight" label="Next" target={forward} onPress={actions.show} />
+          </View>
+        ) : (
+          <Text style={styles.count} numberOfLines={1}>
+            {unconfigured ? "" : `${queue.length} to decide`}
+          </Text>
+        )}
         <Pressable accessibilityRole="button" accessibilityLabel="Undo" accessibilityState={{ disabled: !deck.canUndo }} disabled={!deck.canUndo} onPress={actions.undoLast} style={styles.headerIcon}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4, opacity: deck.canUndo ? 1 : 0.45 }}>
             <Icon name="Undo2" size={15} color={deck.canUndo ? theme.colors.accent : theme.colors.foregroundMuted} />
@@ -88,7 +104,7 @@ export function InboxDeck({ theme, layout, navigation, hostId, onShowList }: { t
           compact={layout.compact}
           navigation={navigation}
           hostLabel={hostCount > 1 ? labelOf(top.id) : null}
-          hasNext={Boolean(next)}
+          hasNext={queue.length > 1}
           revising={Boolean(top.workspaceId && working.has(top.workspaceId))}
           styles={styles}
           onLater={() => actions.later(top)}
@@ -109,6 +125,15 @@ export function InboxDeck({ theme, layout, navigation, hostId, onShowList }: { t
         />
       )}
     </View>
+  );
+}
+
+/** Back or Next in the header; off at either end of the deck. */
+function Pager({ theme, icon, label, target, onPress }: { theme: PluginTheme; icon: string; label: string; target: DeckCursor | null; onPress(cursor: DeckCursor): void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !target }} disabled={!target} onPress={() => target && onPress(target)} style={{ minWidth: 40, minHeight: 44, alignItems: "center", justifyContent: "center", opacity: target ? 1 : 0.35 }}>
+      <Icon name={icon} size={20} color={theme.colors.foreground} />
+    </Pressable>
   );
 }
 
@@ -333,6 +358,8 @@ function deckStyles(theme: PluginTheme) {
     header: { ...column, flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "space-between" as const, minHeight: 48 },
     headerIcon: { minWidth: 44, minHeight: 44, alignItems: "center" as const, justifyContent: "center" as const, paddingHorizontal: 6 },
     // Centered on the screen, not between the side buttons, which differ in width.
+    pager: { position: "absolute" as const, left: 84, right: 84, flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "center" as const, gap: 4 },
+    position: { color: colors.foreground, fontSize: 17, fontWeight: "700" as const, fontVariant: ["tabular-nums" as const] },
     count: { position: "absolute" as const, left: 96, right: 96, textAlign: "center" as const, color: colors.foreground, fontSize: 17, fontWeight: "700" as const, pointerEvents: "none" as const },
     undo: { color: colors.accent, fontSize: 15, fontWeight: "600" as const },
     error: { ...column, color: colors.statusDanger, fontSize: 13 },

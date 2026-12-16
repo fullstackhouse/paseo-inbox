@@ -38,6 +38,30 @@ export function deckQueue(runs: readonly Run[], options: QueueOptions & { showPu
   return first ? [first, ...queue.filter((run) => run !== first)] : queue;
 }
 
+/** The card on screen, kept by run id with its place in the deck when it was set. */
+export interface DeckCursor {
+  id: string | null;
+  index: number;
+}
+
+/**
+ * Where the card on screen sits in the cards: `cursor`'s run while the deck still deals it, else the
+ * card now at its place (the last one when the deck got shorter), so posting or putting off a card
+ * brings up the one after it. -1 for an empty deck.
+ */
+export function deckPosition(queue: readonly Pick<Run, "id">[], cursor: DeckCursor): number {
+  if (!queue.length) return -1;
+  const found = queue.findIndex((run) => run.id === cursor.id);
+  return found >= 0 ? found : Math.min(cursor.index, queue.length - 1);
+}
+
+/** Back (-1) or Next (1) from the card on screen; null at either end, where the arrow is off. */
+export function stepCursor(queue: readonly Pick<Run, "id">[], cursor: DeckCursor, step: 1 | -1): DeckCursor | null {
+  const index = deckPosition(queue, cursor) + step;
+  const run = queue[index];
+  return index >= 0 && run ? { id: run.id, index } : null;
+}
+
 /** A decision whose PR has a chat in the sidebar: the list shows it under In review and the cards skip it. */
 const inReview = (run: Run, runs: readonly Run[], shown: ReadonlySet<string> | undefined) => shown !== undefined && chatFor(run, runs, shown) !== null;
 
