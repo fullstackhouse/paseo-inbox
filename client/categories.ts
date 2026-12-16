@@ -1,7 +1,7 @@
 import * as hostClient from "@getpaseo/plugin/client";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { type CategorizedProject, type Category, type CategoryFilter, matchesCategory, narrowView, repoCategories, UNCATEGORIZED } from "../shared/categories";
-import type { InboxView, Run } from "../shared/inbox";
+import type { InboxView, Pr, Run } from "../shared/inbox";
 
 /**
  * COMPAT(projectCategories): FSH apps from fullstackhouse/paseo#320 export the sidebar's project categories
@@ -62,11 +62,14 @@ export interface CategoryFilterState {
   categories: readonly Category[];
   /** The filter in force: a category deleted since it was picked counts as every run. */
   filter: CategoryFilter;
-  /** `view` narrowed to the runs whose PR's repo is a project in the picked category. */
+  /** Whether a run on `pr` passes the filter: its repo is a project in the picked category. */
+  passes(pr: Pr | undefined): boolean;
+  /** `view` narrowed to the runs that pass. */
   narrow(view: InboxView | null): InboxView | null;
 }
 
-const NO_FILTER: CategoryFilterState = { categories: [], filter: null, narrow: (view) => view };
+const everyRun = () => true;
+const NO_FILTER: CategoryFilterState = { categories: [], filter: null, passes: everyRun, narrow: (view) => view };
 
 function useNoCategories(): CategoryFilterState {
   return NO_FILTER;
@@ -90,10 +93,11 @@ function useCategories(): CategoryFilterState {
   return useMemo(() => {
     const filter =
       chosen === null || categories.length === 0 ? null : chosen === UNCATEGORIZED || categories.some((category) => category.id === chosen) ? chosen : null;
-    if (filter === null) return { categories, filter, narrow: (view) => view };
+    if (filter === null) return { categories, filter, passes: everyRun, narrow: (view) => view };
     const byRepo = repoCategories(groups.map(projectOf));
-    const narrow = (view: InboxView | null) => view && narrowView(view, (run: Run) => matchesCategory(filter, view.items[run.itemKey]?.pr, byRepo));
-    return { categories, filter, narrow };
+    const passes = (pr: Pr | undefined) => matchesCategory(filter, pr, byRepo);
+    const narrow = (view: InboxView | null) => view && narrowView(view, (run: Run) => passes(view.items[run.itemKey]?.pr));
+    return { categories, filter, passes, narrow };
   }, [categories, groups, chosen]);
 }
 

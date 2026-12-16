@@ -110,7 +110,8 @@ export function InboxScreen(props: PluginScreenProps) {
 }
 
 function InboxList({ theme, layout, navigation, host, onShowCards }: PluginScreenProps & { onShowCards(): void }) {
-  const { view, error, polling, refresh, pollNow, hostCount, labelOf, shown: shownWorkspaces, category } = useAllInboxes(host.id);
+  // The list reads every run: `listedRuns` applies the category only while nothing is searched.
+  const { view: inCategory, everyRun: view, error, polling, refresh, pollNow, hostCount, labelOf, shown: shownWorkspaces, category } = useAllInboxes(host.id);
   const rerun = useRpc(runNow);
   const dismiss = useRpc(skipRun);
   const add = useRpc(addPr);
@@ -131,9 +132,9 @@ function InboxList({ theme, layout, navigation, host, onShowCards }: PluginScree
   const [whose, setWhose] = useState<Whose>("all");
   // The link field doubles as search: while it holds text, every run that matches shows, settled ones too.
   const query = link.trim();
-  // The chips filter the list once a poll knows the login; a search ignores them (`listedRuns`).
-  const filtered = useMemo(() => (view ? listedRuns(whose, view, query) : []), [view, whose, query]);
-  const counts = useMemo(() => (view?.me ? whoseCounts(view) : null), [view]);
+  // The chips filter the list once a poll knows the login; a search ignores them and the category (`listedRuns`).
+  const filtered = useMemo(() => (view ? listedRuns(whose, view, query, category.passes) : []), [view, whose, query, category]);
+  const counts = useMemo(() => (inCategory?.me ? whoseCounts(inCategory) : null), [inCategory]);
   const groups = useMemo(
     () => (query ? groupRuns(filtered).map((group) => ({ ...group, runs: group.runs.filter((run) => matchesQuery(run, view?.items[run.itemKey]?.pr, query)) })).filter((group) => group.runs.length) : groupRuns(filtered)),
     [view, filtered, query],

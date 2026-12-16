@@ -220,6 +220,16 @@ describe("plan", () => {
     expect(keys(listedRuns("mine", state, ""))).toEqual(["acme/shop#1", "acme/shop#2"]);
   });
 
+  it("lists only the picked category's runs, but every run while searching", () => {
+    const state = plan({ config: config(), results: { review: [pr({ number: 1 }), pr({ repo: "acme/blog", number: 2 })] }, state: emptyState(), now: NOW });
+    const keys = (runs: Run[]) => runs.map((run) => run.itemKey).sort();
+    const shopOnly = (prOf: { repo: string } | undefined) => prOf?.repo === "acme/shop";
+    expect(keys(listedRuns("all", state, "", shopOnly))).toEqual(["acme/shop#1"]);
+    expect(keys(listedRuns("all", { ...state, me: "dawid" }, "", shopOnly))).toEqual(["acme/shop#1"]);
+    // A pasted link to a PR outside the category must find its run, not offer to queue a new one.
+    expect(keys(listedRuns("all", state, "https://github.com/acme/blog/pull/2", shopOnly))).toEqual(["acme/blog#2", "acme/shop#1"]);
+  });
+
   it("keeps items from a source that failed to poll, and forgets items unseen for 7 days", () => {
     const first = plan({ config: config(), results: { review: [pr()] }, state: emptyState(), now: NOW });
     const failedPoll = plan({ config: config(), results: {}, state: first, now: later(60) });
