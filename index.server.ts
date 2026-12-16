@@ -9,7 +9,7 @@ import { installBridge } from "./server/bridge";
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { compareCommits, completeCompare, ghWithInput, GithubMembership, GithubSource, latestReviewBy, postPullReview, prCommits, prOutcome, PrDetailsCache, reviewRequests, reviewsBy, whoami } from "./server/github";
+import { compareCommits, completeCompare, ForkLookup, ghWithInput, GithubMembership, GithubSource, latestReviewBy, postPullReview, prCommits, prOutcome, PrDetailsCache, reviewRequests, reviewsBy, whoami } from "./server/github";
 import { CompareCache, filesAt, reanchorRun, recapRun, sinceRun } from "./server/rereview";
 import { priorSection, reviewRecap } from "./shared/recap";
 import { pushedMessage, reanchorReview, reviewSince, type Compare } from "./shared/rereview";
@@ -21,7 +21,7 @@ import { addToConfigFile, findClone } from "./server/checkouts";
 import { configPath, dataDir, expandCheckouts, loadConfig, StateStore } from "./server/store";
 import { callTool, permissionAnswer, withInboxTools } from "./server/tools";
 import { toolGrantSupport } from "./server/tool-grants";
-import { addCheckout, addPr, findCheckout, isUnconfigured, listInbox, parsePrRef, pollNow, putOffRun, restoreRun, runNow, SETTLED_STATES, skipRun, type Config } from "./shared/inbox";
+import { addCheckout, addPr, findCheckout, forkUpstreams, isUnconfigured, listInbox, parsePrRef, pollNow, putOffRun, restoreRun, runNow, SETTLED_STATES, skipRun, type Config } from "./shared/inbox";
 import { inboxSettings, readLegacyConfig } from "./shared/settings";
 import { decideTrust } from "./shared/trust";
 import {
@@ -152,6 +152,7 @@ export default function contribute(server: PluginServerContext) {
   const github = new GithubSource();
   const prDetails = new PrDetailsCache();
   const membership = new GithubMembership();
+  const forks = new ForkLookup();
   const details = (repo: string, number: number) => prDetails.get(repo, number);
   const ghJson = (args: string[], body: unknown) => ghWithInput(args, JSON.stringify(body));
   // The signed-in login, looked up once (a failure isn't remembered).
@@ -582,6 +583,11 @@ export default function contribute(server: PluginServerContext) {
       // An invalid config still lets the usual folders be searched.
     }
     return { path: findClone(repo, configured) };
+  });
+  server.handle(forkUpstreams, async ({ repos }, { paseo: api }) => {
+    capture(api);
+    const found = await Promise.all(repos.map(async (repo) => [repo.toLowerCase(), await forks.of(repo).catch(() => [])] as const));
+    return { upstreams: Object.fromEntries(found.filter(([, upstreams]) => upstreams.length > 0)) };
   });
   server.handle(addCheckout, async ({ repo, path }, { paseo: api }) => {
     capture(api);

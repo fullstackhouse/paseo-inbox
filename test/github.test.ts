@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { capPatches, GithubSource, PrDetailsCache, prOutcome, queryArgs, summarizeChecks } from "../server/github";
+import { capPatches, ForkLookup, GithubSource, PrDetailsCache, prOutcome, queryArgs, summarizeChecks } from "../server/github";
 import { prState } from "../shared/review";
 
 import { fetchPrUpstream } from "../server/upstream";
@@ -547,5 +547,34 @@ describe("prOutcome", () => {
     const reviews = view({ state: "OPEN", latestReviews: [{ author: { login: "dawid" }, state: "APPROVED", submittedAt: "2026-11-10T10:00:00Z" }] });
     expect(await prOutcome("acme/shop", 7, "dawid", "2026-11-12T00:00:00Z", reviews)).toEqual({ state: "open", reviewedByMe: false });
     expect(await prOutcome("acme/shop", 7, "dawid", "2026-11-09T00:00:00Z", reviews)).toEqual({ state: "open", reviewedByMe: true });
+  });
+});
+
+describe("ForkLookup", () => {
+  it("names a fork's parent and the network's root, lower-cased, and asks GitHub once", async () => {
+    const run = vi.fn(async () => JSON.stringify({ parent: { full_name: "Acme/Shop" }, source: { full_name: "origin/shop" } }));
+    const forks = new ForkLookup(run);
+    expect(await forks.of("Me/Shop")).toEqual(["acme/shop", "origin/shop"]);
+    expect(await forks.of("me/shop")).toEqual(["acme/shop", "origin/shop"]);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run).toHaveBeenCalledWith(["api", "repos/me/shop"]);
+  });
+
+  it("names nothing for a repo that is no fork", async () => {
+    expect(await new ForkLookup(async () => JSON.stringify({ full_name: "acme/shop", parent: null })).of("acme/shop")).toEqual([]);
+  });
+
+  it("shares one lookup between callers asking at once", async () => {
+    const run = vi.fn(async () => JSON.stringify({ parent: { full_name: "acme/shop" } }));
+    const forks = new ForkLookup(run);
+    expect(await Promise.all([forks.of("me/shop"), forks.of("me/shop")])).toEqual([["acme/shop"], ["acme/shop"]]);
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks again after a failed lookup", async () => {
+    const run = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(JSON.stringify({ parent: { full_name: "acme/shop" }, source: { full_name: "acme/shop" } }));
+    const forks = new ForkLookup(run);
+    await expect(forks.of("me/shop")).rejects.toThrow("offline");
+    expect(await forks.of("me/shop")).toEqual(["acme/shop"]);
   });
 });

@@ -502,6 +502,35 @@ export class GithubMembership {
   }
 }
 
+const RepoSchema = z.object({ parent: z.object({ full_name: z.string() }).nullish(), source: z.object({ full_name: z.string() }).nullish() });
+const WEEK = 7 * 24 * 3_600_000;
+
+/**
+ * The repos a GitHub repo was forked from: its parent, and the network's root when that differs. Lower-cased, cached
+ * for a week, since a repo's fork parent never changes. Callers asking at once share one lookup; a failed lookup is
+ * dropped, so it is asked again next time.
+ */
+export class ForkLookup {
+  private readonly cache = new Map<string, { at: number; value: Promise<string[]> }>();
+  constructor(private readonly run: Gh = gh) {}
+
+  of(repo: string): Promise<string[]> {
+    const key = repo.toLowerCase();
+    const hit = this.cache.get(key);
+    if (hit && Date.now() - hit.at < WEEK) return hit.value;
+    const value = this.run(["api", `repos/${key}`]).then((out) => {
+      const { parent, source } = RepoSchema.parse(JSON.parse(out));
+      return [...new Set([parent?.full_name, source?.full_name].flatMap((name) => (name ? [name.toLowerCase()] : [])))];
+    });
+    const entry = { at: Date.now(), value };
+    this.cache.set(key, entry);
+    value.catch(() => {
+      if (this.cache.get(key) === entry) this.cache.delete(key);
+    });
+    return value;
+  }
+}
+
 /** The signed-in GitHub user. */
 export async function whoami(run: Gh = gh): Promise<string> {
   return z.object({ login: z.string() }).parse(JSON.parse(await run(["api", "user"]))).login;
