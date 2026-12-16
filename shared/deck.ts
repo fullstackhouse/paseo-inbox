@@ -20,12 +20,18 @@ export interface QueueOptions {
   shown?: ReadonlySet<string>;
 }
 
-/** Needs a decision as the sidebar badge counts it, with put-off runs at the back and `hidden` left out. */
-export function decisionQueue(runs: readonly Run[], { snoozed = new Set(), hidden = new Set(), overrides = new Map() }: QueueOptions = {}): Run[] {
-  const waiting = groupRuns(runs)
-    .find((group) => group.state === "needs-decision")
-    ?.runs.filter((run) => !hidden.has(run.id) && (!run.workspaceId || !snoozed.has(run.workspaceId)));
-  return laterLast(waiting ?? [], (run) => isPutOff(run, overrides));
+/** Needs a decision as the sidebar badge counts it, oldest arrival first, `hidden` left out. */
+function waitingDecisions(runs: readonly Run[], { snoozed = new Set(), hidden = new Set() }: QueueOptions): Run[] {
+  return (
+    groupRuns(runs)
+      .find((group) => group.state === "needs-decision")
+      ?.runs.filter((run) => !hidden.has(run.id) && (!run.workspaceId || !snoozed.has(run.workspaceId))) ?? []
+  );
+}
+
+/** The deck's queue: the waiting decisions with put-off runs at the back. */
+export function decisionQueue(runs: readonly Run[], options: QueueOptions = {}): Run[] {
+  return laterLast(waitingDecisions(runs, options), (run) => isPutOff(run, options.overrides));
 }
 
 /**
@@ -81,7 +87,8 @@ export function splitTabs(runs: readonly Run[], options: QueueOptions = {}): Rec
   const groups = groupRuns(runs);
   const of = (states: readonly Run["state"][]) => groups.filter((group) => states.includes(group.state)).flatMap((group) => group.runs);
   return {
-    decide: decisionQueue(runs, options),
+    // Later is the cards' skip: the split view keeps a put-off row in its place, oldest first.
+    decide: waitingDecisions(runs, options),
     progress: of(["running", "queued"]),
     other: of(["manual", "no-checkout", "failed", "stale", "done"]),
   };

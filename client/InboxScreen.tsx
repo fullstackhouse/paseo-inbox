@@ -272,7 +272,7 @@ function InboxList({ theme, layout, navigation, host, onShowCards }: PluginScree
                 </Text>
               ) : null}
               {hostCount > 1 ? <HostTag theme={theme} label={labelOf(run.id)} /> : null}
-              <Text style={{ ...muted, fontSize: 12 }}>{ago(run.updatedAt)}</Text>
+              <Text style={{ ...muted, fontSize: 12 }}>{ago(run.createdAt ?? run.updatedAt)}</Text>
             </View>
             <Text style={{ color: theme.colors.foreground, fontSize: 15, fontWeight: "500", lineHeight: 20 }} numberOfLines={2}>
               {pr?.title ?? run.itemKey}

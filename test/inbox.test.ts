@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { caughtUpLine, cardBrief, clampQueueWidth, deckPosition, draftless, failureText, deckQueue, DelayedPosts, inReviewCount, isPutOff, mainAction, newCommits, otherVerdicts, postingText, putOffCount, releasedSwipe, splitTabs, stepCursor } from "../shared/deck";
+import { caughtUpLine, decisionQueue, cardBrief, clampQueueWidth, deckPosition, draftless, failureText, deckQueue, DelayedPosts, inReviewCount, isPutOff, mainAction, newCommits, otherVerdicts, postingText, putOffCount, releasedSwipe, splitTabs, stepCursor } from "../shared/deck";
 import { ReviewDraftSchema, type ReviewDraft } from "../shared/review";
 import { bulkPostable, chatFor, drafted, inboxSections, moveRun, ConfigSchema, DISMISSED, doneStatus, failureStatus, draftsReviews, explainedReason, globToRegExp, groupRuns, isMine, listedRuns, runsFor, whoseCounts, matchesQuery, mismatch, needsDecisionCount, opensReview, plan, prLink, renderPrompt, requeue, reviewPill, reviewRunFor, runId, runningDetail, setRun, startable, type Run } from "../shared/inbox";
 import { config, emptyState, later, NOW, pr } from "./fixtures";
@@ -714,11 +714,13 @@ describe("the cards and the split view", () => {
     expect(deckPosition([], second)).toBe(-1);
   });
 
-  it("keeps put-off decisions at the back of the list and the split view, in the order they were put off", () => {
+  it("keeps put-off decisions in arrival order in the list and the split view; only the deck sends them to the back", () => {
     const runs = [run("1", { putOffAt: later(50) }), run("2", { putOffAt: later(40) }), run("3"), run("4", { state: "queued" }), run("5", { state: "failed" }), run("6", { state: "skipped" })];
-    expect(ids(groupRuns(runs)[0]!.runs)).toEqual(["3", "2", "1"]);
-    const tabs = splitTabs(runs, { overrides: new Map([["3", true]]) });
-    expect(ids(tabs.decide)).toEqual(["2", "1", "3"]);
+    expect(ids(groupRuns(runs)[0]!.runs)).toEqual(["1", "2", "3"]);
+    const overrides = new Map([["3", true]]);
+    const tabs = splitTabs(runs, { overrides });
+    expect(ids(tabs.decide)).toEqual(["1", "2", "3"]);
+    expect(ids(decisionQueue(runs, { overrides }))).toEqual(["2", "1", "3"]);
     expect(ids(tabs.progress)).toEqual(["4"]);
     expect(ids(tabs.other)).toEqual(["5"]);
     expect(needsDecisionCount(runs, new Set())).toBe(3);
