@@ -1,7 +1,7 @@
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { useSettings } from "@getpaseo/plugin/client";
 import { useRpc } from "./rpc";
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { addCheckout, addPr, bulkPostable, chatFor, doneStatus, drafted, failureStatus, findCheckout, type DoneTone, groupRuns, inboxSections, isMine, isUnconfigured, listedRuns, matchesQuery, SETTLED_STATES, whoseCounts, type Whose, opensReview, parsePrRef, runNow, runningDetail, skipRun, type Run, type SectionId } from "../shared/inbox";
 import { inboxSettings } from "../shared/settings";
@@ -16,6 +16,8 @@ import { untag } from "../shared/hosts";
 import { InboxDeck } from "./InboxDeck";
 import { InboxSplit } from "./InboxSplit";
 import { usePostReview } from "./reviewCache";
+import { CategoryPicker, PickerInHeader } from "./CategoryPicker";
+import { categoryLabel } from "../shared/categories";
 
 export const INBOX_SCREEN = "inbox";
 
@@ -89,13 +91,26 @@ export function InboxScreen(props: PluginScreenProps) {
     if (layout.compact) setPhone((phoneView = next));
     else setWide((wideView = next === "cards" ? "split" : "list"));
   };
-  if (layout.compact && phone === "cards") return <InboxDeck theme={props.theme} layout={layout} navigation={props.navigation} hostId={props.host.id} onShowList={() => show("list")} />;
-  if (!layout.compact && wide === "split") return <InboxSplit {...props} onShowList={() => show("list")} />;
-  return <InboxList {...props} onShowCards={() => show("cards")} />;
+  // COMPAT(pluginHeaderActions): see `PickerInHeader`.
+  const { setHeaderActions } = props as { setHeaderActions?: (node: ReactNode | null) => void };
+  useEffect(() => {
+    if (!setHeaderActions) return;
+    setHeaderActions(<CategoryPicker inHeader />);
+    return () => setHeaderActions(null);
+  }, [setHeaderActions]);
+  const body =
+    layout.compact && phone === "cards" ? (
+      <InboxDeck theme={props.theme} layout={layout} navigation={props.navigation} hostId={props.host.id} onShowList={() => show("list")} />
+    ) : !layout.compact && wide === "split" ? (
+      <InboxSplit {...props} onShowList={() => show("list")} />
+    ) : (
+      <InboxList {...props} onShowCards={() => show("cards")} />
+    );
+  return <PickerInHeader.Provider value={setHeaderActions !== undefined}>{body}</PickerInHeader.Provider>;
 }
 
 function InboxList({ theme, layout, navigation, host, onShowCards }: PluginScreenProps & { onShowCards(): void }) {
-  const { view, error, polling, refresh, pollNow, hostCount, labelOf, shown: shownWorkspaces } = useAllInboxes(host.id);
+  const { view, error, polling, refresh, pollNow, hostCount, labelOf, shown: shownWorkspaces, category } = useAllInboxes(host.id);
   const rerun = useRpc(runNow);
   const dismiss = useRpc(skipRun);
   const add = useRpc(addPr);
@@ -323,6 +338,7 @@ function InboxList({ theme, layout, navigation, host, onShowCards }: PluginScree
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
         <Chip theme={theme} label={layout.compact ? "Cards" : "Split view"} accessibilityLabel={layout.compact ? "Show as cards" : "Show as split view"} onPress={onShowCards} />
         <Text style={{ ...muted, flex: 1 }}>{view?.lastPollAt ? `Polled ${agoText(view.lastPollAt)}` : "Not polled yet"}</Text>
+        <CategoryPicker />
         <Chip theme={theme} label={polling ? "Polling…" : "Poll now"} disabled={polling} onPress={() => void pollNow()} />
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -354,7 +370,7 @@ function InboxList({ theme, layout, navigation, host, onShowCards }: PluginScree
       {[error, actionError, ...(view?.errors ?? [])].filter(Boolean).map((message) => (
         <Text key={message} style={{ color: theme.colors.statusDanger, fontSize: 13 }}>{message}</Text>
       ))}
-      {view && !shown.length ? <Text style={muted}>{!query ? "Nothing to do." : parsePrRef(query) ? "No run for this PR yet. Review queues one." : "No run matches."}</Text> : null}
+      {view && !shown.length ? <Text style={muted}>{!query ? (category.filter === null ? "Nothing to do." : `Nothing to do in ${categoryLabel(category.filter, category.categories)}.`) : parsePrRef(query) ? "No run for this PR yet. Review queues one." : "No run matches."}</Text> : null}
       {shown.map((group) => (
         <View key={group.id} style={{ gap: 6 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 28 }}>

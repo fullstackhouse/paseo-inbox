@@ -2,6 +2,7 @@ import * as sdk from "@getpaseo/plugin/client";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { AnswerOrder, mergeIds, mergeViews, untag } from "../shared/hosts";
 import { listInbox, pollNow, type InboxView } from "../shared/inbox";
+import { useCategoryFilter } from "./categories";
 import { canReachHosts, onHost } from "./rpc";
 import { useInbox } from "./useInbox";
 import { observeWorkspaceIds, useShownWorkspaceIds, useSnoozedWorkspaceIds, useWorkingWorkspaceIds, type WorkspaceIds } from "./workspaces";
@@ -79,7 +80,8 @@ export const refreshAllRemotes = () => refreshRemotes();
 /**
  * Every online host's inbox in one view, refreshed every `everyMs`: the rendering host's (`selfId`) as `useInbox`
  * has it, other hosts' with tagged ids (`shared/hosts.ts`). `hostCount` counts the hosts with an inbox, `labelOf`
- * names a run's host, and the workspace id sets cover every host.
+ * names a run's host, and the workspace id sets cover every host. `view` holds only the runs in the picked project
+ * category (`useCategoryFilter`); `category` says which one.
  */
 export function useAllInboxes(selfId: string, everyMs = 15_000) {
   const local = useInbox(everyMs);
@@ -138,6 +140,9 @@ export function useAllInboxes(selfId: string, everyMs = 15_000) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [at, others, local.view, snoozed, shown, working, hosts, selfId]);
 
+  const category = useCategoryFilter();
+  const view = useMemo(() => category.narrow(merged.view), [category, merged.view]);
+
   const { refresh: refreshLocal, pollNow: pollLocal } = local;
   const refresh = async () => {
     await Promise.all([refreshLocal(), refreshRemotes()]);
@@ -145,5 +150,5 @@ export function useAllInboxes(selfId: string, everyMs = 15_000) {
   const pollAll = async () => {
     await Promise.all([pollLocal(), ...others.map((host) => fetchRemote(host.serverId, host.label, true))]);
   };
-  return { ...merged, error: local.error, polling: local.polling, refresh, pollNow: pollAll };
+  return { ...merged, view, category, error: local.error, polling: local.polling, refresh, pollNow: pollAll };
 }
