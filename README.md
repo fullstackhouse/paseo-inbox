@@ -104,7 +104,7 @@ The reviewer reads the PR through `inbox_pr`: description, diff, and other revie
 
 ## Notifications
 
-On a host with plugin notifications (FSH's Paseo build, fullstackhouse/paseo#46), a draft sends **Review draft ready**, and tapping it opens the review. Repeats for the same run are merged. Settings → Plugins → paseo-inbox → "Turn off notifications" mutes it. On other hosts, Paseo's "agent finished" notification opens the reviewer's chat, where the inbox adds a **Review draft ready → Open review** card.
+The Inbox sends no push notifications. A drafted review waits in the Inbox, counted on its sidebar row, and on the reviewer chat's composer pill.
 
 ## Writes to GitHub
 

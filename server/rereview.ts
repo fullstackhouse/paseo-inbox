@@ -40,7 +40,7 @@ export async function reanchorRun(inbox: Inbox, reviews: ReviewStore, runId: str
   const there = assertReplaceable(inbox, reviews, target, live.headSha);
   reviews.save(result.draft);
   const id = inbox.moved(runId, live.headSha);
-  // After the move, so the stopped agent's last turn finds no run of its own to fail or announce.
+  // After the move, so the stopped agent's last turn finds no run of its own to fail.
   if (there) inbox.retireReplaced(there, id);
   return { runId: id, moved: result.moved, drifted: result.drifted, unchanged: result.unchanged };
 }
