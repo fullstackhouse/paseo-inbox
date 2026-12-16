@@ -21,7 +21,7 @@ Asks already has a card deck on phones (Slack-style catch-up cards, swipe right 
 - **A card is a brief**: verdict and confidence, the reviewer's deciding reason, the summary's first lines, what to check (blockers first), and on a re-review what changed since your review.
 - **The big button always posts the drafted verdict**, as in Asks (decided, A1). Swipe right does the same. A stale draft, which GitHub posting refuses, gets **Open review** instead.
 - **Posting waits 6 seconds** with **Undo**, because a posted GitHub review can't be taken back. The deck moves on at once.
-- **Later** puts the draft off in the deck for good; the list keeps it at the back of Needs a decision.
+- **Later** puts the draft off in the deck for good; the list and the split view keep it in its arrival place with a *later* tag.
 - **Desktop** gets the Asks-style split view: the queue on the left, and on the right the full review screen with the card's brief as its header (decided, A2).
 
 Stored: `putOffAt` on the run (`inbox.put_off`), so Later holds on every device. Posting reuses `inbox.review_post`; the 6-second wait is the client's.

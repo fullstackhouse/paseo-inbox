@@ -634,13 +634,13 @@ export function laterLast(runs: readonly Run[], putOff: (run: Run) => boolean = 
   return [...runs.filter((run) => !putOff(run)).sort(byArrival), ...later];
 }
 
-/** Latest run per (item, rule), grouped by state in display order, in arrival order in each group so the list works FIFO. Put-off decisions go last. */
+/**
+ * Latest run per (item, rule), grouped by state in display order, in arrival order in each group so the list works FIFO.
+ * Later is the cards' skip, so the lists keep a put-off decision in its place; only the deck sends it to the back.
+ */
 export function groupRuns(runs: readonly Run[]): { state: RunState; runs: Run[] }[] {
   const latest = latestRuns(runs);
-  return STATE_ORDER.map((state) => {
-    const rows = [...latest.values()].filter((run) => run.state === state);
-    return { state, runs: state === "needs-decision" ? laterLast(rows) : rows.sort(byArrival) };
-  }).filter((group) => group.runs.length);
+  return STATE_ORDER.map((state) => ({ state, runs: [...latest.values()].filter((run) => run.state === state).sort(byArrival) })).filter((group) => group.runs.length);
 }
 
 /**
