@@ -41,8 +41,9 @@ export function useRunMoves(run: Run | undefined, view: InboxView | null, naviga
 
 /**
  * Drafted reviews one card at a time, for a phone, laid out like the Asks deck: ✕, *N to decide* and Undo on top,
- * the card (a brief of the review), and Later and the main button under it. The main button and swipe right post
- * the drafted verdict after 6 seconds with Undo; swipe left or Later puts the draft off on every device.
+ * the card (a brief of the review), and Later, Next and the main button under it. The main button and swipe right post
+ * the drafted verdict after 6 seconds with Undo; swipe left or Later puts the draft off on every device; Next only
+ * moves on, sending the card to the back of the deck here.
  */
 export function InboxDeck({ theme, layout, navigation, hostId, onShowList }: { theme: PluginTheme; layout: PluginScreenProps["layout"]; navigation: Navigation; hostId: string; onShowList(): void }) {
   const { view, error, snoozed, shown, working, hostCount, labelOf } = useAllInboxes(hostId);
@@ -53,7 +54,7 @@ export function InboxDeck({ theme, layout, navigation, hostId, onShowList }: { t
   // A card swipe would otherwise open the app's sidebar or side panel on a phone.
   useBlockPanelSwipes?.(true);
 
-  const options = { snoozed, shown, hidden: deck.hidden, overrides: deck.overrides, front: deck.front };
+  const options = { snoozed, shown, hidden: deck.hidden, overrides: deck.overrides, front: deck.front, skipped: deck.skipped };
   const queue = view ? deckQueue(view.runs, { ...options, showPutOff }) : [];
   const putOff = view ? putOffCount(view.runs, options) : 0;
   const inReview = view ? inReviewCount(view.runs, options) : 0;
@@ -92,6 +93,7 @@ export function InboxDeck({ theme, layout, navigation, hostId, onShowList }: { t
           revising={Boolean(top.workspaceId && working.has(top.workspaceId))}
           styles={styles}
           onLater={() => actions.later(top)}
+          onNext={() => actions.next(top)}
           onPost={(verdict, as) => {
             const number = view.items[top.itemKey]?.pr.number ?? 0;
             actions.postLater(top, number, verdict, as);
@@ -158,6 +160,7 @@ function DeckCard(props: {
   revising: boolean;
   styles: DeckStyles;
   onLater(): void;
+  onNext(): void;
   onPost(verdict: Verdict, as?: Verdict): void;
 }) {
   const { run, view, theme, styles, revising } = props;
@@ -303,17 +306,23 @@ function DeckCard(props: {
         </Animated.View>
       </View>
       <View style={styles.footer}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Later" onPress={later} style={[styles.bigButton, styles.laterButton]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Later" onPress={later} style={[styles.bigButton, styles.laterButton, styles.hug]}>
           <Text style={styles.laterText}>Later</Text>
         </Pressable>
+        {props.hasNext ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Next" onPress={props.onNext} style={[styles.bigButton, styles.laterButton, styles.nextButton]}>
+            <Icon name="ChevronRight" size={24} color={theme.colors.foreground} />
+          </Pressable>
+        ) : null}
         {main.kind === "none" ? null : (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={main.label}
             onPress={main.kind === "post" ? post : () => openReview()}
-            style={[styles.bigButton, main.kind === "post" ? styles.mainButton : styles.openButton, { flex: 2 }]}
+            style={[styles.bigButton, main.kind === "post" ? styles.mainButton : styles.openButton]}
           >
-            <Text style={main.kind === "post" ? styles.mainText : styles.laterText} numberOfLines={1}>
+            {/* Later and Next leave it the rest of the row; "Post request changes" shrinks a little on narrow phones. */}
+            <Text style={main.kind === "post" ? styles.mainText : styles.laterText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
               {main.label}
             </Text>
           </Pressable>
@@ -359,9 +368,11 @@ function deckStyles(theme: PluginTheme) {
     stampLeft: { right: 20, borderColor: colors.foregroundMuted },
     stampRight: { left: 20, borderColor: colors.accent },
     stampText: { color: colors.foreground, fontSize: 16, fontWeight: "700" as const },
-    footer: { flexDirection: "row" as const, gap: 12 },
+    footer: { flexDirection: "row" as const, gap: 10 },
     bigButton: { flex: 1, minHeight: 52, borderRadius: 14, alignItems: "center" as const, justifyContent: "center" as const, paddingHorizontal: 16 },
     laterButton: { backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.border },
+    hug: { flexGrow: 0, flexShrink: 0, flexBasis: "auto" as const, paddingHorizontal: 22 },
+    nextButton: { flexGrow: 0, flexShrink: 0, flexBasis: 52, width: 52, paddingHorizontal: 0 },
     laterText: { color: colors.foreground, fontSize: 16, fontWeight: "600" as const },
     mainButton: { backgroundColor: colors.accent },
     openButton: { backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.accent },

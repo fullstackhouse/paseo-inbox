@@ -30,13 +30,19 @@ export function decisionQueue(runs: readonly Run[], { snoozed = new Set(), hidde
 
 /**
  * The cards: Needs a decision, oldest arrival first, without put-off runs (unless `showPutOff`, for one
- * pass after "Show put-off drafts") or runs in review in a chat. `front` (a post that failed) comes first.
+ * pass after "Show put-off drafts") or runs in review in a chat. `skipped` (Next on this device, oldest
+ * first) go to the back in that order, so Next cycles through the deck. `front` (a post that failed) comes first.
  */
-export function deckQueue(runs: readonly Run[], options: QueueOptions & { showPutOff?: boolean; front?: string | null } = {}): Run[] {
-  const queue = deckDecisions(runs, options).filter((run) => options.showPutOff || !isPutOff(run, options.overrides));
+export function deckQueue(runs: readonly Run[], options: QueueOptions & { showPutOff?: boolean; front?: string | null; skipped?: readonly string[] } = {}): Run[] {
+  const dealt = deckDecisions(runs, options).filter((run) => options.showPutOff || !isPutOff(run, options.overrides));
+  const skipped = options.skipped ?? [];
+  const queue = [...dealt.filter((run) => !skipped.includes(run.id)), ...skipped.flatMap((id) => dealt.filter((run) => run.id === id))];
   const first = queue.find((run) => run.id === options.front);
   return first ? [first, ...queue.filter((run) => run !== first)] : queue;
 }
+
+/** Next: `runId` goes to the back of the cards on this device only, without putting it off. */
+export const skipCard = (skipped: readonly string[], runId: string) => [...skipped.filter((id) => id !== runId), runId];
 
 /** A decision whose PR has a chat in the sidebar: the list shows it under In review and the cards skip it. */
 const inReview = (run: Run, runs: readonly Run[], shown: ReadonlySet<string> | undefined) => shown !== undefined && chatFor(run, runs, shown) !== null;

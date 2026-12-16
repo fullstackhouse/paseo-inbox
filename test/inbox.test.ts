@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { caughtUpLine, cardBrief, clampQueueWidth, draftless, failureText, deckQueue, DelayedPosts, inReviewCount, isPutOff, mainAction, newCommits, otherVerdicts, postingText, putOffCount, releasedSwipe, splitTabs } from "../shared/deck";
+import { caughtUpLine, cardBrief, clampQueueWidth, draftless, failureText, deckQueue, DelayedPosts, inReviewCount, isPutOff, mainAction, newCommits, otherVerdicts, postingText, putOffCount, releasedSwipe, skipCard, splitTabs } from "../shared/deck";
 import { ReviewDraftSchema, type ReviewDraft } from "../shared/review";
 import { bulkPostable, chatFor, drafted, inboxSections, moveRun, ConfigSchema, DISMISSED, doneStatus, failureStatus, draftsReviews, explainedReason, globToRegExp, groupRuns, isMine, listedRuns, runsFor, whoseCounts, matchesQuery, mismatch, needsDecisionCount, opensReview, plan, prLink, renderPrompt, requeue, reviewPill, reviewRunFor, runId, runningDetail, setRun, startable, type Run } from "../shared/inbox";
 import { config, emptyState, later, NOW, pr } from "./fixtures";
@@ -694,6 +694,19 @@ describe("the cards and the split view", () => {
     expect(ids(deckQueue(runs, { overrides, front: "3" }))).toEqual(["3", "2"]);
     expect(isPutOff(runs[0]!, overrides)).toBe(true);
     expect(isPutOff(runs[2]!)).toBe(true);
+  });
+
+  it("sends a card Next moves to the back without putting it off, cycling in the order they were skipped", () => {
+    const runs = [run("1"), run("2"), run("3")];
+    let skipped = skipCard([], "1");
+    expect(ids(deckQueue(runs, { skipped }))).toEqual(["2", "3", "1"]);
+    skipped = skipCard(skipCard(skipped, "2"), "3");
+    expect(ids(deckQueue(runs, { skipped }))).toEqual(["1", "2", "3"]);
+    skipped = skipCard(skipped, "1");
+    expect(ids(deckQueue(runs, { skipped }))).toEqual(["2", "3", "1"]);
+    expect(ids(deckQueue([...runs, run("4")], { skipped }))).toEqual(["4", "2", "3", "1"]);
+    expect(ids(deckQueue(runs, { skipped, front: "1" }))).toEqual(["1", "2", "3"]);
+    expect(putOffCount(runs)).toBe(0);
   });
 
   it("keeps put-off decisions at the back of the list and the split view, in the order they were put off", () => {

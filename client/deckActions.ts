@@ -3,7 +3,7 @@ import { useHostScope, useRpc } from "./rpc";
 import { useToast } from "@getpaseo/plugin/client/ui";
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { usePostReview } from "./reviewCache";
-import { DelayedPosts, failureText, POST_DELAY_MS, postingText } from "../shared/deck";
+import { DelayedPosts, failureText, POST_DELAY_MS, postingText, skipCard } from "../shared/deck";
 import { listInbox, putOffRun, type Run } from "../shared/inbox";
 import { setReviewVerdict, type Verdict } from "../shared/review";
 import { loadAndPublish } from "./useInbox";
@@ -18,13 +18,15 @@ type ToastWithAction = {
   error(message: string): void;
 };
 
-/** The deck's last move, for the header's Undo: a Later brings the card back, a post still waiting is taken back. */
-type LastMove = { kind: "later"; run: Run } | { kind: "post"; runId: string; close?: () => void };
+/** The deck's last move, for the header's Undo: a Later or Next brings the card back, a post still waiting is taken back. */
+type LastMove = { kind: "later"; run: Run } | { kind: "next"; runId: string } | { kind: "post"; runId: string; close?: () => void };
 
 // Shared by the cards, the split view and a review opened from a card: one post queue per client.
 const posts = new DelayedPosts();
 /** Later and its Undo before the server shows them (`isPutOff` reads these first). */
 let overrides: ReadonlyMap<string, boolean> = new Map();
+/** Cards sent to the back with Next, oldest first; this device only, and gone when the app restarts. */
+let skipped: readonly string[] = [];
 /** A run whose post failed: back at the front of the deck. */
 let front: string | null = null;
 let lastMove: LastMove | null = null;
@@ -61,8 +63,8 @@ export function useDeckState(runs: readonly Run[] | undefined) {
     posts.settle((runId) => waiting.has(runId));
   }, [runs]);
   const hidden = posts.hidden();
-  const canUndo = lastMove?.kind === "later" || (lastMove?.kind === "post" && posts.isWaiting(lastMove.runId));
-  return { hidden, overrides, front, canUndo };
+  const canUndo = lastMove?.kind === "later" || lastMove?.kind === "next" || (lastMove?.kind === "post" && posts.isWaiting(lastMove.runId));
+  return { hidden, overrides, front, skipped, canUndo };
 }
 
 /** Post (after 6 seconds, with Undo), Later and Undo, as the cards, the split view and a review opened from a card do them. */
@@ -138,11 +140,19 @@ export function useDeckActions() {
     [putOff, refresh, toast],
   );
 
-  /** The header's Undo: the last Later, or a post still inside its wait. */
+  /** Next: the card goes to the back of the deck, on this device only, and stays a decision everywhere. */
+  const next = useCallback((run: Run) => {
+    skipped = skipCard(skipped, run.id);
+    lastMove = { kind: "next", runId: run.id };
+    changed();
+  }, []);
+
+  /** The header's Undo: the last Later or Next, or a post still inside its wait. */
   const undoLast = useCallback(() => {
     const move = lastMove;
     lastMove = null;
     if (move?.kind === "later") later(move.run, false);
+    else if (move?.kind === "next") skipped = skipped.filter((id) => id !== move.runId);
     else if (move?.kind === "post") {
       move.close?.();
       posts.undo(move.runId);
@@ -150,5 +160,5 @@ export function useDeckActions() {
     changed();
   }, [later]);
 
-  return useMemo(() => ({ postLater, later, undoPost, undoLast, refresh }), [postLater, later, undoPost, undoLast, refresh]);
+  return useMemo(() => ({ postLater, later, next, undoPost, undoLast, refresh }), [postLater, later, next, undoPost, undoLast, refresh]);
 }
