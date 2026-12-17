@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { categoryLabel, matchesCategory, narrowView, repoCategories, UNCATEGORIZED } from "../shared/categories";
+import { categoryLabel, githubRepos, matchesCategory, narrowView, repoCategories, UNCATEGORIZED } from "../shared/categories";
 import type { InboxView, Run } from "../shared/inbox";
 import { NOW, pr } from "./fixtures";
 
@@ -23,6 +23,18 @@ describe("repoCategories", () => {
 
   it("leaves out projects with no GitHub remote", () => {
     expect([...byRepo.keys()].sort()).toEqual(["acme/blog", "acme/shop"]);
+  });
+  it("files the repos a fork came from under the fork's categories", () => {
+    const withUpstreams = repoCategories([{ category: "work", remote: github("me/Shop") }, { category: "side", remote: github("upstream/shop") }], { "me/shop": ["upstream/shop", "Root/Shop"] });
+    expect(withUpstreams.get("me/shop")).toEqual(new Set(["work"]));
+    expect(withUpstreams.get("upstream/shop")).toEqual(new Set(["work", "side"]));
+    expect(withUpstreams.get("root/shop")).toEqual(new Set(["work"]));
+  });
+});
+
+describe("githubRepos", () => {
+  it("lists each GitHub repo once, lower-cased and sorted", () => {
+    expect(githubRepos([{ category: "work", remote: github("acme/shop") }, { category: "side", remote: github("Acme/Shop") }, { category: "work", remote: github("acme/blog") }, { category: "work", remote: { host: "gitlab.com", path: "acme/api" } }, { category: "work", remote: null }, { category: "work", remote: github("../user") }])).toEqual(["acme/blog", "acme/shop"]);
   });
 });
 

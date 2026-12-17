@@ -1,4 +1,4 @@
-import type { InboxView, Pr, Run } from "./inbox";
+import { GITHUB_REPO, type InboxView, type Pr, type Run } from "./inbox";
 
 /** Which runs the Inbox shows: every run (`null`), runs from repos in no category, or one category's id. */
 export type CategoryFilter = null | typeof UNCATEGORIZED | string;
@@ -15,20 +15,34 @@ export interface CategorizedProject {
   readonly remote: { readonly host: string; readonly path: string } | null;
 }
 
+/** The repos each GitHub repo was forked from, keyed by lower-cased `owner/repo`; a repo that is no fork is absent. */
+export type ForkUpstreams = Readonly<Record<string, readonly string[]>>;
+
 /**
  * The categories each GitHub repo is filed under, keyed by lower-cased `owner/repo`. A repo can be a project on
- * several hosts, or twice on one, each in its own category: a run passes any of them.
+ * several hosts, or twice on one, each in its own category: a run passes any of them. A project cloned from a fork
+ * also files the repos the fork came from (`upstreams`), since its PRs are often opened there.
  */
-export function repoCategories(projects: readonly CategorizedProject[]): ReadonlyMap<string, ReadonlySet<string>> {
+export function repoCategories(projects: readonly CategorizedProject[], upstreams: ForkUpstreams = {}): ReadonlyMap<string, ReadonlySet<string>> {
   const byRepo = new Map<string, Set<string>>();
+  const file = (repo: string, category: string) => {
+    const key = repo.toLowerCase();
+    const categories = byRepo.get(key) ?? new Set<string>();
+    categories.add(category);
+    byRepo.set(key, categories);
+  };
   for (const project of projects) {
     if (project.remote?.host !== "github.com") continue;
     const repo = project.remote.path.toLowerCase();
-    const categories = byRepo.get(repo) ?? new Set<string>();
-    categories.add(project.category);
-    byRepo.set(repo, categories);
+    file(repo, project.category);
+    for (const upstream of upstreams[repo] ?? []) file(upstream, project.category);
   }
   return byRepo;
+}
+
+/** The GitHub repos the projects' remotes name, lower-cased, sorted and without repeats. */
+export function githubRepos(projects: readonly CategorizedProject[]): string[] {
+  return [...new Set(projects.flatMap((project) => (project.remote?.host === "github.com" && GITHUB_REPO.test(project.remote.path) ? [project.remote.path.toLowerCase()] : [])))].sort();
 }
 
 /**

@@ -502,6 +502,53 @@ export class GithubMembership {
   }
 }
 
+const RepoSchema = z.object({ parent: z.object({ full_name: z.string() }).nullish(), source: z.object({ full_name: z.string() }).nullish() });
+const WEEK = 7 * 24 * 3_600_000;
+
+/**
+ * The repos a GitHub repo was forked from: its parent, and the network's root when that differs. Lower-cased, cached
+ * for a week, since a repo's fork parent never changes. Callers asking at once share one lookup; a failed lookup is
+ * dropped, so it is asked again next time.
+ */
+export class ForkLookup {
+  private readonly cache = new Map<string, { at: number; value: Promise<string[]> }>();
+  constructor(private readonly run: Gh = gh) {}
+
+  of(repo: string): Promise<string[]> {
+    const key = repo.toLowerCase();
+    const hit = this.cache.get(key);
+    if (hit && Date.now() - hit.at < WEEK) return hit.value;
+    const value = this.run(["api", `repos/${key}`]).then((out) => {
+      const { parent, source } = RepoSchema.parse(JSON.parse(out));
+      return [...new Set([parent?.full_name, source?.full_name].flatMap((name) => (name ? [name.toLowerCase()] : [])))];
+    });
+    const entry = { at: Date.now(), value };
+    this.cache.set(key, entry);
+    value.catch(() => {
+      if (this.cache.get(key) === entry) this.cache.delete(key);
+    });
+    return value;
+  }
+
+  /** The forks among `repos`, keyed by lower-cased repo, and the repos whose lookup failed, to be asked again later. */
+  async many(repos: readonly string[]): Promise<{ upstreams: Record<string, string[]>; failed: string[] }> {
+    const upstreams: Record<string, string[]> = {};
+    const failed: string[] = [];
+    await Promise.all(
+      repos.map(async (repo) => {
+        const key = repo.toLowerCase();
+        try {
+          const found = await this.of(key);
+          if (found.length > 0) upstreams[key] = found;
+        } catch {
+          failed.push(key);
+        }
+      }),
+    );
+    return { upstreams, failed: failed.sort() };
+  }
+}
+
 /** The signed-in GitHub user. */
 export async function whoami(run: Gh = gh): Promise<string> {
   return z.object({ login: z.string() }).parse(JSON.parse(await run(["api", "user"]))).login;

@@ -1,7 +1,9 @@
 import * as hostClient from "@getpaseo/plugin/client";
-import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { type CategorizedProject, type Category, type CategoryFilter, matchesCategory, narrowView, repoCategories, UNCATEGORIZED } from "../shared/categories";
-import type { InboxView, Pr, Run } from "../shared/inbox";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { type CategorizedProject, type Category, type CategoryFilter, type ForkUpstreams, githubRepos, matchesCategory, narrowView, repoCategories, UNCATEGORIZED } from "../shared/categories";
+import { forkUpstreams, type InboxView, type Pr, type Run } from "../shared/inbox";
+import { ForkUpstreamsCache, RETRY_FAILED_AFTER } from "./forkUpstreams";
+import { useRpc } from "./rpc";
 
 /**
  * COMPAT(projectCategories): FSH apps from fullstackhouse/paseo#320 export the sidebar's project categories
@@ -85,20 +87,55 @@ function projectOf(group: Group): CategorizedProject {
   return { category, remote: host && path ? { host, path } : null };
 }
 
+const NO_UPSTREAMS: ForkUpstreams = {};
+const forkAnswers = new ForkUpstreamsCache();
+
+/**
+ * What the projects' GitHub repos were forked from, asked of the Inbox server once the user has categories. Until it
+ * answers, or if it can't, upstream PRs show under every run only. Repos whose lookup failed are asked again after
+ * `RETRY_FAILED_AFTER`.
+ */
+function useForkUpstreams(projects: readonly CategorizedProject[], wanted: boolean): ForkUpstreams {
+  const ask = useRpc(forkUpstreams);
+  const repos = useMemo(() => githubRepos(projects).join("\n"), [projects]);
+  const [upstreams, setUpstreams] = useState<ForkUpstreams>(NO_UPSTREAMS);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!wanted || !repos) return;
+    let live = true;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    forkAnswers.get(repos.split("\n"), (list) => ask({ repos: list })).then(
+      (answer) => {
+        if (!live) return;
+        setUpstreams(answer.upstreams);
+        if (answer.failed.length > 0) retry = setTimeout(() => setAttempt((n) => n + 1), RETRY_FAILED_AFTER);
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+      if (retry !== undefined) clearTimeout(retry);
+    };
+  }, [ask, repos, wanted, attempt]);
+  return upstreams;
+}
+
 function useCategories(): CategoryFilterState {
   const { categories, selection } = hooks!.categories();
   useEffect(() => followSidebar(selection), [selection]);
   const groups = hooks!.projects(PROJECTS_BY_CATEGORY_AND_REMOTE);
+  const projects = useMemo(() => groups.map(projectOf), [groups]);
+  const upstreams = useForkUpstreams(projects, categories.length > 0);
   const chosen = useSyncExternalStore(subscribe, categoryFilterNow);
   return useMemo(() => {
     const filter =
       chosen === null || categories.length === 0 ? null : chosen === UNCATEGORIZED || categories.some((category) => category.id === chosen) ? chosen : null;
     if (filter === null) return { categories, filter, passes: everyRun, narrow: (view) => view };
-    const byRepo = repoCategories(groups.map(projectOf));
+    const byRepo = repoCategories(projects, upstreams);
     const passes = (pr: Pr | undefined) => matchesCategory(filter, pr, byRepo);
     const narrow = (view: InboxView | null) => view && narrowView(view, (run: Run) => passes(view.items[run.itemKey]?.pr));
     return { categories, filter, passes, narrow };
-  }, [categories, groups, chosen]);
+  }, [categories, projects, upstreams, chosen]);
 }
 
 /** The Inbox category filter, for the screen and the sidebar count. Hosts without the category hooks get none: every run, no picker. */
