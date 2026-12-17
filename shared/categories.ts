@@ -1,4 +1,4 @@
-import type { InboxView, Pr, Run } from "./inbox";
+import { GITHUB_REPO, type InboxView, type Pr, type Run } from "./inbox";
 
 /** Which runs the Inbox shows: every run (`null`), runs from repos in no category, or one category's id. */
 export type CategoryFilter = null | typeof UNCATEGORIZED | string;
@@ -42,7 +42,7 @@ export function repoCategories(projects: readonly CategorizedProject[], upstream
 
 /** The GitHub repos the projects' remotes name, lower-cased, sorted and without repeats. */
 export function githubRepos(projects: readonly CategorizedProject[]): string[] {
-  return [...new Set(projects.flatMap((project) => (project.remote?.host === "github.com" ? [project.remote.path.toLowerCase()] : [])))].sort();
+  return [...new Set(projects.flatMap((project) => (project.remote?.host === "github.com" && GITHUB_REPO.test(project.remote.path) ? [project.remote.path.toLowerCase()] : [])))].sort();
 }
 
 /**

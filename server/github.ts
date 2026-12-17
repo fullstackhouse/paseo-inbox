@@ -529,6 +529,24 @@ export class ForkLookup {
     });
     return value;
   }
+
+  /** The forks among `repos`, keyed by lower-cased repo, and the repos whose lookup failed, to be asked again later. */
+  async many(repos: readonly string[]): Promise<{ upstreams: Record<string, string[]>; failed: string[] }> {
+    const upstreams: Record<string, string[]> = {};
+    const failed: string[] = [];
+    await Promise.all(
+      repos.map(async (repo) => {
+        const key = repo.toLowerCase();
+        try {
+          const found = await this.of(key);
+          if (found.length > 0) upstreams[key] = found;
+        } catch {
+          failed.push(key);
+        }
+      }),
+    );
+    return { upstreams, failed: failed.sort() };
+  }
 }
 
 /** The signed-in GitHub user. */

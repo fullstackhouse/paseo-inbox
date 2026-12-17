@@ -591,10 +591,13 @@ export const findCheckout = defineRpc({ name: "inbox.checkout_find", input: z.ob
  * The category filter files an upstream's PRs under the fork's category. A repo that is no fork, or that GitHub
  * couldn't tell about, is absent.
  */
+/** A GitHub `owner/repo` name, safe to put in a `gh api repos/…` path: owners have no dots, and no repo is `.` or `..`. */
+export const GITHUB_REPO = /^[\w-]+\/(?!\.\.?$)[\w.-]+$/;
 export const forkUpstreams = defineRpc({
   name: "inbox.fork_upstreams",
-  input: z.object({ repos: z.array(z.string()).max(500) }),
-  output: z.object({ upstreams: z.record(z.string(), z.array(z.string())) }),
+  input: z.object({ repos: z.array(z.string().regex(GITHUB_REPO)).max(500) }),
+  // `failed`: repos whose lookup failed this time (gh offline, rate-limited, signed out); the client asks again later.
+  output: z.object({ upstreams: z.record(z.string(), z.array(z.string())), failed: z.array(z.string()).optional() }),
 });
 /** Adds `repo → path` to the legacy inbox.json. With settings in use, the client saves settings itself (servers can't write them). */
 export const addCheckout = defineRpc({ name: "inbox.checkout_add", input: z.object({ repo: z.string(), path: z.string() }), output: z.object({ ok: z.literal(true) }) });

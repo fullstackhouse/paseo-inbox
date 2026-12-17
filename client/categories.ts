@@ -2,6 +2,7 @@ import * as hostClient from "@getpaseo/plugin/client";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { type CategorizedProject, type Category, type CategoryFilter, type ForkUpstreams, githubRepos, matchesCategory, narrowView, repoCategories, UNCATEGORIZED } from "../shared/categories";
 import { forkUpstreams, type InboxView, type Pr, type Run } from "../shared/inbox";
+import { ForkUpstreamsCache, RETRY_FAILED_AFTER } from "./forkUpstreams";
 import { useRpc } from "./rpc";
 
 /**
@@ -87,36 +88,35 @@ function projectOf(group: Group): CategorizedProject {
 }
 
 const NO_UPSTREAMS: ForkUpstreams = {};
-// One question per set of repos for the whole page: the list, the sidebar count and the split view all ask. A failed
-// question is dropped, so the next look asks again.
-const asked = new Map<string, Promise<ForkUpstreams>>();
+const forkAnswers = new ForkUpstreamsCache();
 
 /**
  * What the projects' GitHub repos were forked from, asked of the Inbox server once the user has categories. Until it
- * answers, or if it can't, upstream PRs show under every run only.
+ * answers, or if it can't, upstream PRs show under every run only. Repos whose lookup failed are asked again after
+ * `RETRY_FAILED_AFTER`.
  */
 function useForkUpstreams(projects: readonly CategorizedProject[], wanted: boolean): ForkUpstreams {
   const ask = useRpc(forkUpstreams);
   const repos = useMemo(() => githubRepos(projects).join("\n"), [projects]);
   const [upstreams, setUpstreams] = useState<ForkUpstreams>(NO_UPSTREAMS);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!wanted || !repos) return;
-    let pending = asked.get(repos);
-    if (!pending) {
-      const question = ask({ repos: repos.split("\n") }).then((answer) => answer.upstreams);
-      asked.set(repos, question);
-      question.catch(() => asked.delete(repos));
-      pending = question;
-    }
     let live = true;
-    pending.then(
-      (answer) => live && setUpstreams(answer),
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    forkAnswers.get(repos.split("\n"), (list) => ask({ repos: list })).then(
+      (answer) => {
+        if (!live) return;
+        setUpstreams(answer.upstreams);
+        if (answer.failed.length > 0) retry = setTimeout(() => setAttempt((n) => n + 1), RETRY_FAILED_AFTER);
+      },
       () => {},
     );
     return () => {
       live = false;
+      if (retry !== undefined) clearTimeout(retry);
     };
-  }, [ask, repos, wanted]);
+  }, [ask, repos, wanted, attempt]);
   return upstreams;
 }
 

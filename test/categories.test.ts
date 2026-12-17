@@ -34,7 +34,7 @@ describe("repoCategories", () => {
 
 describe("githubRepos", () => {
   it("lists each GitHub repo once, lower-cased and sorted", () => {
-    expect(githubRepos([{ category: "work", remote: github("acme/shop") }, { category: "side", remote: github("Acme/Shop") }, { category: "work", remote: github("acme/blog") }, { category: "work", remote: { host: "gitlab.com", path: "acme/api" } }, { category: "work", remote: null }])).toEqual(["acme/blog", "acme/shop"]);
+    expect(githubRepos([{ category: "work", remote: github("acme/shop") }, { category: "side", remote: github("Acme/Shop") }, { category: "work", remote: github("acme/blog") }, { category: "work", remote: { host: "gitlab.com", path: "acme/api" } }, { category: "work", remote: null }, { category: "work", remote: github("../user") }])).toEqual(["acme/blog", "acme/shop"]);
   });
 });
 

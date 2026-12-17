@@ -577,4 +577,13 @@ describe("ForkLookup", () => {
     await expect(forks.of("me/shop")).rejects.toThrow("offline");
     expect(await forks.of("me/shop")).toEqual(["acme/shop"]);
   });
+
+  it("answers for many repos: forks by repo, no-forks left out, failures listed", async () => {
+    const run = vi.fn(async (args: string[]) => {
+      if (args[1] === "repos/me/shop") return JSON.stringify({ parent: { full_name: "Acme/Shop" } });
+      if (args[1] === "repos/me/blog") throw new Error("rate limited");
+      return JSON.stringify({ parent: null });
+    });
+    expect(await new ForkLookup(run).many(["Me/Shop", "me/blog", "acme/api"])).toEqual({ upstreams: { "me/shop": ["acme/shop"] }, failed: ["me/blog"] });
+  });
 });

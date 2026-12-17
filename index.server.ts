@@ -586,8 +586,7 @@ export default function contribute(server: PluginServerContext) {
   });
   server.handle(forkUpstreams, async ({ repos }, { paseo: api }) => {
     capture(api);
-    const found = await Promise.all(repos.map(async (repo) => [repo.toLowerCase(), await forks.of(repo).catch(() => [])] as const));
-    return { upstreams: Object.fromEntries(found.filter(([, upstreams]) => upstreams.length > 0)) };
+    return forks.many(repos);
   });
   server.handle(addCheckout, async ({ repo, path }, { paseo: api }) => {
     capture(api);
