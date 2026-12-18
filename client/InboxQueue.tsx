@@ -3,8 +3,8 @@ import { useSettings } from "@getpaseo/plugin/client";
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView as HorizontalScroll, Text, TextInput, View, type ViewStyle } from "react-native";
-import { bulkPostNote, failureText, firstMatchTab, followRun, isPutOff, newCommits, queueNotice, queueTabs, runPill, shownTabs, tabOf, WHOSE_LABELS, type BulkFailure, type PillTone, type QueueTab } from "../shared/deck";
-import { addPr, bulkPostable, chatFor, drafted, isMine, isUnconfigured, listedRuns, matchesQuery, whoseCounts, type InboxView, type Run, type Whose } from "../shared/inbox";
+import { bulkPostNote, failureText, firstMatchTab, followRun, followTarget, isPutOff, newCommits, queueNotice, queueTabs, renderedRows, rowVerdict, ROWS_PAGE, runPill, shownTabs, whoseTabCounts, WHOSE_LABELS, type BulkFailure, type PillTone, type QueueTab } from "../shared/deck";
+import { addPr, bulkPostable, chatFor, isMine, isUnconfigured, listedRuns, matchesQuery, type InboxView, type Run, type Whose } from "../shared/inbox";
 import { prRefLabel } from "../shared/pane";
 import { queueBlockers, queueReviewers } from "../shared/prFacts";
 import { inboxSettings } from "../shared/settings";
@@ -20,19 +20,31 @@ import { usePostReview } from "./reviewCache";
 import { useRpc } from "./rpc";
 import { ago, agoText, HostTag, Pill } from "./ui";
 
+/** How long typing waits before the search filters the tabs, switches tab and moves the selection. */
+const SEARCH_DEBOUNCE_MS = 200;
+
+/** The pane that shows the queue's runs: how it shows a run the queue followed. */
+export interface QueuePane {
+  onFollow(run: Run): void;
+}
+
 /**
  * The Inbox queue's state, for the split view's column and the phone list: every host's runs in the tabs,
  * the search (which covers every tab and host and ignores the filter and the project category), the
- * Everyone / To review / Mine filter, and Select mode's bulk post.
+ * Everyone / To review / Mine filter, and Select mode's bulk post. After Run now, Rerun or Review it goes to
+ * the run they started, and `pane` shows it.
  */
-export function useInboxQueue(hostId: string, initialTab: QueueTab = "decide", onFollow?: (run: Run) => void) {
+
+export function useInboxQueue(hostId: string, initialTab: QueueTab = "decide", pane?: QueuePane) {
   const inbox = useAllInboxes(hostId);
-  const { view: inCategory, everyRun: view, snoozed, shown, category, refresh } = inbox;
+  const { everyRun: view, snoozed, shown, category, refresh } = inbox;
   const deck = useDeckState(view?.runs);
   const settings = useSettings(inboxSettings);
   const add = useRpc(addPr);
   const post = usePostReview();
-  const [query, setQuery] = useState("");
+  const [query, setQueryText] = useState("");
+  // The query the tabs use: typing settles for a moment first, so a keystroke doesn't switch the row and load a review.
+  const [search, setSearch] = useState("");
   const [whose, setWhose] = useState<Whose>("all");
   const [tab, setTab] = useState<QueueTab>(initialTab);
   const [adding, setAdding] = useState(false);
@@ -43,10 +55,26 @@ export function useInboxQueue(hostId: string, initialTab: QueueTab = "decide", o
   const [bulkNote, setBulkNote] = useState<string | null>(null);
   // After Run now, Rerun or Review: the PR (and rule) whose newest run the queue goes to once the list shows it.
   const [followed, setFollowed] = useState<{ itemKey: string; rule?: string } | null>(null);
-  const onFollowRef = useRef(onFollow);
-  onFollowRef.current = onFollow;
+  const paneRef = useRef(pane);
+  paneRef.current = pane;
+  // The tab the next search opens instead of its first match: a followed run's.
+  const searchTab = useRef<QueueTab | null>(null);
 
-  const search = query.trim();
+  useEffect(() => {
+    const next = query.trim();
+    if (!next) return setSearch("");
+    const timer = setTimeout(() => setSearch(next), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [query]);
+  const setQuery = (text: string) => {
+    setQueryText(text);
+    setActionError(null);
+  };
+  /** Sets the query and searches it at once. */
+  const searchNow = (text: string) => {
+    setQuery(text);
+    setSearch(text.trim());
+  };
   const options = useMemo(() => ({ snoozed, hidden: deck.hidden, overrides: deck.overrides }), [snoozed, deck.hidden, deck.overrides]);
   const tabs = useMemo(() => {
     if (!view) return queueTabs([]);
@@ -61,24 +89,42 @@ export function useInboxQueue(hostId: string, initialTab: QueueTab = "decide", o
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;
   useEffect(() => {
-    if (search) setTab(firstMatchTab(tabsRef.current));
+    if (!search) return;
+    setTab(searchTab.current ?? firstMatchTab(tabsRef.current));
+    searchTab.current = null;
   }, [search]);
   const rows = tabs[tab];
   useEffect(() => {
     if (!followed || !view) return;
     const run = followRun(view.runs, followed.itemKey, followed.rule);
     setFollowed(null);
-    if (!run) return;
-    setTab(tabOf(run));
-    onFollowRef.current?.(run);
+    // The list didn't bring the run (it failed, or is behind): In progress is where a started run goes.
+    if (!run) return setTab("progress");
+    // A run the filter, the category or the search would hide gets a search for its PR, which shows it.
+    const target = followTarget(run, tabsRef.current);
+    if (target.query !== null && target.query !== search) {
+      searchTab.current = target.tab;
+      searchNow(target.query);
+    }
+    setTab(target.tab);
+    paneRef.current?.onFollow(run);
+    // `search` is read as it is when the list lands.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [followed, view]);
-  /** Go to the PR's newest run (of `rule`) once the list has it: call after the action's refresh. */
+  /**
+   * Go to the PR's newest run (of `rule`) once the list has it: call after the action's refresh.
+   */
   const follow = (itemKey: string, rule?: string) => setFollowed({ itemKey, rule });
-  const counts = useMemo(() => (inCategory?.me ? whoseCounts(inCategory) : null), [inCategory]);
+  // The filter's numbers count To decide and In progress as its tabs would show them.
+  const counts = useMemo(() => (view?.me ? whoseTabCounts(view, category.passes, options) : null), [view, category, options]);
+  // Posts waiting out their Undo, or on their way, that the search matches: in no tab, but not to review again.
+  const postingMatches = useMemo(() => (view && search ? view.runs.filter((run) => deck.hidden.has(run.id) && matchesQuery(run, view.items[run.itemKey]?.pr, search)).length : 0), [view, search, deck.hidden]);
+  // Decisions whose PR has a chat in the sidebar; only To decide marks them.
+  const inReview = useMemo(() => new Set(view && tab === "decide" ? rows.filter((run) => chatFor(run, view.runs, shown) !== null).map((run) => run.id) : []), [view, tab, rows, shown]);
   const hiddenByFilter = useMemo(() => Boolean(view && whose !== "all" && queueTabs(listedRuns("all", view, "", category.passes), options).decide.length), [view, whose, category, options]);
   // Settings win once they hold rules; a legacy inbox.json shows up as review rules in the view.
   const unconfigured = settings.status === "ready" && isUnconfigured(settings.values) && !view?.reviewRules?.length && !view?.runs.length;
-  const notice = view ? queueNotice({ tab, rows: rows.length, query: search, matches, whose, hiddenByFilter, unconfigured }) : null;
+  const notice = view ? queueNotice({ tab, rows: rows.length, query: search, matches, posting: postingMatches, whose, hiddenByFilter, unconfigured }) : null;
 
   // Select mode: drafts in To decide (as the filter shows them) with no chat about their PR in the sidebar.
   const candidates = useMemo(() => (view ? tabs.decide.filter((run) => bulkPostable(run, view.runs, shown)) : []), [view, tabs, shown]);
@@ -140,7 +186,7 @@ export function useInboxQueue(hostId: string, initialTab: QueueTab = "decide", o
     setActionError(null);
     try {
       const { itemKey } = await add({ ref: search });
-      setQuery("");
+      searchNow("");
       await refresh();
       follow(itemKey);
     } catch (caught) {
@@ -156,6 +202,11 @@ export function useInboxQueue(hostId: string, initialTab: QueueTab = "decide", o
     deck,
     query,
     setQuery,
+    /** Enter in the search field: searches what is typed now, and reviews a pasted link the tabs already searched with no run. */
+    submitSearch: () => {
+      if (query.trim() !== search) return setSearch(query.trim());
+      if (notice?.kind === "link") void reviewLink();
+    },
     search,
     whose,
     setWhose,
@@ -170,7 +221,9 @@ export function useInboxQueue(hostId: string, initialTab: QueueTab = "decide", o
     adding,
     reviewLink,
     follow,
+    inReview,
     actionError,
+    dismissActionError: () => setActionError(null),
     selecting,
     startSelecting,
     stopSelecting,
@@ -217,7 +270,11 @@ export function InboxQueue({
 }) {
   const styles = useMemo(() => queueStyles(theme), [theme]);
   const { view } = q;
-  const errors = [q.error, q.actionError, ...(view?.errors ?? [])].filter((message): message is string => Boolean(message));
+  const errors = [q.error, ...(view?.errors ?? [])].filter((message): message is string => Boolean(message));
+  // A long tab (History) renders a page at a time; the selected row always renders.
+  const [limit, setLimit] = useState(ROWS_PAGE);
+  useEffect(() => setLimit(ROWS_PAGE), [q.tab, q.search]);
+  const rendered = renderedRows(q.rows.length, limit, q.rows.findIndex((run) => run.id === selectedId));
   const filterItems: MenuEntry[] = (["all", "review", "mine"] as const).map((whose) => ({
     id: `whose-${whose}`,
     label: q.counts ? `${WHOSE_LABELS[whose]} · ${q.counts[whose]}` : WHOSE_LABELS[whose],
@@ -256,16 +313,25 @@ export function InboxQueue({
           {q.counts ? <ActionMenu items={filterItems} icon="Funnel" label={q.whose === "all" ? undefined : WHOSE_LABELS[q.whose]} accessibilityLabel={`Show: ${WHOSE_LABELS[q.whose]}`} theme={theme} /> : null}
           <ActionMenu items={moreItems} icon="Ellipsis" accessibilityLabel="More" theme={theme} />
         </View>
-        <SearchField q={q} theme={theme} styles={styles} onSubmitLink={() => void reviewLink()} />
+        <SearchField q={q} theme={theme} styles={styles} />
         <TabRow q={q} theme={theme} styles={styles} />
       </View>
-      {errors.map((message) => (
-        <View key={message} style={[styles.banner, styles.bannerDanger]}>
+      {errors.map((message, index) => (
+        <View key={`poll-${index}`} style={[styles.banner, styles.bannerDanger]}>
           <Icon name="CircleAlert" size={15} color={theme.colors.statusDanger} />
           <Text style={[styles.bannerText, { color: theme.colors.statusDanger }]}>{message}</Text>
           <SmallButton theme={theme} label={q.polling ? "Polling…" : "Poll now"} disabled={q.polling} onPress={() => void q.pollNow()} />
         </View>
       ))}
+      {q.actionError ? (
+        <View style={[styles.banner, styles.bannerDanger]}>
+          <Icon name="CircleAlert" size={15} color={theme.colors.statusDanger} />
+          <Text style={[styles.bannerText, { color: theme.colors.statusDanger }]}>{q.actionError}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={8} onPress={q.dismissActionError}>
+            <Icon name="X" size={15} color={theme.colors.foregroundMuted} />
+          </Pressable>
+        </View>
+      ) : null}
       {q.bulkNote ? (
         <View style={[styles.banner, styles.bannerWarn]}>
           <Icon name="TriangleAlert" size={15} color={theme.colors.statusWarning} />
@@ -276,7 +342,13 @@ export function InboxQueue({
         </View>
       ) : null}
       <ScrollView style={{ flex: 1 }}>
-        {notice ? (
+        {!view ? (
+          errors.length ? null : (
+            <View style={styles.none}>
+              <ActivityIndicator color={theme.colors.foregroundMuted} accessibilityLabel="Loading the Inbox" />
+            </View>
+          )
+        ) : notice ? (
           compact && deciding && notice.kind === "plain" ? (
             <View style={styles.none}>
               <Icon name="CircleCheck" size={30} color={theme.colors.statusSuccess} />
@@ -292,7 +364,7 @@ export function InboxQueue({
             </View>
           )
         ) : (
-          q.rows.map((run) => (
+          q.rows.slice(0, rendered).map((run) => (
             <QueueRow
               key={run.id}
               run={run}
@@ -303,13 +375,18 @@ export function InboxQueue({
               styles={styles}
               selected={run.id === selectedId}
               putOff={isPutOff(run, q.deck.overrides)}
-              inReview={chatFor(run, view!.runs, q.shown) !== null}
+              inReview={q.inReview.has(run.id)}
               revealPass={run.id === selectedId ? (revealPass ?? 0) : 0}
               pick={q.selecting && deciding && q.candidates.includes(run) ? { checked: q.picked.has(run.id), disabled: q.posting !== null, onToggle: () => q.togglePick(run.id) } : null}
               onPress={() => onOpen(run)}
             />
           ))
         )}
+        {view && !notice && rendered < q.rows.length ? (
+          <View style={styles.more}>
+            <TextLink theme={theme} label={`Show ${Math.min(ROWS_PAGE, q.rows.length - rendered)} more of ${q.rows.length - rendered}`} onPress={() => setLimit(rendered + ROWS_PAGE)} />
+          </View>
+        ) : null}
       </ScrollView>
       {q.selecting ? (
         <View style={styles.foot}>
@@ -329,7 +406,7 @@ export function InboxQueue({
 }
 
 /** "Search, or paste a PR link to review it": Enter on a link with no run queues its review; Esc or × clears it. */
-function SearchField({ q, theme, styles, onSubmitLink }: { q: InboxQueueState; theme: PluginTheme; styles: QueueStyles; onSubmitLink(): void }) {
+function SearchField({ q, theme, styles }: { q: InboxQueueState; theme: PluginTheme; styles: QueueStyles }) {
   return (
     <View style={styles.search}>
       <Icon name="Search" size={15} color={theme.colors.foregroundMuted} />
@@ -340,7 +417,7 @@ function SearchField({ q, theme, styles, onSubmitLink }: { q: InboxQueueState; t
         placeholderTextColor={theme.colors.foregroundMuted}
         autoCapitalize="none"
         autoCorrect={false}
-        onSubmitEditing={() => q.notice?.kind === "link" && onSubmitLink()}
+        onSubmitEditing={q.submitSearch}
         onKeyPress={(event) => event.nativeEvent.key === "Escape" && q.setQuery("")}
         style={styles.searchInput}
       />
@@ -448,8 +525,7 @@ function QueueRow(props: {
     if (props.revealPass) reveal(ref.current);
   }, [props.revealPass, reveal]);
   const pr = view.items[run.itemKey]?.pr;
-  const verdict = view.postable?.[run.id];
-  const confidence = drafted(run)?.confidence ?? NaN;
+  const verdict = rowVerdict(run, view.postable?.[run.id]);
   const reviewers = useMemo(() => (pr ? queueReviewers(pr) : []), [pr]);
   const blockers = pr ? queueBlockers(pr, reviewers, view.me) : [];
   const settled = tab === "history" || tab === "dismissed";
@@ -482,7 +558,7 @@ function QueueRow(props: {
           {pr?.title ?? run.itemKey}
         </Text>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          {verdict && Number.isFinite(confidence) && !settled ? <VerdictPill theme={theme} verdict={verdict} confidence={confidence} /> : <RunPill theme={theme} run={run} reviewRules={view.reviewRules} />}
+          {verdict && !settled ? <VerdictPill theme={theme} verdict={verdict.verdict} confidence={verdict.confidence} /> : <RunPill theme={theme} run={run} reviewRules={view.reviewRules} />}
           {settled ? <Text style={styles.muted}>{agoText(run.updatedAt)}</Text> : null}
           {props.inReview && run.state === "needs-decision" ? <Pill theme={theme} color={theme.colors.accent} outlined>in review</Pill> : null}
           {props.putOff && run.state === "needs-decision" ? <Pill theme={theme} color={theme.colors.foregroundMuted} outlined>later</Pill> : null}
@@ -561,6 +637,7 @@ function queueStyles(theme: PluginTheme) {
     notice: { padding: 16, gap: 10, alignItems: "flex-start" as const },
     noticeText: { color: colors.foregroundMuted, fontSize: 13, lineHeight: 18 },
     none: { alignItems: "center" as const, gap: 10, paddingVertical: 48, paddingHorizontal: 24 },
+    more: { alignItems: "center" as const, paddingVertical: 14 },
     noneTitle: { color: colors.foreground, fontSize: 18, fontWeight: "700" as const },
     row: { flexDirection: "row" as const, alignItems: "flex-start" as const, gap: 10, paddingHorizontal: 14, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: colors.border, borderLeftWidth: 2, borderLeftColor: "transparent" },
     rowSelected: { backgroundColor: colors.surface2, borderLeftColor: colors.accent },

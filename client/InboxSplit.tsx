@@ -2,7 +2,7 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { Icon, Modal } from "@getpaseo/plugin/client/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { PanResponder, Text, View, type ViewStyle } from "react-native";
+import { ActivityIndicator, PanResponder, Text, View, type ViewStyle } from "react-native";
 import { clampQueueWidth } from "../shared/deck";
 import { opensReview, type Run } from "../shared/inbox";
 import { untag } from "../shared/hosts";
@@ -36,7 +36,7 @@ const SHORTCUTS: { keys: string[]; what: string }[] = [
 export function InboxSplit(props: PluginScreenProps) {
   const { theme, navigation, layout } = props;
   // After Run now, Rerun or Review the right pane shows the PR's newest run, which may have a new id.
-  const q = useInboxQueue(props.host.id, "decide", (run) => setSelectedId(run.id));
+  const q = useInboxQueue(props.host.id, "decide", { onFollow: (run) => setSelectedId(run.id) });
   const { view, tab, rows } = q;
   const actions = useDeckActions();
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -106,7 +106,8 @@ export function InboxSplit(props: PluginScreenProps) {
   useScreenKeys(root, (raw) => {
     const key = raw.length === 1 ? raw.toLowerCase() : raw;
     if (key === "Escape") {
-      if (q.selecting) return q.stopSelecting(), true;
+      // Select mode stays while a bulk post runs: its footer shows the progress.
+      if (q.selecting) return q.posting === null && q.stopSelecting(), true;
       if (q.query) return q.setQuery(""), true;
       return false;
     }
@@ -170,6 +171,12 @@ export function InboxSplit(props: PluginScreenProps) {
             pollNow={q.pollNow}
             onStarted={(run) => q.follow(run.itemKey, run.rule)}
           />
+        ) : !view ? (
+          q.error ? null : (
+            <View style={styles.empty}>
+              <ActivityIndicator color={theme.colors.foregroundMuted} accessibilityLabel="Loading" />
+            </View>
+          )
         ) : tab === "decide" && !q.search && !q.unconfigured && view ? (
           <View style={styles.empty}>
             <Icon name="CircleCheck" size={30} color={theme.colors.statusSuccess} />

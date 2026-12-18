@@ -1,5 +1,6 @@
 import { agoText } from "./ago";
-import { chatFor, DISMISSED, doneStatus, failureStatus, groupRuns, laterLast, latestRuns, parsePrRef, runningDetail, type Pr, type Run, type RunState, type Whose } from "./inbox";
+import { untag } from "./hosts";
+import { chatFor, DISMISSED, doneStatus, drafted, failureStatus, groupRuns, laterLast, latestRuns, listedRuns, parsePrRef, runningDetail, type InboxView, type Pr, type Run, type RunState, type Whose } from "./inbox";
 import { prRefLabel } from "./pane";
 import { effectiveVerdict, SEVERITIES, VerdictSchema, verdictMismatch, type ReviewDraft, type Severity, type Verdict } from "./review";
 
@@ -133,6 +134,44 @@ export function followRun(runs: readonly Run[], itemKey: string, rule?: string):
 }
 
 /**
+ * Where the queue goes to show a followed run: its tab, and a search for its PR (`owner/repo#N`) when the
+ * filter, the project category or the search you typed hides it there, since a search ignores the first two.
+ */
+export function followTarget(run: Run, tabs: Record<QueueTab, readonly Run[]>): { tab: QueueTab; query: string | null } {
+  const tab = tabOf(run);
+  return { tab, query: tabs[tab].some((row) => row.id === run.id) ? null : untag(run.itemKey).id };
+}
+
+/**
+ * The filter menu's numbers: To decide plus In progress as the tabs would show them under each filter, in
+ * the project category (`inCategory`), so a filter's number matches its tabs.
+ */
+export function whoseTabCounts(view: Pick<InboxView, "runs" | "items" | "me">, inCategory: (pr: Pr | undefined) => boolean, options: QueueOptions = {}): Record<Whose, number> {
+  const count = (whose: Whose) => {
+    const tabs = queueTabs(listedRuns(whose, view, "", inCategory), options);
+    return tabs.decide.length + tabs.progress.length;
+  };
+  return { all: count("all"), review: count("review"), mine: count("mine") };
+}
+
+/** A To decide row's verdict: the postable one with the draft's confidence, else the drafted verdict alone. Null elsewhere. */
+export function rowVerdict(run: Run, postable: Verdict | undefined): { verdict: Verdict; confidence: number | null } | null {
+  if (run.state !== "needs-decision") return null;
+  const draft = drafted(run);
+  const verdict = postable ?? VerdictSchema.safeParse(draft?.verdict).data;
+  return verdict ? { verdict, confidence: draft?.confidence ?? null } : null;
+}
+
+/** Rows a tab renders at first; "Show more" adds this many again. */
+export const ROWS_PAGE = 100;
+
+/** How many of a tab's `total` rows render: `limit`, stretched to reach the selected row (`selected`, -1 for none). */
+export const renderedRows = (total: number, limit: number, selected: number) => Math.min(total, Math.max(limit, selected + 1));
+
+/** The tab the caught-up card's Open list opens: To decide while put-off or in-review drafts wait there, else History. */
+export const caughtUpTab = (putOff: number, inReview: number): QueueTab => (putOff || inReview ? "decide" : "history");
+
+/**
  * The tabs the queue shows: To decide always, another one while it has runs or you are on it. History and
  * Dismissed carry no count (four counted tabs don't fit the default queue width) except during a search,
  * when every tab counts its matches.
@@ -155,14 +194,16 @@ export type QueueNotice = { kind: "plain" | "search" | "filter" | "setup"; text:
 /**
  * What an empty tab says: nothing set up yet, a pasted PR link with no run (Review queues one), a search
  * with no match anywhere, a filter that hides every decision (`hiddenByFilter`: Everyone has some), or
- * plainly nothing. `matches` counts the search's hits across every tab.
+ * plainly nothing. `matches` counts the search's hits across every tab; `posting`, its hits whose post waits or is on its way.
  */
-export function queueNotice(input: { tab: QueueTab; rows: number; query: string; matches: number; whose: Whose; hiddenByFilter: boolean; unconfigured: boolean }): QueueNotice | null {
+export function queueNotice(input: { tab: QueueTab; rows: number; query: string; matches: number; posting?: number; whose: Whose; hiddenByFilter: boolean; unconfigured: boolean }): QueueNotice | null {
   if (input.rows) return null;
   const query = input.query.trim();
   if (input.unconfigured && !query) return { kind: "setup", text: "Inbox has nothing to watch yet. Add a GitHub search in Settings." };
   if (query && !input.matches) {
     const ref = parsePrRef(query);
+    // A post waiting out its Undo is in no tab: Review would queue a second review of the same PR.
+    if (input.posting) return { kind: "search", text: ref ? `Posting your review of ${prRefLabel(ref)}…` : "Posting the matching review…" };
     return ref ? { kind: "link", text: `No review of ${prRefLabel(ref)} yet.`, ref: query } : { kind: "search", text: `No run matches “${query}”.` };
   }
   if (input.tab !== "decide") return { kind: "plain", text: "Nothing here" };
@@ -199,10 +240,13 @@ export function runPill(run: Run, reviewRules: readonly string[] = []): { label:
 
 /**
  * The run detail's text for a run without a review, whole: a failure's reason (`danger`), where a clone is
- * missing or was found (`clone`; `host` names another host's run), what waits for Run now, a dismissal
+ * missing or was found (`clone`; `cloneLookup` while the lookup runs or after it failed; `host` names another host's run), what waits for Run now, a dismissal
  * that saved no draft, what a running or queued run does.
  */
-export function runDetailText(run: Run, context: { repo?: string; clone?: string | null; host?: string | null; reviewRules?: string[]; now?: number }): { text: string | null; danger: boolean } {
+export function runDetailText(
+  run: Run,
+  context: { repo?: string; clone?: string | null; cloneLookup?: "pending" | { error: string }; host?: string | null; reviewRules?: string[]; now?: number },
+): { text: string | null; danger: boolean } {
   const failure = failureStatus(run);
   if (failure) return { text: failure.detail, danger: failure.tone === "danger" };
   const plain = (text: string | null) => ({ text, danger: false });
@@ -210,6 +254,8 @@ export function runDetailText(run: Run, context: { repo?: string; clone?: string
   switch (run.state) {
     case "no-checkout":
       if (context.clone) return plain(`Found a clone at ${context.clone}.`);
+      if (context.cloneLookup === "pending") return plain(`Looking for a clone of ${context.repo ?? run.itemKey}…`);
+      if (context.cloneLookup) return { text: `Couldn't look for a clone of ${context.repo ?? run.itemKey}: ${context.cloneLookup.error}`, danger: true };
       return plain(`No clone of ${context.repo ?? run.itemKey} on ${host ?? "this machine"}. Add one under Settings → Inbox → Repos on this machine${host ? " there" : ""}.`);
     case "manual":
       return plain(`The rule “${run.rule}” waits for you to start it.`);

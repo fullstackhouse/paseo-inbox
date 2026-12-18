@@ -39,6 +39,8 @@ export function RunDetail(props: {
   onStarted?(run: Run): void;
   /** Full screen on a phone: the back arrow. */
   onBack?(): void;
+  /** Called before Open settings or Open chat leaves for another screen: the phone closes the detail, so Android back there isn't taken by it. */
+  onLeave?(): void;
 }) {
   const { run, view, theme, navigation, compact } = props;
   const rerun = useRpc(runNow);
@@ -48,7 +50,9 @@ export function RunDetail(props: {
   const settings = useSettings(inboxSettings);
   const pr = view.items[run.itemKey]?.pr;
   const remote = Boolean(untag(run.id).serverId);
+  // undefined while the lookup runs; null when it found none.
   const [clone, setClone] = useState<string | null | undefined>(undefined);
+  const [lookupError, setLookupError] = useState<string | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
   const repo = pr?.repo;
@@ -58,7 +62,11 @@ export function RunDetail(props: {
     let live = true;
     find({ repo: lookUp })
       .then((found) => live && setClone(found.path))
-      .catch(() => live && setClone(null));
+      .catch((caught) => {
+        if (!live) return;
+        setClone(null);
+        setLookupError(failureText(caught));
+      });
     return () => {
       live = false;
     };
@@ -91,6 +99,10 @@ export function RunDetail(props: {
     });
 
   const chat = navigation ? chatFor(run, view.runs, props.shown) : null;
+  const leaving = (go: () => void) => () => {
+    props.onLeave?.();
+    go();
+  };
   const openChat = !navigation
     ? undefined
     : chat
@@ -101,14 +113,15 @@ export function RunDetail(props: {
         : undefined;
   const canRun = run.state !== "running" && run.state !== "queued" && run.state !== "no-checkout";
   const canDismiss = run.state !== "running" && run.state !== "done";
-  const detail = runDetailText(run, { repo, clone: clone ?? null, host: remote ? props.hostLabel : null, reviewRules: view.reviewRules });
+  const cloneLookup = !lookUp ? undefined : clone === undefined ? ("pending" as const) : lookupError ? { error: lookupError } : undefined;
+  const detail = runDetailText(run, { repo, clone: clone ?? null, cloneLookup, host: remote ? props.hostLabel : null, reviewRules: view.reviewRules });
 
   const buttons: { id: string; label: string; icon?: string; primary?: boolean; onPress(): void }[] = [
     ...(canRun ? [{ id: "run", label: busy === "run" ? "Starting…" : run.agentId ? "Rerun" : "Run now", icon: "Play", primary: true, onPress: () => void start() }] : []),
     ...(run.state === "no-checkout" && !remote && repo && clone ? [{ id: "clone", label: busy === "clone" ? "Saving…" : "Use clone", icon: "Folder", primary: true, onPress: () => void adoptClone(repo, clone) }] : []),
-    ...(run.state === "no-checkout" && !remote && clone === null ? [{ id: "settings", label: "Open settings", icon: "Settings", primary: true, onPress: openInboxSettings }] : []),
+    ...(run.state === "no-checkout" && !remote && clone === null ? [{ id: "settings", label: "Open settings", icon: "Settings", primary: true, onPress: leaving(openInboxSettings) }] : []),
     ...(canDismiss ? [{ id: "dismiss", label: busy === "dismiss" ? "Dismissing…" : "Dismiss", onPress: () => void act("dismiss", () => dismiss({ itemKey: run.itemKey, rule: run.rule })) }] : []),
-    ...(openChat ? [{ id: "chat", label: "Open chat", icon: "MessageSquare", onPress: openChat }] : []),
+    ...(openChat ? [{ id: "chat", label: "Open chat", icon: "MessageSquare", onPress: leaving(openChat) }] : []),
     ...(pr ? [{ id: "github", label: "Open on GitHub", icon: "ExternalLink", onPress: () => openUrl(pr.url) }] : []),
   ];
   const actions = (

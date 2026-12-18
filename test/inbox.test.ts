@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { bulkPostNote, caughtUpLine, followRun, tabOf, decisionQueue, cardBrief, clampQueueWidth, deckPosition, draftless, failureText, firstMatchTab, deckQueue, DelayedPosts, inReviewCount, isPutOff, mainAction, newCommits, otherVerdicts, postingText, putOffCount, queueNotice, queueTabs, releasedSwipe, runDetailText, runPill, shownTabs, stepCursor } from "../shared/deck";
+import { bulkPostNote, caughtUpLine, caughtUpTab, followRun, followTarget, renderedRows, rowVerdict, tabOf, whoseTabCounts, decisionQueue, cardBrief, clampQueueWidth, deckPosition, draftless, failureText, firstMatchTab, deckQueue, DelayedPosts, inReviewCount, isPutOff, mainAction, newCommits, otherVerdicts, postingText, putOffCount, queueNotice, queueTabs, releasedSwipe, runDetailText, runPill, shownTabs, stepCursor } from "../shared/deck";
 import { ReviewDraftSchema, type ReviewDraft } from "../shared/review";
-import { bulkPostable, chatFor, drafted, moveRun, ConfigSchema, DISMISSED, doneStatus, failureStatus, draftsReviews, explainedReason, globToRegExp, groupRuns, isMine, listedRuns, runsFor, whoseCounts, matchesQuery, mismatch, needsDecisionCount, opensReview, plan, prLink, renderPrompt, requeue, reviewPill, reviewRunFor, runId, runningDetail, setRun, startable, type Run } from "../shared/inbox";
+import { bulkPostable, chatFor, drafted, moveRun, ConfigSchema, DISMISSED, doneStatus, failureStatus, draftsReviews, explainedReason, globToRegExp, groupRuns, isMine, listedRuns, runsFor, matchesQuery, mismatch, needsDecisionCount, opensReview, plan, prLink, renderPrompt, requeue, reviewPill, reviewRunFor, runId, runningDetail, setRun, startable, type Run } from "../shared/inbox";
 import { config, emptyState, later, NOW, pr } from "./fixtures";
 import { tag } from "../shared/hosts";
 
@@ -201,7 +201,7 @@ describe("plan", () => {
     expect(isMine(undefined, "dawid")).toBe(false);
   });
 
-  it("filters runs to yours or other people's, and counts only those that show without expanding", () => {
+  it("filters runs to yours or other people's", () => {
     const prs = [pr({ number: 1, author: "dawid" }), pr({ number: 2, author: "kasia" }), pr({ number: 3, author: "Dawid" })];
     let state = plan({ config: config(), results: { review: prs }, state: emptyState(), now: NOW });
     state = setRun(state, state.runs.find((run) => run.itemKey === "acme/shop#3")!.id, { state: "done" }, NOW);
@@ -209,7 +209,6 @@ describe("plan", () => {
     expect(runsFor("mine", view).map((run) => run.itemKey).sort()).toEqual(["acme/shop#1", "acme/shop#3"]);
     expect(runsFor("review", view).map((run) => run.itemKey)).toEqual(["acme/shop#2"]);
     expect(runsFor("all", view)).toHaveLength(3);
-    expect(whoseCounts(view)).toEqual({ all: 2, review: 1, mine: 1 });
   });
 
   it("lists only the chip's runs, but every run while searching or before the login is known", () => {
@@ -834,6 +833,44 @@ describe("the queue", () => {
     expect(followRun([old], "o/r#1")).toBeUndefined();
   });
 
+  it("searches for a followed run's PR when the filter, the category or a search hides it in its tab", () => {
+    const rerun = run("2", { itemKey: "o/r#9", state: "queued" });
+    expect(followTarget(rerun, queueTabs([rerun]))).toEqual({ tab: "progress", query: null });
+    expect(followTarget(rerun, queueTabs([]))).toEqual({ tab: "progress", query: "o/r#9" });
+    expect(followTarget(run("2", { itemKey: tag("box", "o/r#9"), state: "no-checkout" }), queueTabs([]))).toEqual({ tab: "history", query: "o/r#9" });
+  });
+
+  it("counts each filter's To decide and In progress, as its tabs show them", () => {
+    const view = {
+      me: "ana",
+      items: { "o/r#1": { pr: pr({ author: "ana" }) }, "o/r#2": { pr: pr({ author: "bo" }) }, "o/r#3": { pr: pr({ author: "bo" }) }, "o/r#4": { pr: pr({ author: "bo", repo: "o/other" }) } } as never,
+      runs: [run("1"), run("2", { state: "running" }), run("3", { state: "failed" }), run("4"), run("5", { state: "manual" })],
+    };
+    expect(whoseTabCounts(view, () => true)).toEqual({ all: 3, review: 2, mine: 1 });
+    expect(whoseTabCounts(view, (each) => each?.repo !== "o/other")).toEqual({ all: 2, review: 1, mine: 1 });
+    expect(whoseTabCounts(view, () => true, { hidden: new Set(["1"]) })).toEqual({ all: 2, review: 2, mine: 0 });
+  });
+
+  it("gives a To decide row its verdict, without a confidence when the draft has none", () => {
+    expect(rowVerdict(run("1", { reason: "review drafted: approve · 90% · 2 nit" }), "approve")).toEqual({ verdict: "approve", confidence: 90 });
+    expect(rowVerdict(run("1", { reason: "review drafted: request-changes · 1 blocker" }), undefined)).toEqual({ verdict: "request-changes", confidence: null });
+    expect(rowVerdict(run("1", { reason: "review drafted: approve · 90%" }), "comment")).toEqual({ verdict: "comment", confidence: 90 });
+    expect(rowVerdict(run("1", { reason: "review drafted: maybe · 1 nit" }), undefined)).toBeNull();
+    expect(rowVerdict(run("1", { state: "done", reason: "review drafted: approve · 90%" }), "approve")).toBeNull();
+  });
+
+  it("renders a page of rows, stretched to the selected one", () => {
+    expect(renderedRows(500, 100, -1)).toBe(100);
+    expect(renderedRows(40, 100, -1)).toBe(40);
+    expect(renderedRows(500, 100, 140)).toBe(141);
+  });
+
+  it("opens the caught-up card's list on To decide while put-off or in-review drafts wait there", () => {
+    expect(caughtUpTab(0, 0)).toBe("history");
+    expect(caughtUpTab(2, 0)).toBe("decide");
+    expect(caughtUpTab(0, 1)).toBe("decide");
+  });
+
   it("leaves skipped runs out, except while searching, under History", () => {
     expect(ids(queueTabs(runs, { searching: true }).history)).toEqual(["3", "2", "9", "10", "8", "7"]);
   });
@@ -871,6 +908,8 @@ describe("the queue", () => {
     expect(queueNotice({ ...base, query: "kiosk break" })).toEqual({ kind: "search", text: "No run matches “kiosk break”." });
     expect(queueNotice({ ...base, query: "https://github.com/fullstackhouse/casteo/pull/3910" })).toEqual({ kind: "link", text: "No review of casteo #3910 yet.", ref: "https://github.com/fullstackhouse/casteo/pull/3910" });
     expect(queueNotice({ ...base, query: "kiosk", matches: 3, tab: "history" })).toEqual({ kind: "plain", text: "Nothing here" });
+    expect(queueNotice({ ...base, query: "https://github.com/acme/shop/pull/12", posting: 1 })).toEqual({ kind: "search", text: "Posting your review of shop #12…" });
+    expect(queueNotice({ ...base, query: "kiosk", posting: 1 })).toEqual({ kind: "search", text: "Posting the matching review…" });
   });
 
   it("names how a bulk post went when some drafts didn't post", () => {
@@ -898,6 +937,8 @@ describe("the queue", () => {
     expect(runDetailText(run("1", { state: "no-checkout" }), { repo: "o/r", now })).toEqual({ text: "No clone of o/r on this machine. Add one under Settings → Inbox → Repos on this machine.", danger: false });
     expect(runDetailText(run("1", { state: "no-checkout" }), { repo: "o/r", host: "work-box", now }).text).toBe("No clone of o/r on work-box. Add one under Settings → Inbox → Repos on this machine there.");
     expect(runDetailText(run("1", { state: "no-checkout" }), { repo: "o/r", clone: "~/src/r", now }).text).toBe("Found a clone at ~/src/r.");
+    expect(runDetailText(run("1", { state: "no-checkout" }), { repo: "o/r", cloneLookup: "pending", now })).toEqual({ text: "Looking for a clone of o/r…", danger: false });
+    expect(runDetailText(run("1", { state: "no-checkout" }), { repo: "o/r", cloneLookup: { error: "timed out" }, now })).toEqual({ text: "Couldn't look for a clone of o/r: timed out", danger: true });
     expect(runDetailText(run("1", { state: "manual", rule: "big-prs" }), { now }).text).toBe("The rule “big-prs” waits for you to start it.");
     expect(runDetailText(run("1", { state: "done", reason: DISMISSED, updatedAt: later(40) }), { now }).text).toBe("Dismissed 2d ago. No draft was saved.");
     expect(runDetailText(run("1", { state: "running", reason: "read-only" }), { reviewRules: ["draft-review"], now }).text).toBe("Drafting the review · read-only");
