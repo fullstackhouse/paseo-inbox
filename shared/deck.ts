@@ -1,4 +1,6 @@
-import { chatFor, groupRuns, laterLast, type Pr, type Run } from "./inbox";
+import { agoText } from "./ago";
+import { chatFor, DISMISSED, doneStatus, failureStatus, groupRuns, laterLast, latestRuns, parsePrRef, runningDetail, type Pr, type Run, type RunState, type Whose } from "./inbox";
+import { prRefLabel } from "./pane";
 import { effectiveVerdict, SEVERITIES, VerdictSchema, verdictMismatch, type ReviewDraft, type Severity, type Verdict } from "./review";
 
 /** How long a Post from the cards or the split view waits, with Undo, before it goes to GitHub. */
@@ -80,18 +82,147 @@ export const putOffCount = (runs: readonly Run[], options: QueueOptions = {}) =>
 /** Decisions the cards leave to a chat in the sidebar. */
 export const inReviewCount = (runs: readonly Run[], options: QueueOptions = {}) => decisionQueue(runs, options).filter((run) => inReview(run, runs, options.shown)).length;
 
-export type SplitTab = "decide" | "progress" | "other";
+export type QueueTab = "decide" | "progress" | "history" | "dismissed";
 
-/** The split view's queue tabs: To decide (as the badge counts it), In progress (running, queued), Other (the rest, skipped aside). */
-export function splitTabs(runs: readonly Run[], options: QueueOptions = {}): Record<SplitTab, Run[]> {
-  const groups = groupRuns(runs);
-  const of = (states: readonly Run["state"][]) => groups.filter((group) => states.includes(group.state)).flatMap((group) => group.runs);
+/** The queue's tabs in the order they show. */
+export const QUEUE_TABS: readonly { id: QueueTab; label: string }[] = [
+  { id: "decide", label: "To decide" },
+  { id: "progress", label: "In progress" },
+  { id: "history", label: "History" },
+  { id: "dismissed", label: "Dismissed" },
+];
+
+const HISTORY_STATES: readonly RunState[] = ["manual", "no-checkout", "failed", "stale", "done"];
+const isDismissed = (run: Run) => run.state === "done" && run.reason === DISMISSED;
+/** When a settled run last moved: how it ended, or what it waits for since. */
+const newestFirst = (a: Run, b: Run) => b.updatedAt.localeCompare(a.updatedAt);
+
+/**
+ * The queue's tabs (split view and phone): To decide (as the badge counts it, oldest first), In progress
+ * (running, queued), History (waiting for a start, failed, stale, settled) and Dismissed, both newest first.
+ * Skipped runs (no rule matched) stay out, except while `searching`, when they count as History.
+ */
+export function queueTabs(runs: readonly Run[], options: QueueOptions & { searching?: boolean } = {}): Record<QueueTab, Run[]> {
+  const latest = [...latestRuns(runs).values()];
+  const history = options.searching ? [...HISTORY_STATES, "skipped"] : HISTORY_STATES;
   return {
-    // Later is the cards' skip: the split view keeps a put-off row in its place, oldest first.
-    decide: waitingDecisions(runs, options),
-    progress: of(["running", "queued"]),
-    other: of(["manual", "no-checkout", "failed", "stale", "done"]),
+    // Later is the cards' skip: the queue keeps a put-off row in its place, oldest first.
+    // A search finds a decision in a snoozed workspace: it is in no other tab. A post on its way stays out.
+    decide: waitingDecisions(runs, options.searching ? { ...options, snoozed: undefined } : options),
+    progress: groupRuns(runs)
+      .filter((group) => group.state === "running" || group.state === "queued")
+      .flatMap((group) => group.runs),
+    history: latest.filter((run) => history.includes(run.state) && !isDismissed(run)).sort(newestFirst),
+    dismissed: latest.filter(isDismissed).sort(newestFirst),
   };
+}
+
+/** The tab a run shows on (skipped runs only while searching, under History). */
+export function tabOf(run: Run): QueueTab {
+  if (run.state === "needs-decision") return "decide";
+  if (run.state === "running" || run.state === "queued") return "progress";
+  return isDismissed(run) ? "dismissed" : "history";
+}
+
+/**
+ * A PR's newest run, of `rule` when given: where the queue goes after Run now, Rerun or Review, since the
+ * run they start can replace the old one under a new id (a new head, another round) or wait in History.
+ */
+export function followRun(runs: readonly Run[], itemKey: string, rule?: string): Run | undefined {
+  return runs.filter((run) => run.itemKey === itemKey && (rule === undefined || run.rule === rule)).sort(newestFirst)[0];
+}
+
+/**
+ * The tabs the queue shows: To decide always, another one while it has runs or you are on it. History and
+ * Dismissed carry no count (four counted tabs don't fit the default queue width) except during a search,
+ * when every tab counts its matches.
+ */
+export function shownTabs(tabs: Record<QueueTab, readonly Run[]>, current: QueueTab, searching: boolean): { id: QueueTab; label: string; count: number | null }[] {
+  return QUEUE_TABS.filter((tab) => tab.id === "decide" || tab.id === current || tabs[tab.id].length > 0).map((tab) => ({
+    ...tab,
+    count: searching || tab.id === "decide" || tab.id === "progress" ? tabs[tab.id].length : null,
+  }));
+}
+
+/** The tab a search opens: the first with a match. */
+export const firstMatchTab = (tabs: Record<QueueTab, readonly Run[]>): QueueTab => QUEUE_TABS.find((tab) => tabs[tab.id].length > 0)?.id ?? "decide";
+
+/** The filter's names, as its menu and button say them. */
+export const WHOSE_LABELS: Record<Whose, string> = { all: "Everyone", review: "To review", mine: "Mine" };
+
+export type QueueNotice = { kind: "plain" | "search" | "filter" | "setup"; text: string } | { kind: "link"; text: string; ref: string };
+
+/**
+ * What an empty tab says: nothing set up yet, a pasted PR link with no run (Review queues one), a search
+ * with no match anywhere, a filter that hides every decision (`hiddenByFilter`: Everyone has some), or
+ * plainly nothing. `matches` counts the search's hits across every tab.
+ */
+export function queueNotice(input: { tab: QueueTab; rows: number; query: string; matches: number; whose: Whose; hiddenByFilter: boolean; unconfigured: boolean }): QueueNotice | null {
+  if (input.rows) return null;
+  const query = input.query.trim();
+  if (input.unconfigured && !query) return { kind: "setup", text: "Inbox has nothing to watch yet. Add a GitHub search in Settings." };
+  if (query && !input.matches) {
+    const ref = parsePrRef(query);
+    return ref ? { kind: "link", text: `No review of ${prRefLabel(ref)} yet.`, ref: query } : { kind: "search", text: `No run matches “${query}”.` };
+  }
+  if (input.tab !== "decide") return { kind: "plain", text: "Nothing here" };
+  if (!query && input.whose !== "all" && input.hiddenByFilter) return { kind: "filter", text: `Nothing to decide for ${WHOSE_LABELS[input.whose]}.` };
+  return { kind: "plain", text: "Nothing to decide" };
+}
+
+/** A draft bulk Post left behind: the PR moved past it (`stale`, not sent), or the post failed with `error`. */
+export type BulkFailure = { label: string; stale?: boolean; error?: string };
+
+/** The note after a bulk post that left drafts behind ("Posted 8 of 9. casteo #3898 has new commits: open it to post."); null when all went. */
+export function bulkPostNote(total: number, failures: readonly BulkFailure[]): string | null {
+  if (!failures.length) return null;
+  const why = (failure: BulkFailure) => (failure.stale ? `${failure.label} has new commits: open it to post.` : `${failure.label} didn't post: ${failure.error ?? "unknown error"}.`);
+  return [`Posted ${total - failures.length} of ${total}.`, ...failures.map(why)].join(" ");
+}
+
+export type PillTone = "success" | "danger" | "warning" | "muted";
+
+/** The pill of a run the queue shows without a verdict: how it ended, why it waits, or that it runs. Null for a decision. */
+export function runPill(run: Run, reviewRules: readonly string[] = []): { label: string; tone: PillTone; spinning?: true } | null {
+  const ended = doneStatus(run) ?? failureStatus(run);
+  if (ended) return { label: ended.label, tone: ended.tone };
+  if (run.state === "running") return { label: reviewRules.includes(run.rule) ? "drafting" : "running", tone: "muted", spinning: true };
+  const fixed: Partial<Record<RunState, { label: string; tone: PillTone }>> = {
+    queued: { label: "queued", tone: "muted" },
+    "no-checkout": { label: "No clone", tone: "warning" },
+    manual: { label: "Waiting for Run now", tone: "muted" },
+    stale: { label: "Stale", tone: "warning" },
+    skipped: { label: "Skipped", tone: "muted" },
+  };
+  return fixed[run.state] ?? null;
+}
+
+/**
+ * The run detail's text for a run without a review, whole: a failure's reason (`danger`), where a clone is
+ * missing or was found (`clone`; `host` names another host's run), what waits for Run now, a dismissal
+ * that saved no draft, what a running or queued run does.
+ */
+export function runDetailText(run: Run, context: { repo?: string; clone?: string | null; host?: string | null; reviewRules?: string[]; now?: number }): { text: string | null; danger: boolean } {
+  const failure = failureStatus(run);
+  if (failure) return { text: failure.detail, danger: failure.tone === "danger" };
+  const plain = (text: string | null) => ({ text, danger: false });
+  const host = context.host ?? null;
+  switch (run.state) {
+    case "no-checkout":
+      if (context.clone) return plain(`Found a clone at ${context.clone}.`);
+      return plain(`No clone of ${context.repo ?? run.itemKey} on ${host ?? "this machine"}. Add one under Settings → Inbox → Repos on this machine${host ? " there" : ""}.`);
+    case "manual":
+      return plain(`The rule “${run.rule}” waits for you to start it.`);
+    case "running":
+      return plain(runningDetail(run, { reviewRules: context.reviewRules }));
+    case "queued":
+      return plain(`Waiting for a free agent slot${host ? ` on ${host}` : ""}.`);
+    case "done":
+      if (isDismissed(run)) return plain(`Dismissed ${agoText(run.updatedAt, context.now)}. No draft was saved.`);
+      return plain(doneStatus(run)?.detail ?? null);
+    default:
+      return plain(run.reason ?? null);
+  }
 }
 
 /** "1 in review · 2 running · 1 queued · 3 put off" under an empty deck; empty when nothing moves. */

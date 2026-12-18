@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { caughtUpLine, decisionQueue, cardBrief, clampQueueWidth, deckPosition, draftless, failureText, deckQueue, DelayedPosts, inReviewCount, isPutOff, mainAction, newCommits, otherVerdicts, postingText, putOffCount, releasedSwipe, splitTabs, stepCursor } from "../shared/deck";
+import { bulkPostNote, caughtUpLine, followRun, tabOf, decisionQueue, cardBrief, clampQueueWidth, deckPosition, draftless, failureText, firstMatchTab, deckQueue, DelayedPosts, inReviewCount, isPutOff, mainAction, newCommits, otherVerdicts, postingText, putOffCount, queueNotice, queueTabs, releasedSwipe, runDetailText, runPill, shownTabs, stepCursor } from "../shared/deck";
 import { ReviewDraftSchema, type ReviewDraft } from "../shared/review";
-import { bulkPostable, chatFor, drafted, inboxSections, moveRun, ConfigSchema, DISMISSED, doneStatus, failureStatus, draftsReviews, explainedReason, globToRegExp, groupRuns, isMine, listedRuns, runsFor, whoseCounts, matchesQuery, mismatch, needsDecisionCount, opensReview, plan, prLink, renderPrompt, requeue, reviewPill, reviewRunFor, runId, runningDetail, setRun, startable, type Run } from "../shared/inbox";
+import { bulkPostable, chatFor, drafted, moveRun, ConfigSchema, DISMISSED, doneStatus, failureStatus, draftsReviews, explainedReason, globToRegExp, groupRuns, isMine, listedRuns, runsFor, whoseCounts, matchesQuery, mismatch, needsDecisionCount, opensReview, plan, prLink, renderPrompt, requeue, reviewPill, reviewRunFor, runId, runningDetail, setRun, startable, type Run } from "../shared/inbox";
 import { config, emptyState, later, NOW, pr } from "./fixtures";
+import { tag } from "../shared/hosts";
 
 const states = (state: ReturnType<typeof plan>) => state.runs.map((run) => [run.rule, run.version, run.state]);
 
@@ -351,27 +352,12 @@ describe("groupRuns", () => {
   });
 });
 
-describe("inboxSections", () => {
+describe("chatFor", () => {
   const run = (id: string, over: Partial<Run> = {}): Run => ({ id, itemKey: `o/r#${id}`, source: "review", rule: "draft-review", version: "a", state: "needs-decision", agentId: `agent-${id}`, workspaceId: `w${id}`, updatedAt: NOW, ...over });
-  const layout = (runs: Run[], shown: string[]) => inboxSections(groupRuns(runs), runs, new Set(shown)).map((section) => [section.id, section.runs.map((each) => each.id)]);
 
-  it("splits reviews with a chat in the sidebar from untouched ones", () => {
-    expect(layout([run("1"), run("2")], ["w2"])).toEqual([["in-review", ["2"]], ["needs-decision", ["1"]]]);
-  });
-
-  it("adds no empty section", () => {
-    expect(layout([run("1")], [])).toEqual([["needs-decision", ["1"]]]);
-    expect(layout([run("1")], ["w1"])).toEqual([["in-review", ["1"]]]);
-  });
-
-  it("moves only runs waiting on a decision", () => {
-    expect(layout([run("1", { state: "running" }), run("2", { state: "done" })], ["w1", "w2"])).toEqual([["running", ["1"]], ["done", ["2"]]]);
-  });
-
-  it("keeps a PR in review when a push starts a new background run", () => {
+  it("finds the chat of an older run of the PR when a push starts a new background run", () => {
     const old = run("old", { itemKey: "o/r#1", state: "stale" });
     const fresh = run("new", { itemKey: "o/r#1", version: "b", updatedAt: later(5) });
-    expect(layout([old, fresh], ["wold"])).toEqual([["in-review", ["new"]]]);
     expect(chatFor(fresh, [old, fresh], new Set(["wold"]))?.agentId).toBe("agent-old");
   });
 
@@ -404,7 +390,6 @@ describe("chats across a replaced run", () => {
     }
     const shown = new Set(["w1"]);
     expect(chatFor(only(state), state.runs, shown)).toEqual({ agentId: "a1", workspaceId: "w1" });
-    expect(inboxSections(groupRuns(state.runs), state.runs, shown).map((section) => section.id)).toEqual(["in-review"]);
     expect(bulkPostable(only(state), state.runs, shown)).toBe(false);
     expect(chatFor(only(state), state.runs, new Set(["w1", "w2", "w3"]))?.agentId).toBe("a3");
   });
@@ -724,15 +709,15 @@ describe("the cards and the split view", () => {
     expect(deckPosition([], second)).toBe(-1);
   });
 
-  it("keeps put-off decisions in arrival order in the list and the split view; only the deck sends them to the back", () => {
+  it("keeps put-off decisions in arrival order in the queue; only the deck sends them to the back", () => {
     const runs = [run("1", { putOffAt: later(50) }), run("2", { putOffAt: later(40) }), run("3"), run("4", { state: "queued" }), run("5", { state: "failed" }), run("6", { state: "skipped" })];
     expect(ids(groupRuns(runs)[0]!.runs)).toEqual(["1", "2", "3"]);
     const overrides = new Map([["3", true]]);
-    const tabs = splitTabs(runs, { overrides });
+    const tabs = queueTabs(runs, { overrides });
     expect(ids(tabs.decide)).toEqual(["1", "2", "3"]);
     expect(ids(decisionQueue(runs, { overrides }))).toEqual(["2", "1", "3"]);
     expect(ids(tabs.progress)).toEqual(["4"]);
-    expect(ids(tabs.other)).toEqual(["5"]);
+    expect(ids(tabs.history)).toEqual(["5"]);
     expect(needsDecisionCount(runs, new Set())).toBe(3);
   });
 
@@ -788,6 +773,136 @@ describe("the cards and the split view", () => {
       { verdict: "comment", label: "Post as comment", hint: null },
     ]);
     expect(otherVerdicts(draft(), true)).toEqual([]);
+  });
+});
+
+describe("matchesQuery on another host's run", () => {
+  it("matches a pasted link to a run whose ids carry its host", () => {
+    const remote: Run = { id: tag("s1", "o/r#1|draft-review|a"), itemKey: tag("s1", "o/r#1"), source: "review", rule: "draft-review", version: "a", state: "needs-decision", createdAt: NOW, updatedAt: NOW };
+    expect(matchesQuery(remote, undefined, "https://github.com/o/r/pull/1")).toBe(true);
+    expect(matchesQuery(remote, undefined, "o/r#2")).toBe(false);
+  });
+});
+
+describe("the queue", () => {
+  const run = (id: string, over: Partial<Run> = {}): Run => ({ id, itemKey: `o/r#${id}`, source: "review", rule: "draft-review", version: "a", state: "needs-decision", createdAt: later(Number(id)), updatedAt: later(Number(id)), ...over });
+  const ids = (runs: readonly Run[]) => runs.map((each) => each.id);
+  const runs = [
+    run("1"),
+    run("2", { state: "done", reason: "review posted: https://x", updatedAt: later(50) }),
+    run("3", { state: "failed", reason: "agent exited", updatedAt: later(60) }),
+    run("4", { state: "done", reason: DISMISSED, updatedAt: later(40) }),
+    run("5", { state: "done", reason: DISMISSED, updatedAt: later(70) }),
+    run("6", { state: "running" }),
+    run("7", { state: "skipped", reason: "no rule matched" }),
+    run("8", { state: "no-checkout", updatedAt: later(10) }),
+    run("9", { state: "manual", updatedAt: later(30) }),
+    run("10", { state: "stale", updatedAt: later(20) }),
+    run("11", { state: "queued" }),
+  ];
+
+  it("splits runs into To decide, In progress, History and Dismissed, settled tabs newest first", () => {
+    const tabs = queueTabs(runs);
+    expect(ids(tabs.decide)).toEqual(["1"]);
+    expect(ids(tabs.progress)).toEqual(["6", "11"]);
+    expect(ids(tabs.history)).toEqual(["3", "2", "9", "10", "8"]);
+    expect(ids(tabs.dismissed)).toEqual(["5", "4"]);
+  });
+
+  it("keeps a decision in a snoozed workspace out of To decide except while searching; a post on its way stays out", () => {
+    const waiting = [run("1", { workspaceId: "w1" }), run("2")];
+    const options = { snoozed: new Set(["w1"]), hidden: new Set(["2"]) };
+    expect(ids(queueTabs(waiting, options).decide)).toEqual([]);
+    expect(ids(queueTabs(waiting, { ...options, searching: true }).decide)).toEqual(["1"]);
+  });
+
+  it("names the tab a run shows on", () => {
+    expect(tabOf(run("1"))).toBe("decide");
+    expect(tabOf(run("1", { state: "queued" }))).toBe("progress");
+    expect(tabOf(run("1", { state: "running" }))).toBe("progress");
+    expect(tabOf(run("1", { state: "no-checkout" }))).toBe("history");
+    expect(tabOf(run("1", { state: "done", reason: "review posted: https://x" }))).toBe("history");
+    expect(tabOf(run("1", { state: "done", reason: DISMISSED }))).toBe("dismissed");
+  });
+
+  it("follows a PR to its newest run, of one rule when given: a rerun can replace the run under a new id", () => {
+    const old = run("1", { itemKey: "o/r#9", state: "stale", updatedAt: later(1) });
+    const rerun = run("2", { itemKey: "o/r#9", state: "queued", updatedAt: later(5) });
+    const other = run("3", { itemKey: "o/r#9", rule: "manual", state: "no-checkout", updatedAt: later(9) });
+    expect(followRun([old, rerun, other], "o/r#9", "draft-review")?.id).toBe("2");
+    expect(followRun([old, rerun, other], "o/r#9")?.id).toBe("3");
+    expect(followRun([old], "o/r#1")).toBeUndefined();
+  });
+
+  it("leaves skipped runs out, except while searching, under History", () => {
+    expect(ids(queueTabs(runs, { searching: true }).history)).toEqual(["3", "2", "9", "10", "8", "7"]);
+  });
+
+  it("shows To decide always, other tabs only with runs or while you are on them; counts History and Dismissed only while searching", () => {
+    const tabs = queueTabs([run("1"), run("2", { state: "done", reason: DISMISSED })]);
+    expect(shownTabs(tabs, "decide", false)).toEqual([
+      { id: "decide", label: "To decide", count: 1 },
+      { id: "dismissed", label: "Dismissed", count: null },
+    ]);
+    expect(shownTabs(tabs, "history", false).map((tab) => tab.id)).toEqual(["decide", "history", "dismissed"]);
+    expect(shownTabs(tabs, "decide", true).map((tab) => tab.count)).toEqual([1, 1]);
+    expect(shownTabs(queueTabs(runs), "decide", false).map((tab) => [tab.id, tab.count])).toEqual([
+      ["decide", 1],
+      ["progress", 2],
+      ["history", null],
+      ["dismissed", null],
+    ]);
+  });
+
+  it("opens the first tab with a match", () => {
+    expect(firstMatchTab(queueTabs([run("2", { state: "done", reason: DISMISSED })]))).toBe("dismissed");
+    expect(firstMatchTab(queueTabs(runs))).toBe("decide");
+    expect(firstMatchTab(queueTabs([]))).toBe("decide");
+  });
+
+  it("says why a tab is empty", () => {
+    const base = { tab: "decide" as const, rows: 0, query: "", matches: 0, whose: "all" as const, hiddenByFilter: false, unconfigured: false };
+    expect(queueNotice({ ...base, rows: 2 })).toBeNull();
+    expect(queueNotice(base)).toEqual({ kind: "plain", text: "Nothing to decide" });
+    expect(queueNotice({ ...base, tab: "history" })).toEqual({ kind: "plain", text: "Nothing here" });
+    expect(queueNotice({ ...base, unconfigured: true })).toEqual({ kind: "setup", text: "Inbox has nothing to watch yet. Add a GitHub search in Settings." });
+    expect(queueNotice({ ...base, whose: "mine", hiddenByFilter: true })).toEqual({ kind: "filter", text: "Nothing to decide for Mine." });
+    expect(queueNotice({ ...base, whose: "mine" })).toEqual({ kind: "plain", text: "Nothing to decide" });
+    expect(queueNotice({ ...base, query: "kiosk break" })).toEqual({ kind: "search", text: "No run matches “kiosk break”." });
+    expect(queueNotice({ ...base, query: "https://github.com/fullstackhouse/casteo/pull/3910" })).toEqual({ kind: "link", text: "No review of casteo #3910 yet.", ref: "https://github.com/fullstackhouse/casteo/pull/3910" });
+    expect(queueNotice({ ...base, query: "kiosk", matches: 3, tab: "history" })).toEqual({ kind: "plain", text: "Nothing here" });
+  });
+
+  it("names how a bulk post went when some drafts didn't post", () => {
+    expect(bulkPostNote(9, [])).toBeNull();
+    expect(bulkPostNote(9, [{ label: "casteo #3898", stale: true }])).toBe("Posted 8 of 9. casteo #3898 has new commits: open it to post.");
+    expect(bulkPostNote(2, [{ label: "casteo #1", error: "rate limited" }, { label: "casteo #2", stale: true }])).toBe("Posted 0 of 2. casteo #1 didn't post: rate limited. casteo #2 has new commits: open it to post.");
+  });
+
+  it("gives each run without a verdict a pill", () => {
+    expect(runPill(run("1", { state: "failed", agentId: "a" }))).toEqual({ label: "Agent failed", tone: "danger" });
+    expect(runPill(run("1", { state: "done", reason: "merged on GitHub" }))).toEqual({ label: "Merged", tone: "success" });
+    expect(runPill(run("1", { state: "no-checkout" }))).toEqual({ label: "No clone", tone: "warning" });
+    expect(runPill(run("1", { state: "manual" }))).toEqual({ label: "Waiting for Run now", tone: "muted" });
+    expect(runPill(run("1", { state: "stale" }))).toEqual({ label: "Stale", tone: "warning" });
+    expect(runPill(run("1", { state: "running" }), ["draft-review"])).toEqual({ label: "drafting", tone: "muted", spinning: true });
+    expect(runPill(run("1", { state: "running" }))).toEqual({ label: "running", tone: "muted", spinning: true });
+    expect(runPill(run("1", { state: "queued" }))).toEqual({ label: "queued", tone: "muted" });
+    expect(runPill(run("1"))).toBeNull();
+  });
+
+  it("explains a run without a review in full", () => {
+    const now = Date.parse(later(60 * 48 + 40));
+    const reason = "could not start the agent: " + "x".repeat(400);
+    expect(runDetailText(run("1", { state: "failed", reason }), { repo: "o/r", now })).toEqual({ text: "x".repeat(400), danger: true });
+    expect(runDetailText(run("1", { state: "no-checkout" }), { repo: "o/r", now })).toEqual({ text: "No clone of o/r on this machine. Add one under Settings → Inbox → Repos on this machine.", danger: false });
+    expect(runDetailText(run("1", { state: "no-checkout" }), { repo: "o/r", host: "work-box", now }).text).toBe("No clone of o/r on work-box. Add one under Settings → Inbox → Repos on this machine there.");
+    expect(runDetailText(run("1", { state: "no-checkout" }), { repo: "o/r", clone: "~/src/r", now }).text).toBe("Found a clone at ~/src/r.");
+    expect(runDetailText(run("1", { state: "manual", rule: "big-prs" }), { now }).text).toBe("The rule “big-prs” waits for you to start it.");
+    expect(runDetailText(run("1", { state: "done", reason: DISMISSED, updatedAt: later(40) }), { now }).text).toBe("Dismissed 2d ago. No draft was saved.");
+    expect(runDetailText(run("1", { state: "running", reason: "read-only" }), { reviewRules: ["draft-review"], now }).text).toBe("Drafting the review · read-only");
+    expect(runDetailText(run("1", { state: "queued" }), { host: "work-box", now }).text).toBe("Waiting for a free agent slot on work-box.");
+    expect(runDetailText(run("1", { state: "stale", reason: "new push" }), { now }).text).toBe("new push");
   });
 });
 
