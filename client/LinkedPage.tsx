@@ -16,12 +16,12 @@ export type LinkedTarget = { label: string; link: string };
  * A markdown page from the PR's own repo, opened from a link chip inside the review (SPEC-060 A2): loading, the page
  * with its images, or "Couldn't open this page from GitHub." with Open on GitHub. Back returns to the review as it was.
  */
-export function LinkedPage({ theme, compact, target, pr, onBack }: { theme: PluginTheme; compact: boolean; target: LinkedTarget; pr: { itemKey: string } | { ref: string }; onBack(): void }) {
+export function LinkedPage({ theme, compact, target, pr, headSha, onBack }: { theme: PluginTheme; compact: boolean; target: LinkedTarget; pr: { itemKey: string } | { ref: string }; headSha: string | undefined; onBack(): void }) {
   const load = useRpc(getLinkedPage);
   const page = useQuery({
-    queryKey: ["inbox.linked_page", "itemKey" in pr ? pr.itemKey : pr.ref, target.link],
+    queryKey: ["inbox.linked_page", "itemKey" in pr ? pr.itemKey : pr.ref, headSha, target.link],
     queryFn: () => load({ ...pr, url: target.link }),
-    // The page and its images are heavy; Back and reopen shows the copy already read.
+    // The page and its images are heavy: Back and reopen show the copy already read, until the PR's head moves.
     staleTime: 5 * 60_000,
     retry: false,
     refetchOnWindowFocus: false,

@@ -124,7 +124,7 @@ const descriptionOf = (deployment: Deployment) => deployment.description?.trim()
  * The header's links: a deployment with a description is labelled by it (one entry per environment, its newest
  * deployment winning), one without by its URL's host (one entry per URL). Inactive ones show only when nothing else
  * does. Undescribed deployments without a URL (teardowns, a CD job that doesn't report one) show as a single
- * "deploying" entry while any of them runs; a described one shows while it deploys, opening its log. `repo` (the PR's
+ * "deploying" entry while any of them runs; a described one shows while it deploys or once it failed, opening its log. `repo` (the PR's
  * `owner/name`) marks links to its own markdown pages `inline`. Undescribed entries come first, then the rest by label.
  */
 export function deployEntries(deployments: Deployment[], repo?: string): DeployEntry[] {

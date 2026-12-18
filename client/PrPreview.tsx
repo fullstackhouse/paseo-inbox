@@ -237,7 +237,7 @@ export function PrPreview(props: {
       </ActionBar>
       {linked ? (
         <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }}>
-          <LinkedPage theme={theme} compact={compact} target={linked} pr={{ ref: prRef }} onBack={() => setLinked(null)} />
+          <LinkedPage theme={theme} compact={compact} target={linked} pr={{ ref: prRef }} headSha={preview?.details.headSha} onBack={() => setLinked(null)} />
         </View>
       ) : null}
     </View>

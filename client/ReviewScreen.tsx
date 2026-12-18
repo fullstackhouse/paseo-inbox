@@ -1164,7 +1164,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
 
       {linked && run ? (
         <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }}>
-          <LinkedPage theme={theme} compact={layout.compact} target={linked} pr={{ itemKey: run.itemKey }} onBack={() => setLinked(null)} />
+          <LinkedPage theme={theme} compact={layout.compact} target={linked} pr={{ itemKey: run.itemKey }} headSha={headSha} onBack={() => setLinked(null)} />
         </View>
       ) : null}
 
