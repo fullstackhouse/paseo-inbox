@@ -1,6 +1,6 @@
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { type ReactNode, useEffect, useState } from "react";
-import { View } from "react-native";
+import { BackHandler, View } from "react-native";
 import type { QueueTab } from "../shared/deck";
 import { drafted, opensReview, type Run } from "../shared/inbox";
 import { CategoryPicker, PickerInHeader } from "./CategoryPicker";
@@ -56,21 +56,34 @@ export function InboxScreen(props: PluginScreenProps) {
 
 /**
  * The phone list: the split view's queue at full width. A row with a review opens it full screen; one
- * without opens its run detail over the queue, so back returns to the same tab and row.
+ * without opens its run detail over the queue, so back returns to the same tab and row. While the detail
+ * is up, the system back closes it and screen readers skip the queue under it.
  */
 function PhoneQueue({ theme, layout, navigation, host, onShowCards }: PluginScreenProps & { onShowCards(): void }) {
   // Rerun from a run's detail: the detail follows the PR's newest run, which may have a new id.
-  const q = useInboxQueue(host.id, phoneTab, (run) => setDetailId((open) => (open ? run.id : open)));
+  const q = useInboxQueue(host.id, phoneTab, (run, origin) => setDetailId((open) => (open !== null && open === origin ? run.id : open)));
   phoneTab = q.tab;
   const [detailId, setDetailId] = useState<string | null>(null);
   const detail = detailId ? q.view?.runs.find((run) => run.id === detailId) : undefined;
+  const detailOpen = Boolean(detail && q.view);
+  useEffect(() => {
+    if (!detailOpen) return;
+    // Registered after the app's own handler, so it runs first.
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      setDetailId(null);
+      return true;
+    });
+    return () => subscription.remove();
+  }, [detailOpen]);
   const open = (run: Run) => {
     if (drafted(run) || run.state === "needs-decision" || opensReview(run, q.view)) openScreen({ screenId: REVIEW_SCREEN, params: { runId: run.id } });
     else setDetailId(run.id);
   };
   return (
     <View style={{ flex: 1 }}>
-      <InboxQueue q={q} theme={theme} compact style={{ flex: 1 }} onOpen={open} onShowCards={onShowCards} />
+      <View style={{ flex: 1 }} accessibilityElementsHidden={detailOpen} importantForAccessibility={detailOpen ? "no-hide-descendants" : "auto"} aria-hidden={detailOpen || undefined}>
+        <InboxQueue q={q} theme={theme} compact style={{ flex: 1 }} onOpen={open} onShowCards={onShowCards} />
+      </View>
       {detail && q.view ? (
         <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
           <RunDetail
@@ -85,7 +98,7 @@ function PhoneQueue({ theme, layout, navigation, host, onShowCards }: PluginScre
             refresh={q.refresh}
             pollNow={q.pollNow}
             onBack={() => setDetailId(null)}
-            onStarted={(run) => q.follow(run.itemKey, run.rule)}
+            onStarted={(run) => q.follow(run.itemKey, run.rule, run.id)}
           />
         </View>
       ) : null}
