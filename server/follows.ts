@@ -79,8 +79,7 @@ export class PrFollows {
       const known = await this.describedBy(url, deployments);
       for (const deployment of deployments) deployment.description = known.get(deploymentKey(deployment)) ?? null;
     }
-    // A closed or merged PR's links are being retired: none from earlier commits, and none kept for a reopen.
-    if (read && read.state !== "open") this.earlierRead.delete(url);
+    // A closed or merged PR's links are being retired: none from earlier commits (`took` drops what was read before).
     const earlier = read?.state === "open" ? await this.earlierOf(url, read.headSha) : [];
     return deployEntries([...deployments, ...earlier], parsePrRef(url)?.repo);
   }
@@ -164,12 +163,12 @@ export class PrFollows {
       { urls: [url], priority, ...(withDeployments ? { include: ["deployments" as const] } : {}) },
       (update) => {
         const read = update.results.find((result) => result.url === url);
-        if (read?.ok) entry.read = read;
+        if (read?.ok) this.took(url, entry, read);
       },
     ).then(
       (subscription) => {
         const read = subscription.initial.results[0];
-        if (read?.ok) entry.read = read;
+        if (read?.ok) this.took(url, entry, read);
         return subscription;
       },
       (error: unknown) => {
@@ -183,6 +182,12 @@ export class PrFollows {
     // The new subscription replaces the old one once it's in place.
     if (existing) await existing.subscription.then((subscription) => subscription?.unsubscribe()).catch(() => undefined);
     return followed;
+  }
+
+  /** Keeps what the host read; once it reads the PR closed or merged, forgets its earlier links so a reopen reads again. */
+  private took(url: string, entry: Entry, read: Read): void {
+    entry.read = read;
+    if (read.state !== "open") this.earlierRead.delete(url);
   }
 
   private subscriber(): Subscribe | null {

@@ -225,6 +225,11 @@ describe("PrFollows earlier deployments", () => {
     push("open");
     expect(await follows.deployments(A)).toHaveLength(1);
     expect(reads).toBe(2);
+    // Closed and reopened while nobody asked: the push alone forgets what was read before.
+    push("closed");
+    push("open");
+    await follows.deployments(A);
+    expect(reads).toBe(3);
   });
 
   it("reads again after 30s while an earlier described deployment still deploys, so it shows once ready", async () => {
