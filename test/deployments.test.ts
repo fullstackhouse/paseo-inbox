@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PaseoApi } from "@getpaseo/client";
-import { PrFollows } from "../server/follows";
+import { EARLIER_PENDING_MS, PrFollows } from "../server/follows";
 import type { HostChangeRequestRead } from "../server/host-sdk";
 import { fetchEarlierDeployments, fetchPrDeployments } from "../server/upstream";
 import { commitsAgo, deployChips, deployEntries, deployRefetch, earlierText, type Deployment } from "../shared/upstream";
@@ -200,13 +200,31 @@ describe("PrFollows earlier deployments", () => {
     expect(reads).toBe(1);
   });
 
-  it("reads none for a closed or merged PR", async () => {
+  it("reads none for a closed or merged PR, and reads again when it reopens at the same head", async () => {
+    let push: (state: string) => void = () => undefined;
+    const api = {
+      changeRequests: {
+        subscribe: async (_target: unknown, onUpdate: (update: { results: HostChangeRequestRead[]; branches: unknown[] }) => void) => {
+          const at = (state: string) => ({ url: A, ok: true, number: 7, title: "T", state, isDraft: false, checksState: "passing", headSha: "c3", deployments: [] }) as HostChangeRequestRead;
+          push = (state) => onUpdate({ results: [at(state)], branches: [] });
+          return { initial: { results: [at("open")], branches: [] }, unsubscribe: async () => undefined };
+        },
+      },
+    } as unknown as PaseoApi;
+    let reads = 0;
+    const follows = new PrFollows(() => api, Date.now, undefined, async () => {
+      reads++;
+      return [{ ...deployment({ environment: "screenshots/pr-7", description: "Screenshots", url: "https://shots.example/1" }), commitsAgo: 1 }];
+    });
+    expect(await follows.deployments(A)).toHaveLength(1);
     for (const state of ["closed", "merged"]) {
-      const follows = new PrFollows(() => hostAt("c3", state), Date.now, undefined, async () => {
-        throw new Error("should not be asked");
-      });
+      push(state);
       expect(await follows.deployments(A)).toEqual([]);
     }
+    expect(reads).toBe(1);
+    push("open");
+    expect(await follows.deployments(A)).toHaveLength(1);
+    expect(reads).toBe(2);
   });
 
   it("reads again after 30s while an earlier described deployment still deploys, so it shows once ready", async () => {
@@ -218,10 +236,10 @@ describe("PrFollows earlier deployments", () => {
     let calls = 0;
     const follows = new PrFollows(() => hostAt("c3"), () => now, undefined, async () => reads[Math.min(calls++, 1)]!);
     expect(await follows.deployments(A)).toEqual([]);
-    now = 10_000;
+    now = EARLIER_PENDING_MS / 3;
     expect(await follows.deployments(A)).toEqual([]);
     expect(calls).toBe(1);
-    now = 31_000;
+    now = EARLIER_PENDING_MS + 1;
     expect((await follows.deployments(A))?.[0]).toMatchObject({ label: "Screenshots", earlier: { commitsAgo: 1 } });
     now = 120_000;
     await follows.deployments(A);

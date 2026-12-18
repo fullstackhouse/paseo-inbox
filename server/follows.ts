@@ -79,7 +79,8 @@ export class PrFollows {
       const known = await this.describedBy(url, deployments);
       for (const deployment of deployments) deployment.description = known.get(deploymentKey(deployment)) ?? null;
     }
-    // A closed or merged PR's links are being retired: none from earlier commits.
+    // A closed or merged PR's links are being retired: none from earlier commits, and none kept for a reopen.
+    if (read && read.state !== "open") this.earlierRead.delete(url);
     const earlier = read?.state === "open" ? await this.earlierOf(url, read.headSha) : [];
     return deployEntries([...deployments, ...earlier], parsePrRef(url)?.repo);
   }
