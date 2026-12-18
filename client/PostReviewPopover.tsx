@@ -144,8 +144,9 @@ export function makePostPopover(store: PostStore): ComponentType<PluginButtonCon
 function makeStyles(theme: PluginTheme, compact: boolean) {
   const { colors } = theme;
   return {
-    // The host popover pads, scrolls and caps its size; sizing it here again clips it.
-    popover: { gap: 8, minWidth: compact ? undefined : 300 },
+    // The host caps the popover's size but no longer pads it (Paseo hands plugins a raw canvas), so
+    // the padding is ours; sizing it here again clips it.
+    popover: { gap: 8, padding: 12, minWidth: compact ? undefined : 300 },
     title: { color: colors.foreground, fontSize: 14 },
     muted: { color: colors.foregroundMuted, fontSize: 12 },
     warning: { color: colors.statusWarning, fontSize: 12 },
