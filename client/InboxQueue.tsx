@@ -3,7 +3,7 @@ import { useSettings } from "@getpaseo/plugin/client";
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView as HorizontalScroll, Text, TextInput, View, type ViewStyle } from "react-native";
-import { bulkPostNote, failureText, firstMatchTab, followRun, followsFrom, followTarget, isPutOff, newCommits, queueNotice, queueTabs, renderedRows, rowVerdict, ROWS_PAGE, runPill, shownTabs, whoseTabCounts, WHOSE_LABELS, type BulkFailure, type PillTone, type QueueTab } from "../shared/deck";
+import { bulkPostNote, failureText, firstMatchTab, followRun, followTarget, isPutOff, newCommits, queueNotice, queueTabs, renderedRows, rowVerdict, ROWS_PAGE, runPill, shownTabs, whoseTabCounts, WHOSE_LABELS, type BulkFailure, type PillTone, type QueueTab } from "../shared/deck";
 import { addPr, bulkPostable, chatFor, isMine, isUnconfigured, listedRuns, matchesQuery, type InboxView, type Run, type Whose } from "../shared/inbox";
 import { prRefLabel } from "../shared/pane";
 import { queueBlockers, queueReviewers } from "../shared/prFacts";
@@ -23,9 +23,8 @@ import { ago, agoText, HostTag, Pill } from "./ui";
 /** How long typing waits before the search filters the tabs, switches tab and moves the selection. */
 const SEARCH_DEBOUNCE_MS = 200;
 
-/** The pane that shows the queue's runs: which run it shows, and how it shows a run the queue followed. */
+/** The pane that shows the queue's runs: how it shows a run the queue followed. */
 export interface QueuePane {
-  shownId(): string | null;
   onFollow(run: Run): void;
 }
 
@@ -33,7 +32,7 @@ export interface QueuePane {
  * The Inbox queue's state, for the split view's column and the phone list: every host's runs in the tabs,
  * the search (which covers every tab and host and ignores the filter and the project category), the
  * Everyone / To review / Mine filter, and Select mode's bulk post. After Run now, Rerun or Review it goes to
- * the run they started, if `pane` still shows the run whose action it was (`followsFrom`).
+ * the run they started, and `pane` shows it.
  */
 
 export function useInboxQueue(hostId: string, initialTab: QueueTab = "decide", pane?: QueuePane) {
@@ -55,7 +54,7 @@ export function useInboxQueue(hostId: string, initialTab: QueueTab = "decide", p
   const [posting, setPosting] = useState<string | null>(null);
   const [bulkNote, setBulkNote] = useState<string | null>(null);
   // After Run now, Rerun or Review: the PR (and rule) whose newest run the queue goes to once the list shows it.
-  const [followed, setFollowed] = useState<{ itemKey: string; rule?: string; origin: string | null } | null>(null);
+  const [followed, setFollowed] = useState<{ itemKey: string; rule?: string } | null>(null);
   const paneRef = useRef(pane);
   paneRef.current = pane;
   // The tab the next search opens instead of its first match: a followed run's.
@@ -99,8 +98,6 @@ export function useInboxQueue(hostId: string, initialTab: QueueTab = "decide", p
     if (!followed || !view) return;
     const run = followRun(view.runs, followed.itemKey, followed.rule);
     setFollowed(null);
-    // You moved to another row while the action ran: leave the tab, the search and the pane where you put them.
-    if (!followsFrom(followed.origin, paneRef.current?.shownId() ?? null)) return;
     // The list didn't bring the run (it failed, or is behind): In progress is where a started run goes.
     if (!run) return setTab("progress");
     // A run the filter, the category or the search would hide gets a search for its PR, which shows it.
@@ -115,10 +112,9 @@ export function useInboxQueue(hostId: string, initialTab: QueueTab = "decide", p
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [followed, view]);
   /**
-   * Go to the PR's newest run (of `rule`) once the list has it: call after the action's refresh. `origin` is
-   * the run whose action it was, so only the pane still showing it follows.
+   * Go to the PR's newest run (of `rule`) once the list has it: call after the action's refresh.
    */
-  const follow = (itemKey: string, rule?: string, origin: string | null = null) => setFollowed({ itemKey, rule, origin });
+  const follow = (itemKey: string, rule?: string) => setFollowed({ itemKey, rule });
   // The filter's numbers count To decide and In progress as its tabs would show them.
   const counts = useMemo(() => (view?.me ? whoseTabCounts(view, category.passes, options) : null), [view, category, options]);
   // Posts waiting out their Undo, or on their way, that the search matches: in no tab, but not to review again.

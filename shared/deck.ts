@@ -118,13 +118,6 @@ export function queueTabs(runs: readonly Run[], options: QueueOptions & { search
   };
 }
 
-/**
- * Whether the queue follows a run that Run now, Rerun or Review started: always for an action with no origin
- * (Review on a pasted link), else only while the pane still shows `origin`, the run whose action it was. Compare
- * with the row on screen, not the one last clicked: a tab switch shows a row nobody clicked.
- */
-export const followsFrom = (origin: string | null, shownId: string | null) => origin === null || origin === shownId;
-
 /** The tab a run shows on (skipped runs only while searching, under History). */
 export function tabOf(run: Run): QueueTab {
   if (run.state === "needs-decision") return "decide";
