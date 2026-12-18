@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { latestRuns } from "../shared/checks";
 import { trackerTasks } from "../shared/prFacts";
-import { deployEntries, mergeStateOf, type DeployEntry, type Deployment, type PrUpstream } from "../shared/upstream";
+import { commitsAgo, deployEntries, mergeStateOf, type DeployEntry, type Deployment, type PrUpstream } from "../shared/upstream";
 import { gh, type Gh } from "./github";
 
 const Actor = z.object({ login: z.string() }).nullable();
@@ -385,17 +385,58 @@ export async function fetchHeadDeployments(repo: string, number: number, run: Gh
     })
     .parse(await graphql(run, DEPLOYMENTS_QUERY, { owner, name, number }));
   const nodes = value.data.repository.pullRequest.commits.nodes[0]?.commit.deployments.nodes ?? [];
-  return nodes.map((node) => ({
-    environment: node.environment ?? "deployment",
-    description: node.description ?? null,
-    createdAt: node.createdAt,
-    state: node.latestStatus?.state ?? null,
-    logUrl: node.latestStatus?.logUrl ?? null,
-    url: node.statuses.nodes.find((status) => status.environmentUrl)?.environmentUrl ?? null,
-  }));
+  return nodes.map(toDeployment);
 }
 
-/** Preview deployments on the PR's head commit, as header entries. */
+const toDeployment = (node: z.infer<typeof DeploymentNode>): Deployment => ({
+  environment: node.environment ?? "deployment",
+  description: node.description ?? null,
+  createdAt: node.createdAt,
+  state: node.latestStatus?.state ?? null,
+  logUrl: node.latestStatus?.logUrl ?? null,
+  url: node.statuses.nodes.find((status) => status.environmentUrl)?.environmentUrl ?? null,
+});
+
+const EARLIER_QUERY = `query InboxEarlierDeployments($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+    headRefOid
+    commits(last: 100) { nodes { commit { oid } } }
+    timelineItems(itemTypes: [DEPLOYED_EVENT], last: 100) { nodes { ... on DeployedEvent { deployment {
+      commitOid environment description createdAt latestStatus { state logUrl } statuses(first: 10) { nodes { environmentUrl } }
+    } } } }
+  } }
+}`;
+
+/**
+ * The deployments of the PR's earlier commits, each with how many commits before the head it is (`commitsAgo`). Read
+ * from the PR's `DeployedEvent` timeline items, which keep deployments on commits a force-push replaced; the newest
+ * 100 events and the last 100 commits, one GraphQL call. The head commit's are left out: they come from the head read.
+ */
+export async function fetchEarlierDeployments(repo: string, number: number, run: Gh = gh): Promise<Deployment[]> {
+  const [owner, name] = repo.split("/");
+  const pr = z
+    .object({
+      data: z.object({
+        repository: z.object({
+          pullRequest: z.object({
+            headRefOid: z.string(),
+            commits: z.object({ nodes: z.array(z.object({ commit: z.object({ oid: z.string() }) })) }),
+            timelineItems: z.object({ nodes: z.array(z.object({ deployment: DeploymentNode.extend({ commitOid: z.string() }).nullish() }).nullable()) }),
+          }),
+        }),
+      }),
+    })
+    .parse(await graphql(run, EARLIER_QUERY, { owner, name, number })).data.repository.pullRequest;
+  const ago = commitsAgo(pr.commits.nodes.map((node) => node.commit.oid), pr.headRefOid);
+  return pr.timelineItems.nodes.flatMap((item) => {
+    const node = item?.deployment;
+    if (!node || node.commitOid === pr.headRefOid) return [];
+    return [{ ...toDeployment(node), commitsAgo: ago(node.commitOid) }];
+  });
+}
+
+/** The PR's links as header entries: its head commit's deployments, and described ones from earlier commits. */
 export async function fetchPrDeployments(repo: string, number: number, run: Gh = gh): Promise<DeployEntry[]> {
-  return deployEntries(await fetchHeadDeployments(repo, number, run), repo);
+  const [head, earlier] = await Promise.all([fetchHeadDeployments(repo, number, run), fetchEarlierDeployments(repo, number, run)]);
+  return deployEntries([...head, ...earlier], repo);
 }

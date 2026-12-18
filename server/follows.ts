@@ -36,12 +36,16 @@ export class PrFollows {
   private readonly entries = new Map<string, Entry>();
   /** Per PR, each deployment's description by `deploymentKey`, for hosts whose PR service doesn't send them. */
   private readonly descriptions = new Map<string, Map<string, string | null>>();
+  /** Per PR, its earlier commits' deployments, read once per head and PR state (closing a PR retires its links). */
+  private readonly earlierRead = new Map<string, { key: string; deployments: Deployment[] }>();
 
   constructor(
     private readonly paseo: () => PaseoApi | null,
     private readonly now: () => number = Date.now,
     /** Reads the PR's head deployments from GitHub, descriptions included (`fetchHeadDeployments`). */
     private readonly describe?: (url: string) => Promise<Deployment[]>,
+    /** Reads the deployments of the PR's earlier commits from GitHub (`fetchEarlierDeployments`). */
+    private readonly earlier?: (url: string) => Promise<Deployment[]>,
   ) {}
 
   /** True on hosts that follow PRs for plugins. */
@@ -73,7 +77,22 @@ export class PrFollows {
       const known = await this.describedBy(url, deployments);
       for (const deployment of deployments) deployment.description = known.get(deploymentKey(deployment)) ?? null;
     }
-    return deployEntries(deployments, parsePrRef(url)?.repo);
+    const earlier = read ? await this.earlierOf(url, `${read.headSha}:${read.state}`) : [];
+    return deployEntries([...deployments, ...earlier], parsePrRef(url)?.repo);
+  }
+
+  /** The PR's earlier commits' deployments, from GitHub once per `key` (head and state); none when that fails. */
+  private async earlierOf(url: string, key: string): Promise<Deployment[]> {
+    const cached = this.earlierRead.get(url);
+    if (!this.earlier || cached?.key === key) return cached?.deployments ?? [];
+    try {
+      const deployments = await this.earlier(url);
+      this.earlierRead.set(url, { key, deployments });
+      return deployments;
+    } catch (error) {
+      console.error(`[inbox] earlier deployments of ${url}: ${error instanceof Error ? error.message : String(error)}`);
+      return [];
+    }
   }
 
   /** The PR's deployment descriptions, read again from GitHub only when a deployment it hasn't seen shows up. */
@@ -107,6 +126,7 @@ export class PrFollows {
       if (keep.has(url) || (entry.priority === "visible" && this.now() - entry.usedAt < VISIBLE_UNUSED_MS)) continue;
       this.entries.delete(url);
       this.descriptions.delete(url);
+      this.earlierRead.delete(url);
       done.push(entry.subscription.then((subscription) => subscription?.unsubscribe()).catch(() => undefined));
     }
     await Promise.all(done);
@@ -116,6 +136,7 @@ export class PrFollows {
     const entries = [...this.entries.values()];
     this.entries.clear();
     this.descriptions.clear();
+    this.earlierRead.clear();
     await Promise.all(entries.map((entry) => entry.subscription.then((subscription) => subscription?.unsubscribe()).catch(() => undefined)));
   }
 
