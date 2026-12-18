@@ -101,7 +101,7 @@ describe("deployEntries from earlier commits (SPEC-060 decision 4)", () => {
   it("never shows an earlier link that isn't ready: a closed PR's retired links stay gone", () => {
     for (const state of ["INACTIVE", "FAILURE", "IN_PROGRESS", null]) expect(deployEntries([preview, shots({ commitsAgo: 1, state })]).map((entry) => entry.label)).toEqual(["pr-7.shop.example"]);
     expect(deployEntries([shots({ commitsAgo: 1, state: "INACTIVE" })])).toEqual([]);
-    // The newest one was retired; an older ready one of the same label doesn't come back either way it was marked.
+    // Per label, the newest ready one: a retired newer one doesn't hide an older ready one (a closed PR shows none at all).
     expect(deployEntries([shots({ commitsAgo: 1, state: "INACTIVE", createdAt: "2026-11-18T12:00:00Z" }), shots({ commitsAgo: 3, url: "https://shots.example/older" })])).toEqual([
       { state: "ready", label: "Screenshots", link: "https://shots.example/older", described: true, inline: false, earlier: { commitsAgo: 3 } },
     ]);
@@ -140,8 +140,8 @@ describe("deployEntries from earlier commits (SPEC-060 decision 4)", () => {
   });
 });
 
-const earlierResponse = (headRefOid: string, deployments: unknown[]) =>
-  JSON.stringify({ data: { repository: { pullRequest: { headRefOid, commits: { nodes: ["c1", "c2", "c3"].map((oid) => ({ commit: { oid } })) }, timelineItems: { nodes: deployments.map((deployment) => (deployment ? { deployment } : {})) } } } } });
+const earlierResponse = (headRefOid: string, deployments: unknown[], state = "OPEN") =>
+  JSON.stringify({ data: { repository: { pullRequest: { state, headRefOid, commits: { nodes: ["c1", "c2", "c3"].map((oid) => ({ commit: { oid } })) }, timelineItems: { nodes: deployments.map((deployment) => (deployment ? { deployment } : {})) } } } } });
 const timelineNode = (commitOid: string, description: string | null, state: string, url: string | null) => ({
   commitOid,
   environment: description ? "screenshots/pr-7" : "Preview",
@@ -170,6 +170,11 @@ describe("fetchEarlierDeployments", () => {
       ["https://shots.example/x", null],
     ]);
   });
+
+  it("returns none for a closed or merged PR, whose links are being retired", async () => {
+    for (const state of ["CLOSED", "MERGED"])
+      expect(await fetchEarlierDeployments("acme/shop", 7, async () => earlierResponse("c3", [timelineNode("c1", "Screenshots", "SUCCESS", "https://shots.example/1")], state))).toEqual([]);
+  });
 });
 
 describe("PrFollows earlier deployments", () => {
@@ -195,6 +200,34 @@ describe("PrFollows earlier deployments", () => {
     expect(reads).toBe(1);
   });
 
+  it("reads none for a closed or merged PR", async () => {
+    for (const state of ["closed", "merged"]) {
+      const follows = new PrFollows(() => hostAt("c3", state), Date.now, undefined, async () => {
+        throw new Error("should not be asked");
+      });
+      expect(await follows.deployments(A)).toEqual([]);
+    }
+  });
+
+  it("reads again after 30s while an earlier described deployment still deploys, so it shows once ready", async () => {
+    let now = 0;
+    const reads = [
+      [{ ...deployment({ environment: "screenshots/pr-7", description: "Screenshots", url: null, state: "IN_PROGRESS" }), commitsAgo: 1 }],
+      [{ ...deployment({ environment: "screenshots/pr-7", description: "Screenshots", url: "https://shots.example/1" }), commitsAgo: 1 }],
+    ];
+    let calls = 0;
+    const follows = new PrFollows(() => hostAt("c3"), () => now, undefined, async () => reads[Math.min(calls++, 1)]!);
+    expect(await follows.deployments(A)).toEqual([]);
+    now = 10_000;
+    expect(await follows.deployments(A)).toEqual([]);
+    expect(calls).toBe(1);
+    now = 31_000;
+    expect((await follows.deployments(A))?.[0]).toMatchObject({ label: "Screenshots", earlier: { commitsAgo: 1 } });
+    now = 120_000;
+    await follows.deployments(A);
+    expect(calls).toBe(2);
+  });
+
   it("shows the head's alone when GitHub can't be read", async () => {
     const follows = new PrFollows(() => hostAt("c3"), Date.now, undefined, async () => {
       throw new Error("rate limited");
@@ -213,31 +246,38 @@ describe("fetchPrDeployments", () => {
       latestStatus: state ? { state, logUrl: "https://vercel.example/logs" } : null,
       statuses: { nodes: urls.map((environmentUrl) => ({ environmentUrl })) },
     });
-    const result = await fetchPrDeployments("acme/shop", 7, async (args) => {
-      calls.push(args);
-      if (args.join(" ").includes("DEPLOYED_EVENT")) return earlierResponse("c3", [timelineNode("c2", "Atlas", "SUCCESS", "https://atlas.example")]);
-      return JSON.stringify({
-        data: {
-          repository: {
-            pullRequest: {
-              commits: {
-                nodes: [
-                  {
-                    commit: {
-                      deployments: {
-                        nodes: [node("2026-11-18T10:00:00Z", "SUCCESS", [null, "https://shop-abc.vercel.app"]), node("2026-11-18T09:00:00Z", null, []), node("2026-11-18T09:30:00Z", "SUCCESS", ["https://github.com/acme/shop/blob/qa-evidence-pr-7/README.md"], "Screenshots")],
-                      },
+    const headResponse = JSON.stringify({
+      data: {
+        repository: {
+          pullRequest: {
+            commits: {
+              nodes: [
+                {
+                  commit: {
+                    deployments: {
+                      nodes: [node("2026-11-18T10:00:00Z", "SUCCESS", [null, "https://shop-abc.vercel.app"]), node("2026-11-18T09:00:00Z", null, []), node("2026-11-18T09:30:00Z", "SUCCESS", ["https://github.com/acme/shop/blob/qa-evidence-pr-7/README.md"], "Screenshots")],
                     },
                   },
-                ],
-              },
+                },
+              ],
             },
           },
         },
-      });
+      },
+    });
+    const result = await fetchPrDeployments("acme/shop", 7, async (args) => {
+      calls.push(args);
+      if (args.join(" ").includes("DEPLOYED_EVENT")) return earlierResponse("c3", [timelineNode("c2", "Atlas", "SUCCESS", "https://atlas.example")]);
+      return headResponse;
     });
     expect(calls).toHaveLength(2);
     expect(calls[0]).toContain("number=7");
+    // The head's links still show when the earlier read fails.
+    const failing = await fetchPrDeployments("acme/shop", 7, async (args) => {
+      if (args.join(" ").includes("DEPLOYED_EVENT")) throw new Error("timeline unavailable");
+      return headResponse;
+    });
+    expect(failing).toEqual(result.filter((entry) => !entry.earlier));
     expect(result).toEqual([
       { state: "ready", label: "shop-abc.vercel.app", link: "https://shop-abc.vercel.app", described: false, inline: false },
       { state: "ready", label: "Atlas", link: "https://atlas.example", described: true, inline: false, earlier: { commitsAgo: 1 } },

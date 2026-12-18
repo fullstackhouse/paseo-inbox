@@ -1,7 +1,7 @@
 import type { PaseoApi } from "@getpaseo/client";
 import type { Checks } from "../shared/inbox";
 import { parsePrRef } from "../shared/inbox";
-import { deployEntries, type DeployEntry, type Deployment } from "../shared/upstream";
+import { deployEntries, deployState, type DeployEntry, type Deployment } from "../shared/upstream";
 import type { HostChangeRequestRead, HostSubscription } from "./host-sdk";
 
 type Subscribe = NonNullable<NonNullable<PaseoApi["changeRequests"]>["subscribe"]>;
@@ -9,6 +9,8 @@ type Read = Extract<HostChangeRequestRead, { ok: true }>;
 
 /** A review screen's PR nobody looked at for this long is unfollowed. */
 export const VISIBLE_UNUSED_MS = 10 * 60_000;
+/** How long an earlier-commits read holding a described deployment still deploying is reused. */
+export const EARLIER_PENDING_MS = 30_000;
 
 interface Entry {
   subscription: Promise<HostSubscription | null>;
@@ -36,8 +38,8 @@ export class PrFollows {
   private readonly entries = new Map<string, Entry>();
   /** Per PR, each deployment's description by `deploymentKey`, for hosts whose PR service doesn't send them. */
   private readonly descriptions = new Map<string, Map<string, string | null>>();
-  /** Per PR, its earlier commits' deployments, read once per head and PR state (closing a PR retires its links). */
-  private readonly earlierRead = new Map<string, { key: string; deployments: Deployment[] }>();
+  /** Per PR, its earlier commits' deployments, read once per head (`earlierOf`). */
+  private readonly earlierRead = new Map<string, { head: string; at: number; deployments: Deployment[] }>();
 
   constructor(
     private readonly paseo: () => PaseoApi | null,
@@ -77,17 +79,23 @@ export class PrFollows {
       const known = await this.describedBy(url, deployments);
       for (const deployment of deployments) deployment.description = known.get(deploymentKey(deployment)) ?? null;
     }
-    const earlier = read ? await this.earlierOf(url, `${read.headSha}:${read.state}`) : [];
+    // A closed or merged PR's links are being retired: none from earlier commits.
+    const earlier = read?.state === "open" ? await this.earlierOf(url, read.headSha) : [];
     return deployEntries([...deployments, ...earlier], parsePrRef(url)?.repo);
   }
 
-  /** The PR's earlier commits' deployments, from GitHub once per `key` (head and state); none when that fails. */
-  private async earlierOf(url: string, key: string): Promise<Deployment[]> {
+  /**
+   * The PR's earlier commits' deployments, from GitHub once per head; none when that fails. While a described one is
+   * still deploying (its commit's job outlived the push), read again after `EARLIER_PENDING_MS`, so it shows once ready.
+   */
+  private async earlierOf(url: string, head: string): Promise<Deployment[]> {
     const cached = this.earlierRead.get(url);
-    if (!this.earlier || cached?.key === key) return cached?.deployments ?? [];
+    if (!this.earlier) return [];
+    const pending = cached?.deployments.some((deployment) => deployment.description?.trim() && deployState(deployment.state) === "deploying");
+    if (cached?.head === head && !(pending && this.now() - cached.at >= EARLIER_PENDING_MS)) return cached.deployments;
     try {
       const deployments = await this.earlier(url);
-      this.earlierRead.set(url, { key, deployments });
+      this.earlierRead.set(url, { head, at: this.now(), deployments });
       return deployments;
     } catch (error) {
       console.error(`[inbox] earlier deployments of ${url}: ${error instanceof Error ? error.message : String(error)}`);

@@ -113,7 +113,7 @@ export const DeployEntrySchema = z.object({
 });
 export type DeployEntry = z.infer<typeof DeployEntrySchema>;
 
-const deployState = (state: string | null): DeployEntry["state"] | null =>
+export const deployState = (state: string | null): DeployEntry["state"] | null =>
   state === "SUCCESS"
     ? "ready"
     : state && ["IN_PROGRESS", "QUEUED", "PENDING", "WAITING"].includes(state)
