@@ -48,7 +48,9 @@ export function RunDetail(props: {
   const settings = useSettings(inboxSettings);
   const pr = view.items[run.itemKey]?.pr;
   const remote = Boolean(untag(run.id).serverId);
+  // undefined while the lookup runs; null when it found none.
   const [clone, setClone] = useState<string | null | undefined>(undefined);
+  const [lookupError, setLookupError] = useState<string | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
   const repo = pr?.repo;
@@ -58,7 +60,11 @@ export function RunDetail(props: {
     let live = true;
     find({ repo: lookUp })
       .then((found) => live && setClone(found.path))
-      .catch(() => live && setClone(null));
+      .catch((caught) => {
+        if (!live) return;
+        setClone(null);
+        setLookupError(failureText(caught));
+      });
     return () => {
       live = false;
     };
@@ -101,7 +107,8 @@ export function RunDetail(props: {
         : undefined;
   const canRun = run.state !== "running" && run.state !== "queued" && run.state !== "no-checkout";
   const canDismiss = run.state !== "running" && run.state !== "done";
-  const detail = runDetailText(run, { repo, clone: clone ?? null, host: remote ? props.hostLabel : null, reviewRules: view.reviewRules });
+  const cloneLookup = !lookUp ? undefined : clone === undefined ? ("pending" as const) : lookupError ? { error: lookupError } : undefined;
+  const detail = runDetailText(run, { repo, clone: clone ?? null, cloneLookup, host: remote ? props.hostLabel : null, reviewRules: view.reviewRules });
 
   const buttons: { id: string; label: string; icon?: string; primary?: boolean; onPress(): void }[] = [
     ...(canRun ? [{ id: "run", label: busy === "run" ? "Starting…" : run.agentId ? "Rerun" : "Run now", icon: "Play", primary: true, onPress: () => void start() }] : []),

@@ -40,12 +40,13 @@ export function useRecap(run: Run | undefined, draft: ReviewDraft | null): Recap
 }
 
 /** "Request changes 71%". */
-export function VerdictPill({ theme, verdict, confidence }: { theme: PluginTheme; verdict: Verdict; confidence: number }) {
+export function VerdictPill({ theme, verdict, confidence }: { theme: PluginTheme; verdict: Verdict; confidence: number | null }) {
   const words = verdictWords(verdict);
   return (
     <Pill theme={theme} color={verdictColor(theme, verdict)}>
       {words.charAt(0).toUpperCase()}
-      {words.slice(1)} {confidence}%
+      {words.slice(1)}
+      {confidence === null ? "" : ` ${confidence}%`}
     </Pill>
   );
 }

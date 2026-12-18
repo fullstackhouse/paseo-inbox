@@ -3,8 +3,8 @@ import { useSettings, type PluginScreenProps } from "@getpaseo/plugin/client";
 import { useRpc } from "./rpc";
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Animated, PanResponder, Pressable, Text, View } from "react-native";
-import { caughtUpLine, deckPosition, deckQueue, inReviewCount, stepCursor, mainAction, newCommits, otherVerdicts, putOffCount, releasedSwipe, type CheckItem, type DeckCursor, type MainAction, type QueueTab } from "../shared/deck";
+import { ActivityIndicator, Animated, PanResponder, Pressable, Text, View } from "react-native";
+import { caughtUpLine, caughtUpTab, deckPosition, deckQueue, inReviewCount, stepCursor, mainAction, newCommits, otherVerdicts, putOffCount, releasedSwipe, type CheckItem, type DeckCursor, type MainAction, type QueueTab } from "../shared/deck";
 import { isMine, isUnconfigured, runNow, skipRun, type InboxView, type Run } from "../shared/inbox";
 import { prRefLabel } from "../shared/pane";
 import { queueChips, queueReviewers } from "../shared/prFacts";
@@ -95,7 +95,13 @@ export function InboxDeck({ theme, layout, navigation, hostId, onShowList }: { t
         </Pressable>
       </View>
       {error ? <Text style={styles.error}>{error}</Text> : null}
-      {!view ? null : top ? (
+      {!view ? (
+        error ? null : (
+          <View style={styles.empty}>
+            <ActivityIndicator color={theme.colors.foregroundMuted} accessibilityLabel="Loading" />
+          </View>
+        )
+      ) : top ? (
         <DeckCard
           key={top.id}
           run={top}
@@ -120,7 +126,7 @@ export function InboxDeck({ theme, layout, navigation, hostId, onShowList }: { t
           unconfigured={unconfigured}
           line={caughtUpLine(view.runs, putOff, inReview)}
           putOff={putOff}
-          onList={() => onShowList("history")}
+          onList={() => onShowList(caughtUpTab(putOff, inReview))}
           onShowPutOff={() => setShowPutOff(true)}
         />
       )}
@@ -137,7 +143,7 @@ function Pager({ theme, icon, label, target, onPress }: { theme: PluginTheme; ic
   );
 }
 
-/** C3: nothing left to decide, what is still moving, and the way to the queue (on History) or the put-off drafts. */
+/** C3: nothing left to decide, what is still moving, and the way to the queue (To decide while drafts wait there, else History) or the put-off drafts. */
 function CaughtUp({ theme, styles, unconfigured, line, putOff, onList, onShowPutOff }: { theme: PluginTheme; styles: DeckStyles; unconfigured: boolean; line: string; putOff: number; onList(): void; onShowPutOff(): void }) {
   if (unconfigured) {
     return (
