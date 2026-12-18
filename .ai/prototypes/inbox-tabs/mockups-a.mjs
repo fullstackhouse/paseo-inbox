@@ -217,7 +217,7 @@ export function inboxTabsMockups(kit) {
         id: 's10',
         caption: 'A pasted PR link with no run yet',
         html: M.win(M.queue({ tab: 'decide', tabs: inboxTabs({ decide: 0 }, ['history', 'dismissed']), rows: [], search: 'https://github.com/fullstackhouse/casteo/pull/3910', empty: 'link' }), ''),
-        notes: ['Review (or Enter) queues the run; it shows under In progress, which opens.'],
+        notes: ['Review (or Enter) queues the run, and the queue goes to it: In progress, or History when the repo has no clone.'],
       },
       {
         id: 's11',
