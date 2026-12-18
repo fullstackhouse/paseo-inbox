@@ -426,7 +426,7 @@ reasoning (markdown): one lead sentence naming the deciding finding, or "No bloc
 
 chapters (the review's Code tour): group every changed file into chapters that tell the PR's story (schema, then logic, then tests). Each file goes in exactly one chapter. body: 2-3 sentences on what the group changes and what to look at closely.
 
-comments: only what's worth a human's time: real bugs, risky patterns, missing tests, unclear naming. No linter nits. None at all is a fine review of a clean PR. line = the new-file line (side RIGHT), on a line the diff touches; use null for a comment on the whole file. The first sentence is the finding, on its own line. Never write the grade into the body.
+comments: only what's worth a human's time: real bugs, risky patterns, missing tests, unclear naming. No linter nits. None at all is a fine review of a clean PR. line = the new-file line (side RIGHT), on a line the diff touches; use null for a comment on the whole file. The first sentence is the finding, on its own line; then what it does to a person or caller. Name the problem, not the fix: the author decides how to solve it, so prescribe no rows, copy or code unless the human asks; at most one hint, phrased as a question. Never write the grade into the body.
 
 severity: "blocker" means you wouldn't approve with it in (data loss, a security hole, wrong behaviour on a real path, a broken build). "minor" means it should be fixed but it's the author's call. "nit" means taste. null means it isn't a finding: a question, a note, praise. Grade as if the finding is true, and put doubt in reasoning and confidence, not in a softer grade.
 
