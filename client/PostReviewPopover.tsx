@@ -72,10 +72,10 @@ export function makePostPopover(store: PostStore): ComponentType<PluginButtonCon
     }, [target]);
 
     // Posted, but the workspace stayed: the pill no longer offers Post, so say it here before the target goes.
-    if (kept) return <Text style={styles.warning}>Posted. Kept the workspace: {kept}.</Text>;
-    if (!target) return <Text style={styles.muted}>Nothing to post.</Text>;
-    if (error && !loaded) return <Text style={styles.danger}>{error}</Text>;
-    if (!loaded) return <ActivityIndicator color={props.theme.colors.foregroundMuted} />;
+    if (kept) return <View style={styles.popover}><Text style={styles.warning}>Posted. Kept the workspace: {kept}.</Text></View>;
+    if (!target) return <View style={styles.popover}><Text style={styles.muted}>Nothing to post.</Text></View>;
+    if (error && !loaded) return <View style={styles.popover}><Text style={styles.danger}>{error}</Text></View>;
+    if (!loaded) return <View style={styles.popover}><ActivityIndicator color={props.theme.colors.foregroundMuted} /></View>;
 
     const { draft, summary } = loaded;
     const { posted, folded, replies, held, dropped } = summary;
