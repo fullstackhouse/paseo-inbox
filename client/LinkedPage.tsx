@@ -19,12 +19,14 @@ export type LinkedTarget = { label: string; link: string };
 export function LinkedPage({ theme, compact, target, pr, onBack }: { theme: PluginTheme; compact: boolean; target: LinkedTarget; pr: { itemKey: string } | { ref: string }; onBack(): void }) {
   const load = useRpc(getLinkedPage);
   const page = useQuery({
-    queryKey: ["inbox.linked_page", target.link],
+    queryKey: ["inbox.linked_page", "itemKey" in pr ? pr.itemKey : pr.ref, target.link],
     queryFn: () => load({ ...pr, url: target.link }),
+    // The page and its images are heavy; Back and reopen shows the copy already read.
+    staleTime: 5 * 60_000,
     retry: false,
     refetchOnWindowFocus: false,
   });
-  const markdown = useMemo(() => (page.data ? withImages(page.data.markdown, page.data.path, page.data.images) : ""), [page.data]);
+  const markdown = useMemo(() => (page.data ? withImages(page.data.markdown, page.data.path, page.data.images, page.data.tooLarge) : ""), [page.data]);
   const muted = { color: theme.colors.foregroundMuted, fontSize: 13 };
   const openOnGitHub = (
     <Pressable accessibilityRole="link" onPress={() => openUrl(target.link)} hitSlop={4} style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, borderWidth: 1, borderColor: theme.colors.border }}>

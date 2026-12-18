@@ -252,6 +252,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
     setTab(params.tab === "github" ? "github" : "summary");
     setAskingSummary(params.ask === "summary");
     setPreviewing(false);
+    setLinked(null);
     setOpenFiles(new Set());
     setClosedChapters(new Set());
     setCurrent(null);
@@ -561,13 +562,14 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
   // The split view's A and P keys.
   const askSignal = split?.askSignal ?? 0;
   useEffect(() => {
-    if (!askSignal) return;
+    // A linked page covers the review: its keys wait until Back.
+    if (!askSignal || linked) return;
     setTab("summary");
     setAskingSummary(true);
   }, [askSignal]);
   const postSignal = split?.postSignal ?? 0;
   useEffect(() => {
-    if (!postSignal || !split || !draft || draft.postedUrl || !pr) return;
+    if (!postSignal || linked || !split || !draft || draft.postedUrl || !pr) return;
     if (stale) toast.show(staleText(pr.number));
     else split.onPost(effectiveVerdict(draft, own));
   }, [postSignal]);
@@ -677,6 +679,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
       })
       .catch(fail);
   keys.current = (key) => {
+    if (linked) return false;
     // Beside the split view's queue, j/k move through the queue instead.
     if (split && (key === "j" || key === "k")) return false;
     if (tab !== "files" || !details) return false;

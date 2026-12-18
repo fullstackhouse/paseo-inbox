@@ -62,6 +62,7 @@ export function PrPreview(props: {
   const [paneWidth, setPaneWidth] = useState(0);
   // A link chip's page from the PR's own repo, shown over the preview until Back (SPEC-060 A2).
   const [linked, setLinked] = useState<LinkedTarget | null>(null);
+  useEffect(() => setLinked(null), [prRef]);
   const loadUpstream = useRpc(previewPrUpstream);
   const upstream = useQuery({
     queryKey: ["inbox.pr_upstream_preview", prRef],

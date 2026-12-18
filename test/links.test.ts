@@ -52,6 +52,18 @@ describe("link labels", () => {
   });
 });
 
+describe("described deployments without a URL", () => {
+  it("shows a failed one by its label, opening its log", () => {
+    expect(deployEntries([shots({ state: "FAILURE", url: null, logUrl: "https://ci/x" })], REPO)).toEqual([
+      { state: "failed", label: "Screenshots", link: "https://ci/x", described: true, inline: false },
+    ]);
+  });
+
+  it("doesn't let one GitHub just created, with no status yet, hide the ready link", () => {
+    expect(deployEntries([shots(), shots({ createdAt: "2026-12-18T12:00:00Z", state: null, url: null })], REPO).map((entry) => [entry.state, entry.label])).toEqual([["ready", "Screenshots"]]);
+  });
+});
+
 describe("link chips", () => {
   it("puts undescribed links first, then single links by label, then groups by label with their links by name", () => {
     const entries = deployEntries(
@@ -83,8 +95,14 @@ describe("same-repo pages", () => {
     expect(repoPage("http://github.com/acme/shop/blob/main/README.md", REPO)).toBeNull();
   });
 
+  it("refuses dot segments, which GitHub's API would resolve into another repo", () => {
+    for (const path of ["main/../../../other/private/contents/notes.md", "main/%2e%2e/%2E%2E/x.md", "main/..%2F..%2Fx.md", "main/./README.md"])
+      expect(repoPage(`https://github.com/acme/shop/blob/${path}`, REPO)).toBeNull();
+  });
+
   it("marks inline links on entries, only when ready", () => {
     expect(deployEntries([shots()], REPO)[0]?.inline).toBe(true);
+    expect(deployEntries([shots({ state: "IN_PROGRESS", logUrl: null })], REPO)[0]).toMatchObject({ state: "deploying", inline: false });
     expect(deployEntries([shots()], "acme/other")[0]?.inline).toBe(false);
     expect(deployEntries([shots()])[0]?.inline).toBe(false);
     expect(deployEntries([shots({ state: "FAILURE", logUrl: "https://ci/1" })], REPO)[0]?.inline).toBe(false);
@@ -146,8 +164,23 @@ describe("fetchLinkedPage", () => {
       "repos/acme/shop/git/blobs/s2": { content: "iVBO\nRw==" },
     });
     const page = await fetchLinkedPage(REPO, "https://github.com/acme/shop/tree/feat/x/qa", run);
-    expect(page).toEqual({ title: "Shots", path: "qa/README.md", ref: "feat/x", markdown: "# Shots\n![A](a.png) ![B](b.png)", images: [{ path: "qa/a.png", dataUri: "data:image/png;base64,iVBORw==" }] });
+    expect(page).toEqual({ title: "Shots", path: "qa/README.md", ref: "feat/x", markdown: "# Shots\n![A](a.png) ![B](b.png)", images: [{ path: "qa/a.png", dataUri: "data:image/png;base64,iVBORw==" }], tooLarge: [] });
     expect(calls[0]).toBe("repos/acme/shop/contents/x/qa?ref=feat");
+  });
+
+  it("leaves out images over the size limits, listing them as too large", async () => {
+    const image = (name: string, size: number) => ({ [`repos/acme/shop/contents/${name}?ref=main`]: { type: "file", path: name, sha: name, size, encoding: "base64", content: "QQ==" } });
+    const { run } = fakeGh({
+      "repos/acme/shop/contents/README.md?ref=main": { type: "file", path: "README.md", sha: "p", encoding: "base64", content: b64("![a](a.png) ![b](b.png) ![c](c.png) ![d](d.png)") },
+      ...image("a.png", 4),
+      ...image("b.png", 9),
+      ...image("c.png", 5),
+      ...image("d.png", 1),
+    });
+    const page = await fetchLinkedPage(REPO, "https://github.com/acme/shop/blob/main/README.md", run, { images: 3, imageBytes: 8, totalBytes: 8 });
+    expect(page.images.map((image) => image.path)).toEqual(["a.png"]);
+    expect(page.tooLarge).toEqual(["d.png", "b.png", "c.png"]);
+    expect(withImages("![c](c.png)", page.path, page.images, page.tooLarge)).toBe("*c* · Image too large to show here");
   });
 
   it("refuses links outside the PR's repo and pages GitHub doesn't have", async () => {

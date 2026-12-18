@@ -131,7 +131,16 @@ export function deployEntries(deployments: Deployment[], repo?: string): DeployE
   const newest = [...deployments].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const byKey = new Map<string, Deployment>();
   for (const deployment of newest) {
-    const key = descriptionOf(deployment) ? `environment:${deployment.environment}` : deployment.url ? `url:${deployment.url}` : null;
+    // A described deployment without a URL only counts while it deploys or once it failed (its log is the link):
+    // one GitHub just created, with no status yet, must not hide the environment's ready link.
+    const state = deployState(deployment.state);
+    const key = descriptionOf(deployment)
+      ? deployment.url || state === "deploying" || state === "failed"
+        ? `environment:${deployment.environment}`
+        : null
+      : deployment.url
+        ? `url:${deployment.url}`
+        : null;
     if (key && !byKey.has(key)) byKey.set(key, deployment);
   }
   const entries: DeployEntry[] = [];
@@ -140,9 +149,10 @@ export function deployEntries(deployments: Deployment[], repo?: string): DeployE
     if (!state) continue;
     const description = descriptionOf(deployment);
     const url = deployment.url;
-    if (!url && state !== "deploying") continue;
-    const link = url && (state === "ready" || state === "inactive") ? url : (deployment.logUrl ?? url);
-    entries.push({ state, label: description ?? hostOf(url!), link, described: Boolean(description), inline: Boolean(repo && link && link === url && repoPage(link, repo)) });
+    if (!url && state !== "deploying" && state !== "failed") continue;
+    const settled = state === "ready" || state === "inactive";
+    const link = url && settled ? url : (deployment.logUrl ?? url);
+    entries.push({ state, label: description ?? hostOf(url!), link, described: Boolean(description), inline: Boolean(settled && repo && url && repoPage(url, repo)) });
   }
   const running = newest.find((deployment) => !deployment.url && !descriptionOf(deployment) && deployState(deployment.state) === "deploying");
   if (running) entries.push({ state: "deploying", label: running.environment, link: running.logUrl, described: false, inline: false });

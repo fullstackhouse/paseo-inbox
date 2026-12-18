@@ -20,10 +20,14 @@ export function repoPage(url: string, repo: string): RepoPage | null {
     return null;
   }
   const kind = match[3]!.toLowerCase() as RepoPage["kind"];
-  if (!segments.length) return null;
+  // GitHub's API resolves dot segments, so `blob/main/../../../other/repo/…` would read another repo.
+  if (!segments.length || segments.some(unsafeSegment)) return null;
   if (kind === "blob" && (segments.length < 2 || !MARKDOWN.test(segments[segments.length - 1]!))) return null;
   return { kind, segments };
 }
+
+/** A path part that could step out of its folder (or repo): `.`, `..`, or one hiding a separator. */
+export const unsafeSegment = (segment: string) => segment === "." || segment === ".." || /[\\/]/.test(segment);
 
 /** The (ref, path) splits to try, shortest ref first: `feat/x/docs/a.md` may be ref `feat/x` or `feat`. */
 export function pageCandidates(page: RepoPage, limit = 6): { ref: string; path: string }[] {
@@ -71,14 +75,19 @@ export function imagePaths(markdown: string, pagePath: string): string[] {
   return [...paths];
 }
 
-/** The page with its repo images as data URIs; an image the branch lacks becomes its caption and "Image not found". */
-export function withImages(markdown: string, pagePath: string, images: readonly { path: string; dataUri: string }[]): string {
+/**
+ * The page with its repo images as data URIs; an image the branch lacks becomes its caption and "Image not found", one
+ * left out for its size its caption and "Image too large to show here".
+ */
+export function withImages(markdown: string, pagePath: string, images: readonly { path: string; dataUri: string }[], tooLarge: readonly string[] = []): string {
   const byPath = new Map(images.map((image) => [image.path, image.dataUri]));
+  const large = new Set(tooLarge);
   return markdown.replace(IMAGE, (whole, caption: string, src: string) => {
     const path = resolveImagePath(pagePath, src);
     if (!path) return whole;
     const dataUri = byPath.get(path);
     if (dataUri) return `![${caption}](${dataUri})`;
+    if (large.has(path)) return `*${caption.trim() || path}* · Image too large to show here`;
     return `*${caption.trim() || path}* · Image not found`;
   });
 }
@@ -100,6 +109,8 @@ export const LinkedPageSchema = z.object({
   ref: z.string(),
   markdown: z.string(),
   images: z.array(z.object({ path: z.string(), dataUri: z.string() })),
+  /** Images on the branch left out because they, or the page's images together, are over the size limits. */
+  tooLarge: z.array(z.string()).default([]),
 });
 export type LinkedPage = z.infer<typeof LinkedPageSchema>;
 
