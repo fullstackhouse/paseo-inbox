@@ -1,5 +1,6 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
+import { repoPage } from "./linkedPage";
 
 export const MergeStateSchema = z.enum(["clean", "conflicts", "behind", "blocked", "unstable", "draft", "unknown"]);
 export type MergeState = z.infer<typeof MergeStateSchema>;
@@ -86,6 +87,8 @@ export const previewPrUpstream = defineRpc({
 /** One GitHub deployment on the PR's head commit; `url` is the first environment URL among its statuses. */
 export type Deployment = {
   environment: string;
+  /** The deployment's own description: the repo's name for the link. */
+  description: string | null;
   createdAt: string;
   state: string | null;
   logUrl: string | null;
@@ -96,6 +99,10 @@ export const DeployEntrySchema = z.object({
   state: z.enum(["ready", "deploying", "failed", "inactive"]),
   label: z.string(),
   link: z.string().nullable(),
+  /** The label is the deployment's description, not its host. Older plugin builds didn't send it. */
+  described: z.boolean().default(false),
+  /** The link is a markdown page or folder in the PR's own repo on GitHub, which opens inside the review. */
+  inline: z.boolean().default(false),
 });
 export type DeployEntry = z.infer<typeof DeployEntrySchema>;
 
@@ -111,28 +118,75 @@ const deployState = (state: string | null): DeployEntry["state"] | null =>
           : null;
 
 const hostOf = (url: string) => /^[a-z][a-z0-9+.-]*:\/\/([^/?#]+)/i.exec(url)?.[1] ?? url;
+const descriptionOf = (deployment: Deployment) => deployment.description?.trim() || null;
 
 /**
- * Preview links for the header: one entry per URL (its newest deployment wins), labelled by host.
- * Inactive ones show only when nothing else does. Deployments without a URL (teardowns, a CD job that
- * doesn't report one) show as a single "deploying" entry while any of them runs, else not at all.
+ * The header's links: a deployment with a description is labelled by it (one entry per environment, its newest
+ * deployment winning), one without by its URL's host (one entry per URL). Inactive ones show only when nothing else
+ * does. Undescribed deployments without a URL (teardowns, a CD job that doesn't report one) show as a single
+ * "deploying" entry while any of them runs; a described one shows while it deploys or once it failed, opening its log. `repo` (the PR's
+ * `owner/name`) marks links to its own markdown pages `inline`. Undescribed entries come first, then the rest by label.
  */
-export function deployEntries(deployments: Deployment[]): DeployEntry[] {
+export function deployEntries(deployments: Deployment[], repo?: string): DeployEntry[] {
   const newest = [...deployments].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const byUrl = new Map<string, Deployment>();
-  for (const deployment of newest)
-    if (deployment.url && !byUrl.has(deployment.url)) byUrl.set(deployment.url, deployment);
+  const byKey = new Map<string, Deployment>();
+  for (const deployment of newest) {
+    // A described deployment without a URL only counts while it deploys or once it failed (its log is the link):
+    // one GitHub just created, with no status yet, must not hide the environment's ready link.
+    const state = deployState(deployment.state);
+    const key = descriptionOf(deployment)
+      ? deployment.url || state === "deploying" || state === "failed"
+        ? `environment:${deployment.environment}`
+        : null
+      : deployment.url
+        ? `url:${deployment.url}`
+        : null;
+    if (key && !byKey.has(key)) byKey.set(key, deployment);
+  }
   const entries: DeployEntry[] = [];
-  for (const [url, deployment] of byUrl) {
+  for (const deployment of byKey.values()) {
     const state = deployState(deployment.state);
     if (!state) continue;
-    const link = state === "ready" || state === "inactive" ? url : (deployment.logUrl ?? url);
-    entries.push({ state, label: hostOf(url), link });
+    const description = descriptionOf(deployment);
+    const url = deployment.url;
+    if (!url && state !== "deploying" && state !== "failed") continue;
+    const settled = state === "ready" || state === "inactive";
+    const link = url && settled ? url : (deployment.logUrl ?? url);
+    entries.push({ state, label: description ?? hostOf(url!), link, described: Boolean(description), inline: Boolean(settled && repo && url && repoPage(url, repo)) });
   }
-  const running = newest.find((deployment) => !deployment.url && deployState(deployment.state) === "deploying");
-  if (running) entries.push({ state: "deploying", label: running.environment, link: running.logUrl });
+  const running = newest.find((deployment) => !deployment.url && !descriptionOf(deployment) && deployState(deployment.state) === "deploying");
+  if (running) entries.push({ state: "deploying", label: running.environment, link: running.logUrl, described: false, inline: false });
   const live = entries.filter((entry) => entry.state !== "inactive");
-  return (live.length ? live : entries).sort((a, b) => a.label.localeCompare(b.label));
+  return (live.length ? live : entries).sort((a, b) => Number(a.described) - Number(b.described) || a.label.localeCompare(b.label));
+}
+
+/** A header chip: one link, or the links whose labels share the part before " · " (`Docs · API`, `Docs · Guide`). */
+export type DeployChip = { kind: "link"; entry: DeployEntry } | { kind: "group"; label: string; entries: DeployEntry[] };
+
+const SEPARATOR = " · ";
+/** The group a described link folds into, by the part of its label before " · "; null for one that doesn't fold. */
+export const groupLabel = (entry: DeployEntry): string | null => (entry.described && entry.label.includes(SEPARATOR) ? entry.label.slice(0, entry.label.indexOf(SEPARATOR)) : null);
+/** A grouped link's name in its group's menu: the part of the label after " · ". */
+export const memberLabel = (entry: DeployEntry): string => (groupLabel(entry) === null ? entry.label : entry.label.slice(entry.label.indexOf(SEPARATOR) + SEPARATOR.length));
+
+/**
+ * `deployEntries` as chips: links without a description (the preview) first, then single links by label, then groups
+ * by label, each group's links by name. A group of one stays a plain chip with its full label.
+ */
+export function deployChips(entries: readonly DeployEntry[]): DeployChip[] {
+  const groups = new Map<string, DeployEntry[]>();
+  for (const entry of entries) {
+    const group = groupLabel(entry);
+    if (group !== null) groups.set(group, [...(groups.get(group) ?? []), entry]);
+  }
+  const byLabel = (a: DeployEntry, b: DeployEntry) => a.label.localeCompare(b.label);
+  const undescribed = entries.filter((entry) => !entry.described);
+  const singles = entries.filter((entry) => entry.described && (groups.get(groupLabel(entry) ?? "")?.length ?? 1) === 1).sort(byLabel);
+  const folded = [...groups].filter(([, members]) => members.length > 1).sort(([a], [b]) => a.localeCompare(b));
+  return [
+    ...[...undescribed, ...singles].map((entry) => ({ kind: "link" as const, entry })),
+    ...folded.map(([label, members]) => ({ kind: "group" as const, label, entries: [...members].sort((a, b) => memberLabel(a).localeCompare(memberLabel(b))) })),
+  ];
 }
 
 export const getPrDeployments = defineRpc({
