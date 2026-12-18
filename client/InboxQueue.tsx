@@ -159,6 +159,8 @@ export function useInboxQueue(hostId: string, initialTab: QueueTab = "decide", p
     });
   const startSelecting = () => {
     setSelecting(true);
+    // Select mode opens To decide: a tab you chose, so a Rerun landing after it leaves it there.
+    noteMove();
     setTab("decide");
     setBulkNote(null);
     setPicked(new Set());
@@ -201,11 +203,13 @@ export function useInboxQueue(hostId: string, initialTab: QueueTab = "decide", p
   /** Review on a pasted PR link with no run: queues one with the manual rule, then goes to it (In progress, or History without a clone). */
   const reviewLink = async () => {
     const follow = startFollow();
+    const at = moves.current;
     setAdding(true);
     setActionError(null);
     try {
       const { itemKey } = await add({ ref: search });
-      searchNow("");
+      // Clear the link, unless you typed or moved while it was queued: that stays as you left it.
+      if (moves.current === at) searchNow("");
       await refresh();
       follow(itemKey);
     } catch (caught) {
