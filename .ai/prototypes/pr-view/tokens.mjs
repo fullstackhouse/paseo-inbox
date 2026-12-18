@@ -68,28 +68,28 @@ ${Object.entries(app).map(([k, v]) => `  --app-${kebab(k)}: ${v};`).join('\n')}
   --radius-md: var(--app-radius-md);
   --radius-lg: var(--app-radius-lg);
   --radius-xl: var(--app-radius-xl);
-  --background: var(--app-surface0);
+  --background: var(--app-surface-0);
   --foreground: var(--app-foreground);
-  --card: var(--app-surface1);
+  --card: var(--app-surface-1);
   --card-foreground: var(--app-foreground);
-  --popover: var(--app-surface2);
+  --popover: var(--app-surface-2);
   --popover-foreground: var(--app-foreground);
   --primary: var(--app-accent);
   --primary-foreground: #ffffff;
   --primary-hover: var(--app-accent-bright);
   --accent-indigo: var(--app-accent);
   --accent-indigo-foreground: #ffffff;
-  --secondary: var(--app-surface2);
+  --secondary: var(--app-surface-2);
   --secondary-foreground: var(--app-foreground);
-  --muted: var(--app-surface2);
+  --muted: var(--app-surface-2);
   --muted-foreground: var(--app-foreground-muted);
-  --accent: var(--app-surface2);
+  --accent: var(--app-surface-2);
   --accent-foreground: var(--app-foreground);
   --destructive: var(--app-destructive);
   --border: var(--app-border);
   --input: var(--app-border-accent);
   --ring: var(--app-accent);
-  --bg-disabled: var(--app-surface2);
+  --bg-disabled: var(--app-surface-2);
   --text-disabled: var(--app-foreground-extra-muted);
   --border-disabled: var(--app-border);
   --sidebar: var(--app-sidebar);
@@ -112,11 +112,11 @@ ${Object.entries(app).map(([k, v]) => `  --app-${kebab(k)}: ${v};`).join('\n')}
   --status-info-text: var(--app-status-running);
   --status-info-border: var(--app-status-running);
   --status-info-icon: var(--app-status-running);
-  --status-neutral-bg: var(--app-surface2);
+  --status-neutral-bg: var(--app-surface-2);
   --status-neutral-text: var(--app-foreground-muted);
   --status-neutral-border: var(--app-border-accent);
   --status-neutral-icon: var(--app-foreground-extra-muted);
-  --status-pink-bg: var(--app-surface2);
+  --status-pink-bg: var(--app-surface-2);
   --status-pink-text: var(--app-status-merged);
   --status-pink-border: var(--app-status-merged);
   --status-pink-icon: var(--app-status-merged);
@@ -139,7 +139,7 @@ ${Object.entries(app).map(([k, v]) => `  --app-${kebab(k)}: ${v};`).join('\n')}
   --shadow-lg: ${shadow.lg};
   --shadow-xl: ${shadow.xl};
   --shadow-2xl: ${shadow.xl};
-  --shadow-focus: 0 0 0 2px var(--app-surface0), 0 0 0 4px var(--app-accent);
+  --shadow-focus: 0 0 0 2px var(--app-surface-0), 0 0 0 4px var(--app-accent);
 }
 
 /* Paseo's dark theme is the only theme drawn; the toolbar's dark toggle changes nothing. */
