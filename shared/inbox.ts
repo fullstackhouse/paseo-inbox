@@ -1,6 +1,7 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 import { REVIEW_TOOL, VerdictSchema, type Verdict } from "./review";
+import { untag } from "./hosts";
 import { MergeStateSchema } from "./upstream";
 
 // ---------- Config (~/.paseo/inbox.json) ----------
@@ -684,23 +685,6 @@ export function drafted(run: Run): { verdict: string; detail: string; confidence
 export const bulkPostable = (run: Run, runs: readonly Run[], shown: ReadonlySet<string>) =>
   run.state === "needs-decision" && drafted(run) !== null && !chatFor(run, runs, shown);
 
-export type SectionId = RunState | "in-review";
-export type Section = { id: SectionId; state: RunState; runs: Run[] };
-
-/** The list's sections: `groups`, with the decisions whose PR has a chat in the sidebar split off as "in-review", just above the rest. */
-export function inboxSections(groups: readonly { state: RunState; runs: Run[] }[], runs: readonly Run[], shown: ReadonlySet<string>): Section[] {
-  return groups
-    .flatMap(({ state, runs: rows }): Section[] => {
-      if (state !== "needs-decision") return [{ id: state, state, runs: rows }];
-      const inReview = new Set(rows.filter((run) => chatFor(run, runs, shown)));
-      return [
-        { id: "in-review", state, runs: rows.filter((run) => inReview.has(run)) },
-        { id: state, state, runs: rows.filter((run) => !inReview.has(run)) },
-      ];
-    })
-    .filter((section) => section.runs.length);
-}
-
 /** Rows that open the review screen: a drafted review, or a review rule's run that is still queued or drafting. */
 export const opensReview = (run: Run, view: Pick<InboxView, "reviewRules" | "drafts"> | null) =>
   Boolean(run.reason?.startsWith("review ")) ||
@@ -788,7 +772,8 @@ export function parsePrRef(ref: string): { repo: string; number: number } | null
 /** A PR link or `owner/repo#N` matches that PR; otherwise every term appears in its key, title, author or labels, or the run's rule or reason. */
 export function matchesQuery(run: Run, pr: Pr | undefined, query: string): boolean {
   const ref = parsePrRef(query);
-  if (ref) return run.itemKey === prKey(ref.repo, ref.number);
+  // Another host's run carries its host in front of the key.
+  if (ref) return untag(run.itemKey).id === prKey(ref.repo, ref.number);
   const haystack = [run.itemKey, run.rule, run.reason, pr?.title, pr?.author, ...(pr?.labels ?? [])].filter(Boolean).join(" ").toLowerCase();
   return query.toLowerCase().split(/\s+/).filter(Boolean).every((term) => haystack.includes(term));
 }

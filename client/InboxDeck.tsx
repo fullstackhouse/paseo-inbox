@@ -4,7 +4,7 @@ import { useRpc } from "./rpc";
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, PanResponder, Pressable, Text, View } from "react-native";
-import { caughtUpLine, deckPosition, deckQueue, inReviewCount, stepCursor, mainAction, newCommits, otherVerdicts, putOffCount, releasedSwipe, type CheckItem, type DeckCursor, type MainAction } from "../shared/deck";
+import { caughtUpLine, deckPosition, deckQueue, inReviewCount, stepCursor, mainAction, newCommits, otherVerdicts, putOffCount, releasedSwipe, type CheckItem, type DeckCursor, type MainAction, type QueueTab } from "../shared/deck";
 import { isMine, isUnconfigured, runNow, skipRun, type InboxView, type Run } from "../shared/inbox";
 import { prRefLabel } from "../shared/pane";
 import { queueChips, queueReviewers } from "../shared/prFacts";
@@ -45,7 +45,7 @@ export function useRunMoves(run: Run | undefined, view: InboxView | null, naviga
  * the drafted verdict after 6 seconds with Undo; swipe left or Later puts the draft off on every device; ‹ and ›
  * move through the deck on this device only, saving nothing.
  */
-export function InboxDeck({ theme, layout, navigation, hostId, onShowList }: { theme: PluginTheme; layout: PluginScreenProps["layout"]; navigation: Navigation; hostId: string; onShowList(): void }) {
+export function InboxDeck({ theme, layout, navigation, hostId, onShowList }: { theme: PluginTheme; layout: PluginScreenProps["layout"]; navigation: Navigation; hostId: string; onShowList(tab: QueueTab): void }) {
   const { view, error, snoozed, shown, working, hostCount, labelOf } = useAllInboxes(hostId);
   const settings = useSettings(inboxSettings);
   const deck = useDeckState(view?.runs);
@@ -73,7 +73,7 @@ export function InboxDeck({ theme, layout, navigation, hostId, onShowList }: { t
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Show as list" onPress={onShowList} style={styles.headerIcon}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Show the queue" onPress={() => onShowList("decide")} style={styles.headerIcon}>
           <Icon name="X" size={22} color={theme.colors.foreground} />
         </Pressable>
         {top ? (
@@ -120,7 +120,7 @@ export function InboxDeck({ theme, layout, navigation, hostId, onShowList }: { t
           unconfigured={unconfigured}
           line={caughtUpLine(view.runs, putOff, inReview)}
           putOff={putOff}
-          onList={onShowList}
+          onList={() => onShowList("history")}
           onShowPutOff={() => setShowPutOff(true)}
         />
       )}
@@ -137,7 +137,7 @@ function Pager({ theme, icon, label, target, onPress }: { theme: PluginTheme; ic
   );
 }
 
-/** C3: nothing left to decide, what is still moving, and the way back to the list or the put-off drafts. */
+/** C3: nothing left to decide, what is still moving, and the way to the queue (on History) or the put-off drafts. */
 function CaughtUp({ theme, styles, unconfigured, line, putOff, onList, onShowPutOff }: { theme: PluginTheme; styles: DeckStyles; unconfigured: boolean; line: string; putOff: number; onList(): void; onShowPutOff(): void }) {
   if (unconfigured) {
     return (
