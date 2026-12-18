@@ -36,8 +36,9 @@ const SHORTCUTS: { keys: string[]; what: string }[] = [
 export function InboxSplit(props: PluginScreenProps) {
   const { theme, navigation, layout } = props;
   // After Run now, Rerun or Review the right pane shows the PR's newest run, which may have a new id, unless
-  // you moved to another row while the action ran.
-  const q = useInboxQueue(props.host.id, "decide", (run, origin) => setSelectedId((current) => (origin === null || current === origin ? run.id : current)));
+  // you moved to another row while the action ran. The row on screen, not the one last clicked, decides.
+  const shownRef = useRef<string | null>(null);
+  const q = useInboxQueue(props.host.id, "decide", { shownId: () => shownRef.current, onFollow: (run) => setSelectedId(run.id) });
   const { view, tab, rows } = q;
   const actions = useDeckActions();
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -64,6 +65,7 @@ export function InboxSplit(props: PluginScreenProps) {
   const found = rows.findIndex((run) => run.id === selectedId);
   const index = found === -1 ? Math.min(lastIndex.current, rows.length - 1) : found;
   const selected = index >= 0 ? rows[index] : undefined;
+  shownRef.current = selected?.id ?? null;
   lastIndex.current = Math.max(0, index);
   const moves = useRunMoves(selected, view, navigation, layout.compact);
 

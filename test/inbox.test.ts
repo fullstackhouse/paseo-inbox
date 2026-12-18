@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { bulkPostNote, caughtUpLine, caughtUpTab, followRun, followTarget, renderedRows, rowVerdict, tabOf, whoseTabCounts, decisionQueue, cardBrief, clampQueueWidth, deckPosition, draftless, failureText, firstMatchTab, deckQueue, DelayedPosts, inReviewCount, isPutOff, mainAction, newCommits, otherVerdicts, postingText, putOffCount, queueNotice, queueTabs, releasedSwipe, runDetailText, runPill, shownTabs, stepCursor } from "../shared/deck";
+import { bulkPostNote, followsFrom, caughtUpLine, caughtUpTab, followRun, followTarget, renderedRows, rowVerdict, tabOf, whoseTabCounts, decisionQueue, cardBrief, clampQueueWidth, deckPosition, draftless, failureText, firstMatchTab, deckQueue, DelayedPosts, inReviewCount, isPutOff, mainAction, newCommits, otherVerdicts, postingText, putOffCount, queueNotice, queueTabs, releasedSwipe, runDetailText, runPill, shownTabs, stepCursor } from "../shared/deck";
 import { ReviewDraftSchema, type ReviewDraft } from "../shared/review";
 import { bulkPostable, chatFor, drafted, moveRun, ConfigSchema, DISMISSED, doneStatus, failureStatus, draftsReviews, explainedReason, globToRegExp, groupRuns, isMine, listedRuns, runsFor, matchesQuery, mismatch, needsDecisionCount, opensReview, plan, prLink, renderPrompt, requeue, reviewPill, reviewRunFor, runId, runningDetail, setRun, startable, type Run } from "../shared/inbox";
 import { config, emptyState, later, NOW, pr } from "./fixtures";
@@ -813,6 +813,14 @@ describe("the queue", () => {
     const options = { snoozed: new Set(["w1"]), hidden: new Set(["2"]) };
     expect(ids(queueTabs(waiting, options).decide)).toEqual([]);
     expect(ids(queueTabs(waiting, { ...options, searching: true }).decide)).toEqual(["1"]);
+  });
+
+  it("follows a started run only from the pane still showing the run whose action it was", () => {
+    expect(followsFrom(null, null)).toBe(true);
+    expect(followsFrom(null, "b")).toBe(true);
+    expect(followsFrom("a", "a")).toBe(true);
+    expect(followsFrom("a", "b")).toBe(false);
+    expect(followsFrom("a", null)).toBe(false);
   });
 
   it("names the tab a run shows on", () => {

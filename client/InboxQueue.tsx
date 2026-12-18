@@ -3,7 +3,7 @@ import { useSettings } from "@getpaseo/plugin/client";
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView as HorizontalScroll, Text, TextInput, View, type ViewStyle } from "react-native";
-import { bulkPostNote, failureText, firstMatchTab, followRun, followTarget, isPutOff, newCommits, queueNotice, queueTabs, renderedRows, rowVerdict, ROWS_PAGE, runPill, shownTabs, whoseTabCounts, WHOSE_LABELS, type BulkFailure, type PillTone, type QueueTab } from "../shared/deck";
+import { bulkPostNote, failureText, firstMatchTab, followRun, followsFrom, followTarget, isPutOff, newCommits, queueNotice, queueTabs, renderedRows, rowVerdict, ROWS_PAGE, runPill, shownTabs, whoseTabCounts, WHOSE_LABELS, type BulkFailure, type PillTone, type QueueTab } from "../shared/deck";
 import { addPr, bulkPostable, chatFor, isMine, isUnconfigured, listedRuns, matchesQuery, type InboxView, type Run, type Whose } from "../shared/inbox";
 import { prRefLabel } from "../shared/pane";
 import { queueBlockers, queueReviewers } from "../shared/prFacts";
@@ -23,13 +23,20 @@ import { ago, agoText, HostTag, Pill } from "./ui";
 /** How long typing waits before the search filters the tabs, switches tab and moves the selection. */
 const SEARCH_DEBOUNCE_MS = 200;
 
+/** The pane that shows the queue's runs: which run it shows, and how it shows a run the queue followed. */
+export interface QueuePane {
+  shownId(): string | null;
+  onFollow(run: Run): void;
+}
+
 /**
  * The Inbox queue's state, for the split view's column and the phone list: every host's runs in the tabs,
  * the search (which covers every tab and host and ignores the filter and the project category), the
- * Everyone / To review / Mine filter, and Select mode's bulk post. `onFollow` gets the run Run now, Rerun or
- * Review went to, and the id of the run whose action it was (none for Review on a pasted link).
+ * Everyone / To review / Mine filter, and Select mode's bulk post. After Run now, Rerun or Review it goes to
+ * the run they started, if `pane` still shows the run whose action it was (`followsFrom`).
  */
-export function useInboxQueue(hostId: string, initialTab: QueueTab = "decide", onFollow?: (run: Run, origin: string | null) => void) {
+
+export function useInboxQueue(hostId: string, initialTab: QueueTab = "decide", pane?: QueuePane) {
   const inbox = useAllInboxes(hostId);
   const { everyRun: view, snoozed, shown, category, refresh } = inbox;
   const deck = useDeckState(view?.runs);
@@ -49,8 +56,8 @@ export function useInboxQueue(hostId: string, initialTab: QueueTab = "decide", o
   const [bulkNote, setBulkNote] = useState<string | null>(null);
   // After Run now, Rerun or Review: the PR (and rule) whose newest run the queue goes to once the list shows it.
   const [followed, setFollowed] = useState<{ itemKey: string; rule?: string; origin: string | null } | null>(null);
-  const onFollowRef = useRef(onFollow);
-  onFollowRef.current = onFollow;
+  const paneRef = useRef(pane);
+  paneRef.current = pane;
   // The tab the next search opens instead of its first match: a followed run's.
   const searchTab = useRef<QueueTab | null>(null);
 
@@ -92,6 +99,8 @@ export function useInboxQueue(hostId: string, initialTab: QueueTab = "decide", o
     if (!followed || !view) return;
     const run = followRun(view.runs, followed.itemKey, followed.rule);
     setFollowed(null);
+    // You moved to another row while the action ran: leave the tab, the search and the pane where you put them.
+    if (!followsFrom(followed.origin, paneRef.current?.shownId() ?? null)) return;
     // The list didn't bring the run (it failed, or is behind): In progress is where a started run goes.
     if (!run) return setTab("progress");
     // A run the filter, the category or the search would hide gets a search for its PR, which shows it.
@@ -101,7 +110,7 @@ export function useInboxQueue(hostId: string, initialTab: QueueTab = "decide", o
       searchNow(target.query);
     }
     setTab(target.tab);
-    onFollowRef.current?.(run, followed.origin);
+    paneRef.current?.onFollow(run);
     // `search` is read as it is when the list lands.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [followed, view]);

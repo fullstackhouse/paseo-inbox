@@ -1,6 +1,6 @@
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
-import { type ReactNode, useEffect, useState } from "react";
-import { BackHandler, View } from "react-native";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { BackHandler, Platform, View } from "react-native";
 import type { QueueTab } from "../shared/deck";
 import { drafted, opensReview, type Run } from "../shared/inbox";
 import { CategoryPicker, PickerInHeader } from "./CategoryPicker";
@@ -61,14 +61,17 @@ export function InboxScreen(props: PluginScreenProps) {
  */
 function PhoneQueue({ theme, layout, navigation, host, onShowCards }: PluginScreenProps & { onShowCards(): void }) {
   // Rerun from a run's detail: the detail follows the PR's newest run, which may have a new id.
-  const q = useInboxQueue(host.id, phoneTab, (run, origin) => setDetailId((open) => (open !== null && open === origin ? run.id : open)));
+  const detailRef = useRef<string | null>(null);
+  const q = useInboxQueue(host.id, phoneTab, { shownId: () => detailRef.current, onFollow: (run) => setDetailId((open) => (open ? run.id : open)) });
   phoneTab = q.tab;
   const [detailId, setDetailId] = useState<string | null>(null);
   const detail = detailId ? q.view?.runs.find((run) => run.id === detailId) : undefined;
   const detailOpen = Boolean(detail && q.view);
+  detailRef.current = detailOpen ? detailId : null;
   useEffect(() => {
-    if (!detailOpen) return;
-    // Registered after the app's own handler, so it runs first.
+    // Android only: react-native-web's BackHandler logs an error. Registered after the app's own handler, so it
+    // runs first; the detail closes before it opens another screen (`onLeave`), so a press there isn't taken.
+    if (!detailOpen || Platform.OS !== "android") return;
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
       setDetailId(null);
       return true;
@@ -98,6 +101,7 @@ function PhoneQueue({ theme, layout, navigation, host, onShowCards }: PluginScre
             refresh={q.refresh}
             pollNow={q.pollNow}
             onBack={() => setDetailId(null)}
+            onLeave={() => setDetailId(null)}
             onStarted={(run) => q.follow(run.itemKey, run.rule, run.id)}
           />
         </View>
