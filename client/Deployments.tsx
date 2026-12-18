@@ -1,6 +1,7 @@
 import type { PluginTheme } from "@getpaseo/plugin";
+import { Icon } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text, View } from "react-native";
-import type { DeployEntry } from "../shared/upstream";
+import { deployChips, memberLabel, type DeployEntry } from "../shared/upstream";
 import { ActionMenu } from "./hostUi";
 import { tint } from "./ui";
 
@@ -11,45 +12,61 @@ const LOOK: Record<DeployEntry["state"], { mark: string; word: string }> = {
   inactive: { mark: "○", word: "Inactive" },
 };
 
-/** Preview deployments as tappable chips (`● Ready · pr-12.example.dev`); nothing when there are none. */
-export function Deployments({ theme, entries, onOpen, collapse }: { theme: PluginTheme; entries: DeployEntry[] | undefined; onOpen(url: string): void; collapse?: boolean }) {
+/** Opens a link: an `inline` one inside the review (A2), any other in the browser. */
+export type OpenLink = (entry: DeployEntry & { link: string }) => void;
+
+/**
+ * The PR's links as tappable chips: `● Ready · pr-12.example.dev ↗` for a deployment without a description, `● Docs`
+ * for one with it (a page icon when it opens here), `◌ Deploying · Docs` while it runs. Links sharing the part of
+ * their label before " · " fold into one menu chip, `Docs (4)`. Nothing when there are none.
+ */
+export function Deployments({ theme, entries, onOpen }: { theme: PluginTheme; entries: DeployEntry[] | undefined; onOpen: OpenLink }) {
   if (!entries?.length) return null;
   const color = (state: DeployEntry["state"]) =>
     state === "ready" ? theme.colors.statusSuccess : state === "deploying" ? theme.colors.statusWarning : state === "failed" ? theme.colors.statusDanger : theme.colors.foregroundMuted;
-  // The review header's meta line: several previews fold into one "N previews ↗" menu; one stays a chip.
-  if (collapse && entries.length > 1) {
-    return (
-      <ActionMenu
-        theme={theme}
-        icon="ExternalLink"
-        label={`${entries.length} previews`}
-        accessibilityLabel={`${entries.length} preview deployments`}
-        items={entries.map((entry, index) => ({ id: String(index), label: `${LOOK[entry.state].word} · ${entry.label}`, disabled: !entry.link, onSelect: () => entry.link && onOpen(entry.link) }))}
-      />
-    );
-  }
+  const open = (entry: DeployEntry) => entry.link && onOpen({ ...entry, link: entry.link });
   return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-      {entries.map((entry) => {
+    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+      {deployChips(entries).map((chip) => {
+        if (chip.kind === "group") {
+          return (
+            <ActionMenu
+              key={`group:${chip.label}`}
+              theme={theme}
+              icon="ChevronDown"
+              label={`${chip.label} (${chip.entries.length})`}
+              accessibilityLabel={`${chip.label}: ${chip.entries.length} links`}
+              items={chip.entries.map((entry) => ({
+                id: entry.label,
+                label: entry.state === "ready" ? memberLabel(entry) : `${LOOK[entry.state].word} · ${memberLabel(entry)}`,
+                icon: entry.inline ? "FileText" : "ExternalLink",
+                disabled: !entry.link,
+                onSelect: () => open(entry),
+              }))}
+            />
+          );
+        }
+        const { entry } = chip;
         const { mark, word } = LOOK[entry.state];
-        const link = entry.link;
+        // A described link that's ready reads as its name alone; the host label keeps "Ready".
+        const head = entry.described && entry.state === "ready" ? mark : `${mark} ${word}`;
+        const inline = entry.inline && Boolean(entry.link);
         return (
           <Pressable
             key={`${entry.state}:${entry.label}`}
             accessibilityRole="link"
-            accessibilityLabel={`${word} deployment ${entry.label}`}
-            disabled={!link}
-            onPress={() => link && onOpen(link)}
+            accessibilityLabel={`${word} ${entry.described ? "link" : "deployment"} ${entry.label}${inline ? ", opens here" : ""}`}
+            disabled={!entry.link}
+            onPress={() => open(entry)}
             hitSlop={4}
             style={{ flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "100%", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: tint(color(entry.state), 0.12) }}
           >
-            <Text style={{ color: color(entry.state), fontSize: 12, fontWeight: "600", flexShrink: 0 }}>
-              {mark} {word}
-            </Text>
+            <Text style={{ color: color(entry.state), fontSize: 12, fontWeight: "600", flexShrink: 0 }}>{head}</Text>
             <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: 12, flexShrink: 1 }}>
               {entry.label}
-              {link ? " ↗" : ""}
+              {entry.link && !inline ? " ↗" : ""}
             </Text>
+            {inline ? <Icon name="FileText" size={12} color={theme.colors.foregroundMuted} /> : null}
           </Pressable>
         );
       })}

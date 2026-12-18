@@ -41,7 +41,7 @@ describe("PrFollows", () => {
     const host = fakeHost({ [A]: read(A, { deployments }) });
     const follows = new PrFollows(() => host.api);
     await follows.live([A]);
-    expect(await follows.deployments(A)).toEqual([{ state: "ready", label: "pr-1.example.dev", link: "https://pr-1.example.dev" }]);
+    expect(await follows.deployments(A)).toEqual([{ state: "ready", label: "pr-1.example.dev", link: "https://pr-1.example.dev", described: false, inline: false }]);
     expect(host.live().map((subscription) => subscription.target)).toEqual([{ urls: [A], priority: "visible", include: ["deployments"] }]);
   });
 

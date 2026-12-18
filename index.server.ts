@@ -1,5 +1,7 @@
 import { PrFollows } from "./server/follows";
-import { fetchPrDeployments, fetchPrUpstream, fetchThreads } from "./server/upstream";
+import { fetchHeadDeployments, fetchPrDeployments, fetchPrUpstream, fetchThreads } from "./server/upstream";
+import { fetchLinkedPage } from "./server/linkedPage";
+import { getLinkedPage } from "./shared/linkedPage";
 import { getPrDeployments, getPrUpstream, previewPrDeployments, previewPrUpstream } from "./shared/upstream";
 import type { PaseoApi, PaseoWorkspaceHandle } from "@getpaseo/client";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
@@ -323,7 +325,14 @@ export default function contribute(server: PluginServerContext) {
   server.on("agent.archived", ({ agent }) => inbox.agentGone(agent.id));
 
   // Live checks of open runs' PRs and the review screen's deployments, pushed by the host's PR service.
-  const follows = new PrFollows(() => paseo);
+  const follows = new PrFollows(
+    () => paseo,
+    Date.now,
+    (url) => {
+      const parsed = parsePrRef(url);
+      return parsed ? fetchHeadDeployments(parsed.repo, parsed.number) : Promise.resolve([]);
+    },
+  );
   /** The inbox view with each open run's PR checks as the host's PR service last pushed them (the search's are older). */
   const view = async () => {
     const base = inbox.view();
@@ -412,6 +421,12 @@ export default function contribute(server: PluginServerContext) {
     if (!parsed) throw new Error("Not a GitHub PR link (https://github.com/owner/repo/pull/123) or owner/repo#123");
     const url = `https://github.com/${parsed.repo}/pull/${parsed.number}`;
     return (await follows.deployments(url)) ?? fetchPrDeployments(parsed.repo, parsed.number);
+  });
+  server.handle(getLinkedPage, async ({ itemKey, ref, url }, { paseo: api }) => {
+    capture(api);
+    const repo = itemKey ? inbox.item(itemKey)?.pr.repo : ref ? parsePrRef(ref)?.repo : undefined;
+    if (!repo) throw new Error(itemKey ? `Unknown PR ${itemKey}` : "Give the PR: an inbox item or a PR link");
+    return fetchLinkedPage(repo, url);
   });
   const editDraft = (runId: string, change: (draft: ReviewDraft) => ReviewDraft) => {
     const draft = reviews.get(runId);

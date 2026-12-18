@@ -4,6 +4,7 @@ import { deployEntries, deployRefetch, type Deployment } from "../shared/upstrea
 
 const deployment = (over: Partial<Deployment>): Deployment => ({
   environment: "preview",
+  description: null,
   createdAt: "2026-11-18T10:00:00Z",
   state: "SUCCESS",
   logUrl: "https://github.com/acme/shop/actions/runs/1",
@@ -24,8 +25,8 @@ describe("deployEntries", () => {
         deployment({ url: "https://docs-pr-7.shop.example/guide", state: "IN_PROGRESS", logUrl: "https://ci/docs" }),
       ]),
     ).toEqual([
-      { state: "deploying", label: "docs-pr-7.shop.example", link: "https://ci/docs" },
-      { state: "ready", label: "pr-7.shop.example", link: "https://pr-7.shop.example" },
+      { state: "deploying", label: "docs-pr-7.shop.example", link: "https://ci/docs", described: false, inline: false },
+      { state: "ready", label: "pr-7.shop.example", link: "https://pr-7.shop.example", described: false, inline: false },
     ]);
   });
 
@@ -41,8 +42,8 @@ describe("deployEntries", () => {
     const inactive = deployment({ url: "https://old.shop.example", state: "INACTIVE" });
     expect(deployEntries([inactive, deployment({})]).map((entry) => entry.label)).toEqual(["pr-7.shop.example"]);
     expect(deployEntries([inactive, deployment({ url: "https://x.shop.example", state: null })])).toEqual([
-      { state: "inactive", label: "old.shop.example", link: "https://old.shop.example" },
-      { state: "inactive", label: "x.shop.example", link: "https://x.shop.example" },
+      { state: "inactive", label: "old.shop.example", link: "https://old.shop.example", described: false, inline: false },
+      { state: "inactive", label: "x.shop.example", link: "https://x.shop.example", described: false, inline: false },
     ]);
   });
 
@@ -55,7 +56,7 @@ describe("deployEntries", () => {
         bare({ state: "QUEUED", createdAt: "2026-11-18T11:00:00Z", logUrl: "https://ci/b" }),
         bare({ state: "SUCCESS" }),
       ]),
-    ).toEqual([{ state: "deploying", label: "shop-cd", link: "https://ci/b" }]);
+    ).toEqual([{ state: "deploying", label: "shop-cd", link: "https://ci/b", described: false, inline: false }]);
   });
 
   it("polls only while something deploys", () => {
@@ -68,8 +69,9 @@ describe("deployEntries", () => {
 describe("fetchPrDeployments", () => {
   it("reads the head commit's deployments in one GraphQL call, URL from the first status that has one", async () => {
     const calls: string[][] = [];
-    const node = (createdAt: string, state: string | null, urls: (string | null)[]) => ({
-      environment: "Preview",
+    const node = (createdAt: string, state: string | null, urls: (string | null)[], description?: string) => ({
+      environment: description ? "screenshots/pr-7" : "Preview",
+      description: description ?? "",
       createdAt,
       latestStatus: state ? { state, logUrl: "https://vercel.example/logs" } : null,
       statuses: { nodes: urls.map((environmentUrl) => ({ environmentUrl })) },
@@ -85,7 +87,7 @@ describe("fetchPrDeployments", () => {
                   {
                     commit: {
                       deployments: {
-                        nodes: [node("2026-11-18T10:00:00Z", "SUCCESS", [null, "https://shop-abc.vercel.app"]), node("2026-11-18T09:00:00Z", null, [])],
+                        nodes: [node("2026-11-18T10:00:00Z", "SUCCESS", [null, "https://shop-abc.vercel.app"]), node("2026-11-18T09:00:00Z", null, []), node("2026-11-18T09:30:00Z", "SUCCESS", ["https://github.com/acme/shop/blob/qa-evidence-pr-7/README.md"], "Screenshots")],
                       },
                     },
                   },
@@ -98,6 +100,9 @@ describe("fetchPrDeployments", () => {
     });
     expect(calls).toHaveLength(1);
     expect(calls[0]).toContain("number=7");
-    expect(result).toEqual([{ state: "ready", label: "shop-abc.vercel.app", link: "https://shop-abc.vercel.app" }]);
+    expect(result).toEqual([
+      { state: "ready", label: "shop-abc.vercel.app", link: "https://shop-abc.vercel.app", described: false, inline: false },
+      { state: "ready", label: "Screenshots", link: "https://github.com/acme/shop/blob/qa-evidence-pr-7/README.md", described: true, inline: true },
+    ]);
   });
 });
