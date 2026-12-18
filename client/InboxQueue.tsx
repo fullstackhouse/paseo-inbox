@@ -3,7 +3,7 @@ import { useSettings } from "@getpaseo/plugin/client";
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView as HorizontalScroll, Text, TextInput, View, type ViewStyle } from "react-native";
-import { bulkPostNote, failureText, firstMatchTab, followRun, followTarget, isPutOff, newCommits, queueNotice, queueTabs, renderedRows, rowVerdict, ROWS_PAGE, runPill, shownTabs, whoseTabCounts, WHOSE_LABELS, type BulkFailure, type PillTone, type QueueTab } from "../shared/deck";
+import { bulkPostNote, failureText, firstMatchTab, followStep, followTarget, isPutOff, newCommits, queueNotice, queueTabs, renderedRows, rowVerdict, ROWS_PAGE, runPill, shownTabs, whoseTabCounts, WHOSE_LABELS, type BulkFailure, type PillTone, type QueueTab } from "../shared/deck";
 import { addPr, bulkPostable, chatFor, isMine, isUnconfigured, listedRuns, matchesQuery, type InboxView, type Run, type Whose } from "../shared/inbox";
 import { prRefLabel } from "../shared/pane";
 import { queueBlockers, queueReviewers } from "../shared/prFacts";
@@ -54,7 +54,13 @@ export function useInboxQueue(hostId: string, initialTab: QueueTab = "decide", p
   const [posting, setPosting] = useState<string | null>(null);
   const [bulkNote, setBulkNote] = useState<string | null>(null);
   // After Run now, Rerun or Review: the PR (and rule) whose newest run the queue goes to once the list shows it.
-  const [followed, setFollowed] = useState<{ itemKey: string; rule?: string } | null>(null);
+  const [followed, setFollowed] = useState<{ itemKey: string; rule?: string; at: number } | null>(null);
+  // Your own moves (a row, a tab, the search, the filter, a run's detail): a follow skips once one happened
+  // after its button was pressed. The queue's own changes (a search the follow sets, a refresh) don't count.
+  const moves = useRef(0);
+  const noteMove = () => {
+    moves.current += 1;
+  };
   const paneRef = useRef(pane);
   paneRef.current = pane;
   // The tab the next search opens instead of its first match: a followed run's.
@@ -66,13 +72,18 @@ export function useInboxQueue(hostId: string, initialTab: QueueTab = "decide", p
     const timer = setTimeout(() => setSearch(next), SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [query]);
-  const setQuery = (text: string) => {
+  const applyQuery = (text: string) => {
     setQueryText(text);
     setActionError(null);
   };
-  /** Sets the query and searches it at once. */
+  /** The search field: what you type. */
+  const setQuery = (text: string) => {
+    noteMove();
+    applyQuery(text);
+  };
+  /** Sets the query and searches it at once (the queue's own change: not a move). */
   const searchNow = (text: string) => {
-    setQuery(text);
+    applyQuery(text);
     setSearch(text.trim());
   };
   const options = useMemo(() => ({ snoozed, hidden: deck.hidden, overrides: deck.overrides }), [snoozed, deck.hidden, deck.overrides]);
@@ -96,25 +107,29 @@ export function useInboxQueue(hostId: string, initialTab: QueueTab = "decide", p
   const rows = tabs[tab];
   useEffect(() => {
     if (!followed || !view) return;
-    const run = followRun(view.runs, followed.itemKey, followed.rule);
+    const step = followStep(view.runs, followed, moves.current, tabsRef.current);
     setFollowed(null);
+    if (step.kind === "stay") return;
     // The list didn't bring the run (it failed, or is behind): In progress is where a started run goes.
-    if (!run) return setTab("progress");
+    if (step.kind === "progress") return setTab("progress");
     // A run the filter, the category or the search would hide gets a search for its PR, which shows it.
-    const target = followTarget(run, tabsRef.current);
-    if (target.query !== null && target.query !== search) {
-      searchTab.current = target.tab;
-      searchNow(target.query);
+    if (step.query !== null && step.query !== search) {
+      searchTab.current = step.tab;
+      searchNow(step.query);
     }
-    setTab(target.tab);
-    paneRef.current?.onFollow(run);
+    setTab(step.tab);
+    paneRef.current?.onFollow(step.run);
     // `search` is read as it is when the list lands.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [followed, view]);
   /**
-   * Go to the PR's newest run (of `rule`) once the list has it: call after the action's refresh.
+   * Call when the button is pressed; call what it returns after the action's refresh. The queue then goes to the
+   * PR's newest run (of `rule`), unless you moved in between.
    */
-  const follow = (itemKey: string, rule?: string) => setFollowed({ itemKey, rule });
+  const startFollow = () => {
+    const at = moves.current;
+    return (itemKey: string, rule?: string) => setFollowed({ itemKey, rule, at });
+  };
   // The filter's numbers count To decide and In progress as its tabs would show them.
   const counts = useMemo(() => (view?.me ? whoseTabCounts(view, category.passes, options) : null), [view, category, options]);
   // Posts waiting out their Undo, or on their way, that the search matches: in no tab, but not to review again.
@@ -131,7 +146,10 @@ export function useInboxQueue(hostId: string, initialTab: QueueTab = "decide", p
   // A run posted, dismissed or re-drafted elsewhere drops out of the selection.
   const selected = candidates.filter((run) => picked.has(run.id));
 
-  const changeTab = (next: QueueTab) => setTab(next);
+  const changeTab = (next: QueueTab) => {
+    noteMove();
+    setTab(next);
+  };
   const togglePick = (id: string) =>
     setPicked((prev) => {
       const next = new Set(prev);
@@ -182,6 +200,7 @@ export function useInboxQueue(hostId: string, initialTab: QueueTab = "decide", p
 
   /** Review on a pasted PR link with no run: queues one with the manual rule, then goes to it (In progress, or History without a clone). */
   const reviewLink = async () => {
+    const follow = startFollow();
     setAdding(true);
     setActionError(null);
     try {
@@ -209,7 +228,10 @@ export function useInboxQueue(hostId: string, initialTab: QueueTab = "decide", p
     },
     search,
     whose,
-    setWhose,
+    setWhose: (next: Whose) => {
+      noteMove();
+      setWhose(next);
+    },
     counts,
     tab,
     setTab: changeTab,
@@ -220,7 +242,8 @@ export function useInboxQueue(hostId: string, initialTab: QueueTab = "decide", p
     unconfigured,
     adding,
     reviewLink,
-    follow,
+    startFollow,
+    noteMove,
     inReview,
     actionError,
     dismissActionError: () => setActionError(null),

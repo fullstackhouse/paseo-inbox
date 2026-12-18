@@ -71,12 +71,18 @@ function PhoneQueue({ theme, layout, navigation, host, onShowCards }: PluginScre
     // runs first; the detail closes before it opens another screen (`onLeave`), so a press there isn't taken.
     if (!detailOpen || Platform.OS !== "android") return;
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-      setDetailId(null);
+      closeDetail();
       return true;
     });
     return () => subscription.remove();
   }, [detailOpen]);
+  // Opening or closing a run's detail is a move: a Rerun that lands after it leaves the queue alone.
+  const closeDetail = () => {
+    q.noteMove();
+    setDetailId(null);
+  };
   const open = (run: Run) => {
+    q.noteMove();
     if (drafted(run) || run.state === "needs-decision" || opensReview(run, q.view)) openScreen({ screenId: REVIEW_SCREEN, params: { runId: run.id } });
     else setDetailId(run.id);
   };
@@ -98,9 +104,9 @@ function PhoneQueue({ theme, layout, navigation, host, onShowCards }: PluginScre
             hostLabel={q.labelOf(detail.id)}
             refresh={q.refresh}
             pollNow={q.pollNow}
-            onBack={() => setDetailId(null)}
-            onLeave={() => setDetailId(null)}
-            onStarted={(run) => q.follow(run.itemKey, run.rule)}
+            onBack={closeDetail}
+            onLeave={closeDetail}
+            startFollow={q.startFollow}
           />
         </View>
       ) : null}

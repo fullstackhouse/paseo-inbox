@@ -142,6 +142,20 @@ export function followTarget(run: Run, tabs: Record<QueueTab, readonly Run[]>): 
   return { tab, query: tabs[tab].some((row) => row.id === run.id) ? null : untag(run.itemKey).id };
 }
 
+/** What the queue does once the list shows a run Run now, Rerun or Review started. */
+export type FollowStep = { kind: "stay" } | { kind: "progress" } | { kind: "go"; run: Run; tab: QueueTab; query: string | null };
+
+/**
+ * `followed.at` counts your own moves (a row, a tab, the search, the filter) when you pressed the button, and
+ * `moves` counts them now: a move since leaves the queue where you put it. Count moves, don't compare the row
+ * on screen: the refresh has already moved the started run out of its tab, so the pane shows another row.
+ */
+export function followStep(runs: readonly Run[], followed: { itemKey: string; rule?: string; at: number }, moves: number, tabs: Record<QueueTab, readonly Run[]>): FollowStep {
+  if (followed.at !== moves) return { kind: "stay" };
+  const run = followRun(runs, followed.itemKey, followed.rule);
+  return run ? { kind: "go", run, ...followTarget(run, tabs) } : { kind: "progress" };
+}
+
 /**
  * The filter menu's numbers: To decide plus In progress as the tabs would show them under each filter, in
  * the project category (`inCategory`), so a filter's number matches its tabs.
