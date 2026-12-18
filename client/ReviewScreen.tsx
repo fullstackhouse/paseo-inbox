@@ -7,7 +7,8 @@ import { draftLoading as waitingForDraft } from "../shared/reviewCache";
 import { tag } from "../shared/hosts";
 import { useQuery } from "@tanstack/react-query";
 import { deployRefetch, getPrDeployments, getPrUpstream } from "../shared/upstream";
-import { Deployments } from "./Deployments";
+import { Deployments, type OpenLink } from "./Deployments";
+import { LinkedPage, type LinkedTarget } from "./LinkedPage";
 import { BranchLine, COLUMN_MIN_WIDTH, PeopleColumn, PeopleLine, PrStateIcon, type PrLifecycle, type StatusProps, PeopleRow, StatusRow } from "./PrFacts";
 import { reviewersOf, statusChips } from "../shared/prFacts";
 import { usePrTabTitle } from "./prTabTitle";
@@ -182,6 +183,8 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("summary");
+  // A link chip's page from the PR's own repo, shown over the review until Back (SPEC-060 A2).
+  const [linked, setLinked] = useState<LinkedTarget | null>(null);
   const upstream = useQuery({
     queryKey: ["inbox.pr_upstream", run?.itemKey, pr?.headSha, draft?.postedUrl],
     queryFn: () => fetchUpstream({ itemKey: run!.itemKey }),
@@ -718,10 +721,11 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
   const reviewers = upstream.data ? reviewersOf(upstream.data, author) : [];
   // GitHub couldn't be read again: the facts on screen are from this time.
   const upstreamFailedAt = upstream.error && upstream.data ? upstream.data.fetchedAt : null;
+  const openLink: OpenLink = (entry) => (entry.inline ? setLinked({ label: entry.label, link: entry.link }) : openUrl(entry.link));
   const status: StatusProps = {
     chips,
     onOpen: () => setTab("github"),
-    previews: <Deployments theme={theme} entries={deployments.data} onOpen={openUrl} />,
+    previews: <Deployments theme={theme} entries={deployments.data} onOpen={openLink} />,
     failedAt: upstreamFailedAt,
     onRetry: () => void upstream.refetch(),
   };
@@ -825,7 +829,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
           </View>
           <Text style={{ color: theme.colors.foreground, fontSize: layout.compact ? 18 : 22, fontWeight: "700", lineHeight: layout.compact ? 24 : 28 }}>{pr.title}</Text>
           {details ? <BranchLine theme={theme} base={details.baseRef} head={details.headRef} /> : null}
-          {column ? null : <StatusRow theme={theme} {...status} trailing={<Deployments theme={theme} entries={deployments.data} onOpen={openUrl} collapse />} />}
+          {column ? null : <StatusRow theme={theme} {...status} trailing={status.previews} />}
           {column ? null : layout.compact ? (
             <PeopleLine theme={theme} facts={upstream.data?.facts} reviewers={reviewers} me={view?.me} stale={Boolean(upstreamFailedAt)} loading url={pr.url} onOpenUrl={openUrl} />
           ) : (
@@ -1152,6 +1156,12 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
         <View style={{ borderTopWidth: 1, borderTopColor: theme.colors.border, padding: 12, flexDirection: "row", gap: 10, justifyContent: "center", backgroundColor: theme.colors.surface1 }}>
           <Chip theme={theme} label={`Posted ${draft.postedVerdict ?? draft.verdict} ↗`} onPress={() => openUrl(draft.postedUrl!)} />
           {next ? <Chip theme={theme} active label="Next review ›" onPress={() => setRunId(next)} /> : null}
+        </View>
+      ) : null}
+
+      {linked && run ? (
+        <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }}>
+          <LinkedPage theme={theme} compact={layout.compact} target={linked} pr={{ itemKey: run.itemKey }} onBack={() => setLinked(null)} />
         </View>
       ) : null}
 

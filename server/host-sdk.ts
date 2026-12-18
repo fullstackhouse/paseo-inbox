@@ -9,8 +9,8 @@ export type HostChangeRequestRead =
       isDraft: boolean;
       checksState: "passing" | "failing" | "pending" | "none";
       headSha: string;
-      /** Only for subscriptions that include "deployments"; newest first. */
-      deployments?: { environment: string | null; state: string | null; createdAt: string; url?: string; logUrl?: string }[];
+      /** Only for subscriptions that include "deployments"; newest first. No host sends `description` yet. */
+      deployments?: { environment: string | null; description?: string | null; state: string | null; createdAt: string; url?: string; logUrl?: string }[];
     }
   | { url: string; ok: false; error: string; reason?: "paused" | "not_found" | "unsupported" | "error"; retryAt?: number };
 

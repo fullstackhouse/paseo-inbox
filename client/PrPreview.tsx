@@ -10,7 +10,8 @@ import { previewPr, previewPrHead, prState, type PrDetails } from "../shared/rev
 import { deployRefetch, previewPrDeployments, previewPrUpstream } from "../shared/upstream";
 import { reviewersOf, statusChips } from "../shared/prFacts";
 import { Avatar } from "./Avatar";
-import { Deployments } from "./Deployments";
+import { Deployments, type OpenLink } from "./Deployments";
+import { LinkedPage, type LinkedTarget } from "./LinkedPage";
 import { BranchLine, COLUMN_MIN_WIDTH, PeopleColumn, PeopleLine, PrStateIcon, type StatusProps, PeopleRow, StatusRow } from "./PrFacts";
 import { FileDiff, type DiffActions } from "./FileDiff";
 import { GitHubTab } from "./GitHubTab";
@@ -59,6 +60,8 @@ export function PrPreview(props: {
   }, [props.comment]);
   const [openFiles, setOpenFiles] = useState<Set<string>>(new Set());
   const [paneWidth, setPaneWidth] = useState(0);
+  // A link chip's page from the PR's own repo, shown over the preview until Back (SPEC-060 A2).
+  const [linked, setLinked] = useState<LinkedTarget | null>(null);
   const loadUpstream = useRpc(previewPrUpstream);
   const upstream = useQuery({
     queryKey: ["inbox.pr_upstream_preview", prRef],
@@ -115,10 +118,11 @@ export function PrPreview(props: {
   const column = Platform.OS === "web" && !compact && paneWidth >= COLUMN_MIN_WIDTH;
   const failedAt = upstream.error && upstream.data ? upstream.data.fetchedAt : null;
   const reviewers = upstream.data && details ? reviewersOf(upstream.data, details.author) : [];
+  const openLink: OpenLink = (entry) => (entry.inline ? setLinked({ label: entry.label, link: entry.link }) : openUrl(entry.link));
   const status: StatusProps = {
     chips: statusChips(upstream.data, { checks: "none", isDraft: false }),
     onOpen: () => setTab("github"),
-    previews: <Deployments theme={theme} entries={deployments.data} onOpen={openUrl} />,
+    previews: <Deployments theme={theme} entries={deployments.data} onOpen={openLink} />,
     failedAt,
     onRetry: () => void upstream.refetch(),
   };
@@ -230,6 +234,11 @@ export function PrPreview(props: {
           <Text style={{ color: theme.colors.accentForeground, fontWeight: "600", fontSize: 14 }}>{props.starting ? "Starting…" : "Start review"}</Text>
         </Pressable>}
       </ActionBar>
+      {linked ? (
+        <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }}>
+          <LinkedPage theme={theme} compact={compact} target={linked} pr={{ ref: prRef }} onBack={() => setLinked(null)} />
+        </View>
+      ) : null}
     </View>
   );
 }
