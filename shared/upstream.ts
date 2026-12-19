@@ -84,7 +84,7 @@ export const previewPrUpstream = defineRpc({
   output: PrUpstreamSchema,
 });
 
-/** One GitHub deployment on the PR's head commit; `url` is the first environment URL among its statuses. */
+/** One GitHub deployment of the PR; `url` is the first environment URL among its statuses. */
 export type Deployment = {
   environment: string;
   /** The deployment's own description: the repo's name for the link. */
@@ -93,6 +93,11 @@ export type Deployment = {
   state: string | null;
   logUrl: string | null;
   url: string | null;
+  /**
+   * Set on a deployment of an earlier commit of the PR: how many commits before the head that commit is, null when
+   * it's no longer in the PR (force-pushed away) or beyond the commits read. Unset for the head commit's.
+   */
+  commitsAgo?: number | null;
 };
 
 export const DeployEntrySchema = z.object({
@@ -103,10 +108,12 @@ export const DeployEntrySchema = z.object({
   described: z.boolean().default(false),
   /** The link is a markdown page or folder in the PR's own repo on GitHub, which opens inside the review. */
   inline: z.boolean().default(false),
+  /** A described link the head lacks, from an earlier commit of the PR (SPEC-060 decision 4); `commitsAgo` as on `Deployment`. */
+  earlier: z.object({ commitsAgo: z.number().int().positive().nullable() }).optional(),
 });
 export type DeployEntry = z.infer<typeof DeployEntrySchema>;
 
-const deployState = (state: string | null): DeployEntry["state"] | null =>
+export const deployState = (state: string | null): DeployEntry["state"] | null =>
   state === "SUCCESS"
     ? "ready"
     : state && ["IN_PROGRESS", "QUEUED", "PENDING", "WAITING"].includes(state)
@@ -126,11 +133,16 @@ const descriptionOf = (deployment: Deployment) => deployment.description?.trim()
  * does. Undescribed deployments without a URL (teardowns, a CD job that doesn't report one) show as a single
  * "deploying" entry while any of them runs; a described one shows while it deploys or once it failed, opening its log. `repo` (the PR's
  * `owner/name`) marks links to its own markdown pages `inline`. Undescribed entries come first, then the rest by label.
+ *
+ * Deployments of earlier commits (`commitsAgo` set) only fill in described links the head lacks: per label the newest
+ * ready one with a URL, marked `earlier`. A head deployment with the same label wins; undescribed ones (previews
+ * redeploy every push), and earlier ones not ready (a closed PR's retired links are inactive), never fall back.
  */
 export function deployEntries(deployments: Deployment[], repo?: string): DeployEntry[] {
   const newest = [...deployments].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const head = newest.filter((deployment) => deployment.commitsAgo === undefined);
   const byKey = new Map<string, Deployment>();
-  for (const deployment of newest) {
+  for (const deployment of head) {
     // A described deployment without a URL only counts while it deploys or once it failed (its log is the link):
     // one GitHub just created, with no status yet, must not hide the environment's ready link.
     const state = deployState(deployment.state);
@@ -143,6 +155,7 @@ export function deployEntries(deployments: Deployment[], repo?: string): DeployE
         : null;
     if (key && !byKey.has(key)) byKey.set(key, deployment);
   }
+  const inlineIn = (url: string) => Boolean(repo && repoPage(url, repo));
   const entries: DeployEntry[] = [];
   for (const deployment of byKey.values()) {
     const state = deployState(deployment.state);
@@ -152,12 +165,36 @@ export function deployEntries(deployments: Deployment[], repo?: string): DeployE
     if (!url && state !== "deploying" && state !== "failed") continue;
     const settled = state === "ready" || state === "inactive";
     const link = url && settled ? url : (deployment.logUrl ?? url);
-    entries.push({ state, label: description ?? hostOf(url!), link, described: Boolean(description), inline: Boolean(settled && repo && url && repoPage(url, repo)) });
+    entries.push({ state, label: description ?? hostOf(url!), link, described: Boolean(description), inline: Boolean(settled && url && inlineIn(url)) });
   }
-  const running = newest.find((deployment) => !deployment.url && !descriptionOf(deployment) && deployState(deployment.state) === "deploying");
+  const labels = new Set(entries.filter((entry) => entry.described).map((entry) => entry.label));
+  for (const deployment of newest) {
+    const description = descriptionOf(deployment);
+    if (deployment.commitsAgo === undefined || !description || !deployment.url || deployState(deployment.state) !== "ready" || labels.has(description)) continue;
+    labels.add(description);
+    entries.push({ state: "ready", label: description, link: deployment.url, described: true, inline: inlineIn(deployment.url), earlier: { commitsAgo: deployment.commitsAgo } });
+  }
+  const running = head.find((deployment) => !deployment.url && !descriptionOf(deployment) && deployState(deployment.state) === "deploying");
   if (running) entries.push({ state: "deploying", label: running.environment, link: running.logUrl, described: false, inline: false });
   const live = entries.filter((entry) => entry.state !== "inactive");
   return (live.length ? live : entries).sort((a, b) => Number(a.described) - Number(b.described) || a.label.localeCompare(b.label));
+}
+
+/** Where an `earlier` link comes from: `2 commits ago`, `1 commit ago`, or `earlier commit` when the count is unknown. */
+export const earlierText = ({ commitsAgo }: NonNullable<DeployEntry["earlier"]>): string =>
+  commitsAgo === null ? "earlier commit" : `${commitsAgo} commit${commitsAgo === 1 ? "" : "s"} ago`;
+
+/**
+ * How far back each of the PR's commits is from its head, from its commit list (oldest first, as GitHub lists it):
+ * the head 0, its parent 1. A commit not in the list (force-pushed away) gets null.
+ */
+export function commitsAgo(commits: readonly string[], headSha: string): (oid: string) => number | null {
+  const end = commits.lastIndexOf(headSha);
+  const at = new Map(commits.map((oid, index) => [oid, index] as const));
+  return (oid) => {
+    const index = at.get(oid);
+    return end < 0 || index === undefined || index > end ? null : end - index;
+  };
 }
 
 /** A header chip: one link, or the links whose labels share the part before " · " (`Docs · API`, `Docs · Guide`). */
