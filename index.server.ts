@@ -1,5 +1,5 @@
 import { PrFollows } from "./server/follows";
-import { fetchEarlierDeployments, fetchHeadDeployments, fetchPrDeployments, fetchPrUpstream, fetchThreads } from "./server/upstream";
+import { fetchEarlierDeployments, fetchPrDeployments, fetchPrUpstream, fetchThreads } from "./server/upstream";
 import { fetchLinkedPage } from "./server/linkedPage";
 import { getLinkedPage } from "./shared/linkedPage";
 import { getPrDeployments, getPrUpstream, previewPrDeployments, previewPrUpstream } from "./shared/upstream";
@@ -328,10 +328,6 @@ export default function contribute(server: PluginServerContext) {
   const follows = new PrFollows(
     () => paseo,
     Date.now,
-    (url) => {
-      const parsed = parsePrRef(url);
-      return parsed ? fetchHeadDeployments(parsed.repo, parsed.number) : Promise.resolve([]);
-    },
     (url) => {
       const parsed = parsePrRef(url);
       return parsed ? fetchEarlierDeployments(parsed.repo, parsed.number) : Promise.resolve([]);
