@@ -68,6 +68,7 @@ export function InboxSplit(props: PluginScreenProps) {
 
   const select = (run: Run | undefined, fromKeyboard = false) => {
     if (!run) return;
+    q.noteMove();
     setSelectedId(run.id);
     if (fromKeyboard) setRevealPass((pass) => pass + 1);
   };
@@ -169,7 +170,7 @@ export function InboxSplit(props: PluginScreenProps) {
             hostLabel={q.labelOf(selected.id)}
             refresh={q.refresh}
             pollNow={q.pollNow}
-            onStarted={(run) => q.follow(run.itemKey, run.rule)}
+            startFollow={q.startFollow}
           />
         ) : !view ? (
           q.error ? null : (

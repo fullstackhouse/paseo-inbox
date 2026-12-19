@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { bulkPostNote, caughtUpLine, caughtUpTab, followRun, followTarget, renderedRows, rowVerdict, tabOf, whoseTabCounts, decisionQueue, cardBrief, clampQueueWidth, deckPosition, draftless, failureText, firstMatchTab, deckQueue, DelayedPosts, inReviewCount, isPutOff, mainAction, newCommits, otherVerdicts, postingText, putOffCount, queueNotice, queueTabs, releasedSwipe, runDetailText, runPill, shownTabs, stepCursor } from "../shared/deck";
+import { bulkPostNote, followStep, caughtUpLine, caughtUpTab, followRun, followTarget, renderedRows, rowVerdict, tabOf, whoseTabCounts, decisionQueue, cardBrief, clampQueueWidth, deckPosition, draftless, failureText, firstMatchTab, deckQueue, DelayedPosts, inReviewCount, isPutOff, mainAction, newCommits, otherVerdicts, postingText, putOffCount, queueNotice, queueTabs, releasedSwipe, runDetailText, runPill, shownTabs, stepCursor } from "../shared/deck";
 import { ReviewDraftSchema, type ReviewDraft } from "../shared/review";
 import { bulkPostable, chatFor, drafted, moveRun, ConfigSchema, DISMISSED, doneStatus, failureStatus, draftsReviews, explainedReason, globToRegExp, groupRuns, isMine, listedRuns, runsFor, matchesQuery, mismatch, needsDecisionCount, opensReview, plan, prLink, renderPrompt, requeue, reviewPill, reviewRunFor, runId, runningDetail, setRun, startable, type Run } from "../shared/inbox";
 import { config, emptyState, later, NOW, pr } from "./fixtures";
@@ -813,6 +813,20 @@ describe("the queue", () => {
     const options = { snoozed: new Set(["w1"]), hidden: new Set(["2"]) };
     expect(ids(queueTabs(waiting, options).decide)).toEqual([]);
     expect(ids(queueTabs(waiting, { ...options, searching: true }).decide)).toEqual(["1"]);
+  });
+
+  it("follows a started run once the list shows it, unless you moved since you pressed the button", () => {
+    const old = run("1", { itemKey: "o/r#9", state: "failed", updatedAt: later(1) });
+    const rerun = run("2", { itemKey: "o/r#9", state: "queued", updatedAt: later(5) });
+    // The refresh moved the run out of History: that is not your move, so it still follows.
+    const tabs = queueTabs([rerun]);
+    expect(followStep([old, rerun], { itemKey: "o/r#9", rule: "draft-review", at: 3 }, 3, tabs)).toEqual({ kind: "go", run: rerun, tab: "progress", query: null });
+    // A filter or search hides it: the queue searches for its PR.
+    expect(followStep([old, rerun], { itemKey: "o/r#9", at: 3 }, 3, queueTabs([]))).toEqual({ kind: "go", run: rerun, tab: "progress", query: "o/r#9" });
+    // You clicked another row, switched tab or typed meanwhile: everything stays where you put it.
+    expect(followStep([old, rerun], { itemKey: "o/r#9", at: 3 }, 4, tabs)).toEqual({ kind: "stay" });
+    // The list didn't bring the run: In progress, where a started run goes.
+    expect(followStep([], { itemKey: "o/r#9", at: 3 }, 3, tabs)).toEqual({ kind: "progress" });
   });
 
   it("names the tab a run shows on", () => {

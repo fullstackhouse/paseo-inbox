@@ -35,8 +35,8 @@ export function RunDetail(props: {
   hostLabel: string | null;
   refresh(): Promise<void>;
   pollNow(): Promise<void>;
-  /** Run now or Rerun started the run (it moves to In progress). */
-  onStarted?(run: Run): void;
+  /** Called when Run now or Rerun is pressed; what it returns gets the run once it started (the queue follows it). */
+  startFollow?(): (itemKey: string, rule?: string) => void;
   /** Full screen on a phone: the back arrow. */
   onBack?(): void;
   /** Called before Open settings or Open chat leaves for another screen: the phone closes the detail, so Android back there isn't taken by it. */
@@ -87,7 +87,8 @@ export function RunDetail(props: {
     }
   };
   const start = async () => {
-    if (await act("run", () => rerun({ itemKey: run.itemKey, rule: run.rule }))) props.onStarted?.(run);
+    const follow = props.startFollow?.();
+    if (await act("run", () => rerun({ itemKey: run.itemKey, rule: run.rule }))) follow?.(run.itemKey, run.rule);
   };
   // Settings win once they hold sources or rules (the server's rule too); otherwise the legacy inbox.json applies.
   const adoptClone = (repo: string, path: string) =>
