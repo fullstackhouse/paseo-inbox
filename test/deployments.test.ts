@@ -191,7 +191,7 @@ describe("PrFollows earlier deployments", () => {
 
   it("adds them to the host's head deployments, read once per head", async () => {
     let reads = 0;
-    const follows = new PrFollows(() => hostAt("c3"), Date.now, undefined, async () => {
+    const follows = new PrFollows(() => hostAt("c3"), Date.now, async () => {
       reads++;
       return [{ ...deployment({ environment: "screenshots/pr-7", description: "Screenshots", url: "https://shots.example/1" }), commitsAgo: 2 }];
     });
@@ -212,7 +212,7 @@ describe("PrFollows earlier deployments", () => {
       },
     } as unknown as PaseoApi;
     let reads = 0;
-    const follows = new PrFollows(() => api, Date.now, undefined, async () => {
+    const follows = new PrFollows(() => api, Date.now, async () => {
       reads++;
       return [{ ...deployment({ environment: "screenshots/pr-7", description: "Screenshots", url: "https://shots.example/1" }), commitsAgo: 1 }];
     });
@@ -239,7 +239,7 @@ describe("PrFollows earlier deployments", () => {
       [{ ...deployment({ environment: "screenshots/pr-7", description: "Screenshots", url: "https://shots.example/1" }), commitsAgo: 1 }],
     ];
     let calls = 0;
-    const follows = new PrFollows(() => hostAt("c3"), () => now, undefined, async () => reads[Math.min(calls++, 1)]!);
+    const follows = new PrFollows(() => hostAt("c3"), () => now, async () => reads[Math.min(calls++, 1)]!);
     expect(await follows.deployments(A)).toEqual([]);
     now = EARLIER_PENDING_MS / 3;
     expect(await follows.deployments(A)).toEqual([]);
@@ -252,7 +252,7 @@ describe("PrFollows earlier deployments", () => {
   });
 
   it("shows the head's alone when GitHub can't be read", async () => {
-    const follows = new PrFollows(() => hostAt("c3"), Date.now, undefined, async () => {
+    const follows = new PrFollows(() => hostAt("c3"), Date.now, async () => {
       throw new Error("rate limited");
     });
     expect(await follows.deployments(A)).toEqual([]);

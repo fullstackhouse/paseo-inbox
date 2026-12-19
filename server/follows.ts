@@ -36,16 +36,12 @@ export interface LivePr {
  */
 export class PrFollows {
   private readonly entries = new Map<string, Entry>();
-  /** Per PR, each deployment's description by `deploymentKey`, for hosts whose PR service doesn't send them. */
-  private readonly descriptions = new Map<string, Map<string, string | null>>();
   /** Per PR, its earlier commits' deployments, read once per head (`earlierOf`). */
   private readonly earlierRead = new Map<string, { head: string; at: number; deployments: Deployment[] }>();
 
   constructor(
     private readonly paseo: () => PaseoApi | null,
     private readonly now: () => number = Date.now,
-    /** Reads the PR's head deployments from GitHub, descriptions included (`fetchHeadDeployments`). */
-    private readonly describe?: (url: string) => Promise<Deployment[]>,
     /** Reads the deployments of the PR's earlier commits from GitHub (`fetchEarlierDeployments`). */
     private readonly earlier?: (url: string) => Promise<Deployment[]>,
   ) {}
@@ -73,12 +69,6 @@ export class PrFollows {
       logUrl: deployment.logUrl ?? null,
       url: deployment.url ?? null,
     }));
-    // COMPAT(deploymentDescriptions): the host's PR service sends no description (fullstackhouse/paseo `fsh`, 2026-12);
-    // read them from GitHub once per new deployment, and use the host's own once it sends them.
-    if (deployments.length && !(read?.deployments ?? []).some((deployment) => "description" in deployment)) {
-      const known = await this.describedBy(url, deployments);
-      for (const deployment of deployments) deployment.description = known.get(deploymentKey(deployment)) ?? null;
-    }
     // A closed or merged PR's links are being retired: none from earlier commits (`took` drops what was read before).
     const earlier = read?.state === "open" ? await this.earlierOf(url, read.headSha) : [];
     return deployEntries([...deployments, ...earlier], parsePrRef(url)?.repo);
@@ -103,22 +93,6 @@ export class PrFollows {
     }
   }
 
-  /** The PR's deployment descriptions, read again from GitHub only when a deployment it hasn't seen shows up. */
-  private async describedBy(url: string, deployments: readonly Deployment[]): Promise<Map<string, string | null>> {
-    const cached = this.descriptions.get(url);
-    if (!this.describe || (cached && deployments.every((deployment) => cached.has(deploymentKey(deployment))))) return cached ?? new Map();
-    try {
-      const known = new Map((await this.describe(url)).map((deployment) => [deploymentKey(deployment), deployment.description] as const));
-      // GitHub returns the newest 20: one it didn't return stays undescribed rather than asked for on every read.
-      for (const deployment of deployments) if (!known.has(deploymentKey(deployment))) known.set(deploymentKey(deployment), null);
-      this.descriptions.set(url, known);
-      return known;
-    } catch (error) {
-      console.error(`[inbox] deployment descriptions of ${url}: ${error instanceof Error ? error.message : String(error)}`);
-      return cached ?? new Map();
-    }
-  }
-
   /** The PR's head and title, following it as visible; null on hosts without the service or before its first read. */
   async head(url: string): Promise<{ headSha: string; title: string } | null> {
     if (!(await this.follow(url, "visible", false))) return null;
@@ -133,7 +107,6 @@ export class PrFollows {
     for (const [url, entry] of this.entries) {
       if (keep.has(url) || (entry.priority === "visible" && this.now() - entry.usedAt < VISIBLE_UNUSED_MS)) continue;
       this.entries.delete(url);
-      this.descriptions.delete(url);
       this.earlierRead.delete(url);
       done.push(entry.subscription.then((subscription) => subscription?.unsubscribe()).catch(() => undefined));
     }
@@ -143,7 +116,6 @@ export class PrFollows {
   async close(): Promise<void> {
     const entries = [...this.entries.values()];
     this.entries.clear();
-    this.descriptions.clear();
     this.earlierRead.clear();
     await Promise.all(entries.map((entry) => entry.subscription.then((subscription) => subscription?.unsubscribe()).catch(() => undefined)));
   }
@@ -196,8 +168,6 @@ export class PrFollows {
     return changeRequests?.subscribe ? changeRequests.subscribe.bind(changeRequests) : null;
   }
 }
-
-const deploymentKey = (deployment: Pick<Deployment, "environment" | "createdAt">) => `${deployment.environment}@${deployment.createdAt}`;
 
 function liveOf(read: Read | null): LivePr | null {
   return read ? { checks: read.checksState, isDraft: read.isDraft, headSha: read.headSha, state: read.state } : null;

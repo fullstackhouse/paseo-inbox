@@ -191,41 +191,25 @@ describe("fetchLinkedPage", () => {
   });
 });
 
-describe("PrFollows deployment descriptions", () => {
+describe("PrFollows deployment labels", () => {
   const A = "https://github.com/acme/shop/pull/7";
   const hostWith = (deployments: unknown[]) => {
-    let current = deployments;
     const api = {
       changeRequests: {
         subscribe: async () => ({
-          initial: { results: [{ url: A, ok: true, number: 7, title: "T", state: "open", isDraft: false, checksState: "passing", headSha: "s", deployments: current } as HostChangeRequestRead], branches: [] },
+          initial: { results: [{ url: A, ok: true, number: 7, title: "T", state: "open", isDraft: false, checksState: "passing", headSha: "s", deployments } as HostChangeRequestRead], branches: [] },
           unsubscribe: async () => undefined,
         }),
       },
     } as unknown as PaseoApi;
-    return { api, set: (next: unknown[]) => (current = next) };
+    return { api };
   };
   const hostShots = { environment: "screenshots/pr-7", state: "SUCCESS", createdAt: "2026-12-18T10:00:00Z", url: "https://github.com/acme/shop/blob/qa-evidence-pr-7/README.md" };
 
-  it("reads descriptions from GitHub once per new deployment when the host doesn't send them", async () => {
-    const host = hostWith([hostShots]);
-    let reads = 0;
-    const follows = new PrFollows(() => host.api, Date.now, async () => {
-      reads++;
-      return [shots({ createdAt: hostShots.createdAt })];
-    });
-    expect(await follows.deployments(A)).toEqual([{ state: "ready", label: "Screenshots", link: hostShots.url, described: true, inline: true }]);
-    await follows.deployments(A);
-    expect(reads).toBe(1);
-  });
-
-  it("uses the host's descriptions when it sends them, and falls back to hosts when GitHub fails", async () => {
+  it("labels a deployment with the description the host sends, else the URL's host", async () => {
     const sent = hostWith([{ ...hostShots, description: "Screenshots" }]);
-    const never = async () => {
-      throw new Error("should not be asked");
-    };
-    expect((await new PrFollows(() => sent.api, Date.now, never).deployments(A))?.[0]?.label).toBe("Screenshots");
-    const silent = hostWith([hostShots]);
-    expect((await new PrFollows(() => silent.api, Date.now, never).deployments(A))?.[0]?.label).toBe("github.com");
+    expect(await new PrFollows(() => sent.api).deployments(A)).toEqual([{ state: "ready", label: "Screenshots", link: hostShots.url, described: true, inline: true }]);
+    const none = hostWith([{ ...hostShots, description: null }]);
+    expect((await new PrFollows(() => none.api).deployments(A))?.[0]?.label).toBe("github.com");
   });
 });
