@@ -559,17 +559,25 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
     jumpedTo.current = `${runId} ${fileParam}`;
     openFile(fileParam);
   }, [fileParam, details, detailsFor, itemKey, runId]);
-  // The split view's A and P keys.
+  // The split view's A and P keys: each press bumps a counter the split view keeps. A review screen acts only on a
+  // press made while it is open: the next review mounts with the count the last press left, and acting on that
+  // posted it too, behind its own Undo, as soon as its draft had been read ahead.
   const askSignal = split?.askSignal ?? 0;
+  const askSeen = useRef(askSignal);
   useEffect(() => {
+    if (askSignal === askSeen.current) return;
+    askSeen.current = askSignal;
     // A linked page covers the review: its keys wait until Back.
-    if (!askSignal || linked) return;
+    if (linked) return;
     setTab("summary");
     setAskingSummary(true);
   }, [askSignal]);
   const postSignal = split?.postSignal ?? 0;
+  const postSeen = useRef(postSignal);
   useEffect(() => {
-    if (!postSignal || linked || !split || !draft || draft.postedUrl || !pr) return;
+    if (postSignal === postSeen.current) return;
+    postSeen.current = postSignal;
+    if (linked || !split || !draft || draft.postedUrl || !pr) return;
     if (stale) toast.show(staleText(pr.number));
     else split.onPost(effectiveVerdict(draft, own));
   }, [postSignal]);
