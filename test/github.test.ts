@@ -414,17 +414,21 @@ describe("GithubSource", () => {
       reviews: [{ author: "kim", state: "CHANGES_REQUESTED", at: "2026-11-03T09:00:00Z", commit: "old" }],
       mergeState: "conflicts",
     });
-    expect(run.mock.calls[0]![0].slice(0, 4)).toEqual([
-      "search",
-      "prs",
-      "is:open",
-      "label:needs-qa",
-    ]);
+    expect(run.mock.calls[0]![0].slice(0, 2)).toEqual(["search", "prs"]);
+    expect(run.mock.calls[0]![0].slice(-3)).toEqual(["--", "is:open", "label:needs-qa"]);
     await source.search("is:open label:needs-qa");
     expect(run).toHaveBeenCalledTimes(3);
     updatedAt = "2026-11-04T11:00:00Z";
     await source.search("is:open label:needs-qa");
     expect(run).toHaveBeenCalledTimes(5);
+  });
+
+  it("passes an excluding qualifier as a search term, not a flag", async () => {
+    const run = vi.fn(async (args: string[]) => JSON.stringify(args[0] === "search" ? [] : details));
+    await new GithubSource(run).search("is:open review-requested:@me -repo:acme/shop");
+    const args = run.mock.calls[0]![0];
+    expect(args.indexOf("-repo:acme/shop")).toBeGreaterThan(args.indexOf("--"));
+    expect(args.indexOf("--")).toBeGreaterThan(args.indexOf("--limit"));
   });
 
   it("reads details again on the next poll while GitHub is still computing the merge state", async () => {

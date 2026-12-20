@@ -96,7 +96,8 @@ export class GithubSource {
   constructor(private readonly run: Gh = gh) {}
 
   async search(query: string): Promise<Pr[]> {
-    const out = await this.run(["search", "prs", ...queryArgs(query), "--json", "number,title,url,isDraft,updatedAt,labels,repository,author", "--limit", "50"]);
+    // `--` ends the flags, so an excluding qualifier such as `-repo:owner/name` reaches GitHub as a search term.
+    const out = await this.run(["search", "prs", "--json", "number,title,url,isDraft,updatedAt,labels,repository,author", "--limit", "50", "--", ...queryArgs(query)]);
     const hits = z.array(SearchHitSchema).parse(JSON.parse(out));
     return Promise.all(hits.map((hit) => this.details(hit)));
   }
