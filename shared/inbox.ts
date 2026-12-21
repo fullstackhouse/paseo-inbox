@@ -565,6 +565,8 @@ export const InboxViewSchema = z.object({
   runs: z.array(RunSchema),
   lastPollAt: z.string().nullable(),
   errors: z.array(z.string()),
+  /** Why this host's inbox doesn't poll: no config yet, or paused in settings. Not an error: another host may run the inbox. */
+  idle: z.enum(["unconfigured", "paused"]).optional(),
   /** Rules that draft reviews (`draftsReviews`), so a running row can open the review screen before its draft exists. */
   reviewRules: z.array(z.string()).optional(),
   /** Settled runs (dismissed, stale, done) that still have a saved review draft, so they reopen it. */

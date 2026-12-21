@@ -263,13 +263,17 @@ describe("Inbox", () => {
     expect(invalid.inbox.view().reviewRules).toEqual([]);
   });
 
-  it("explains a missing or invalid config", async () => {
+  it("reports a missing or paused config as idle, an invalid one as an error", async () => {
     const missing = harness({}, { loadConfig: () => null });
     await missing.inbox.poll();
-    expect(missing.inbox.view().errors[0]).toMatch(/^Nothing configured yet/);
+    expect(missing.inbox.view()).toMatchObject({ errors: [], idle: "unconfigured" });
+    const paused = harness({}, { loadConfig: () => ({ ...config(), enabled: false }) });
+    await paused.inbox.poll();
+    expect(paused.inbox.view()).toMatchObject({ errors: [], idle: "paused" });
     const invalid = harness({}, { loadConfig: () => { throw new Error("rules.0.prompt: Required"); } });
     await invalid.inbox.poll();
     expect(invalid.inbox.view().errors).toEqual(["inbox.json is invalid: rules.0.prompt: Required"]);
+    expect(invalid.inbox.view().idle).toBeUndefined();
   });
 
   it("hands runs that were running at restart to the human", () => {
