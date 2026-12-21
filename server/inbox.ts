@@ -70,6 +70,7 @@ export class Inbox {
   private state: State;
   private lastPollAt: string | null = null;
   private errors: string[] = [];
+  private idle: InboxView["idle"];
   private polling: Promise<void> | null = null;
   /** The signed-in login for `view().me`, looked up on the first poll that gets it. */
   private login: string | null = null;
@@ -89,7 +90,7 @@ export class Inbox {
   }
 
   view(): InboxView {
-    return { items: this.state.items, runs: this.state.runs, lastPollAt: this.lastPollAt, errors: this.errors, reviewRules: this.reviewRules(), drafts: this.settledDrafts(), postable: this.postable(), ...(this.login ? { me: this.login } : {}) };
+    return { items: this.state.items, runs: this.state.runs, lastPollAt: this.lastPollAt, errors: this.errors, ...(this.idle ? { idle: this.idle } : {}), reviewRules: this.reviewRules(), drafts: this.settledDrafts(), postable: this.postable(), ...(this.login ? { me: this.login } : {}) };
   }
 
   /**
@@ -141,18 +142,16 @@ export class Inbox {
     const errors: string[] = [];
     if (!this.login && this.deps.me) this.login = await this.deps.me().catch(() => null);
     let config: Config | null;
+    this.idle = undefined;
     try {
       config = this.deps.loadConfig();
     } catch (error) {
       this.errors = [`inbox.json is invalid: ${message(error)}`];
       return;
     }
-    if (!config) {
-      this.errors = ["Nothing configured yet: open Settings → Inbox to add sources and rules."];
-      return;
-    }
-    if (!config.enabled) {
-      this.errors = ["Paused in Settings → Inbox."];
+    if (!config || !config.enabled) {
+      this.idle = config ? "paused" : "unconfigured";
+      this.errors = [];
       return;
     }
     const results: Record<string, Pr[]> = {};

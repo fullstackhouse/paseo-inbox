@@ -139,7 +139,7 @@ export function useInboxQueue(hostId: string, initialTab: QueueTab = "decide", p
   const hiddenByFilter = useMemo(() => Boolean(view && whose !== "all" && queueTabs(listedRuns("all", view, "", category.passes), options).decide.length), [view, whose, category, options]);
   // Settings win once they hold rules; a legacy inbox.json shows up as review rules in the view.
   const unconfigured = settings.status === "ready" && isUnconfigured(settings.values) && !view?.reviewRules?.length && !view?.runs.length;
-  const notice = view ? queueNotice({ tab, rows: rows.length, query: search, matches, posting: postingMatches, whose, hiddenByFilter, unconfigured }) : null;
+  const notice = view ? queueNotice({ tab, rows: rows.length, query: search, matches, posting: postingMatches, whose, hiddenByFilter, unconfigured, paused: view?.idle === "paused" }) : null;
 
   // Select mode: drafts in To decide (as the filter shows them) with no chat about their PR in the sidebar.
   const candidates = useMemo(() => (view ? tabs.decide.filter((run) => bulkPostable(run, view.runs, shown)) : []), [view, tabs, shown]);

@@ -917,6 +917,7 @@ describe("the queue", () => {
     expect(queueNotice(base)).toEqual({ kind: "plain", text: "Nothing to decide" });
     expect(queueNotice({ ...base, tab: "history" })).toEqual({ kind: "plain", text: "Nothing here" });
     expect(queueNotice({ ...base, unconfigured: true })).toEqual({ kind: "setup", text: "Inbox has nothing to watch yet. Add a GitHub search in Settings." });
+    expect(queueNotice({ ...base, unconfigured: true, paused: true })).toEqual({ kind: "setup", text: "Inbox is paused. Turn it on in Settings." });
     expect(queueNotice({ ...base, whose: "mine", hiddenByFilter: true })).toEqual({ kind: "filter", text: "Nothing to decide for Mine." });
     expect(queueNotice({ ...base, whose: "mine" })).toEqual({ kind: "plain", text: "Nothing to decide" });
     expect(queueNotice({ ...base, query: "kiosk break" })).toEqual({ kind: "search", text: "No run matches “kiosk break”." });

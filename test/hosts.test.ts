@@ -73,6 +73,31 @@ describe("mergeViews", () => {
     expect(chatFor(merged.runs[1]!, merged.runs, shown)).toEqual({ agentId: tag("w", "a1"), workspaceId: tag("w", "ws") });
   });
 
+  it("hides a host with no inbox or a paused one while another host's inbox runs", () => {
+    const off = view([], { idle: "unconfigured" });
+    const paused = view([], { idle: "paused" });
+    const merged = mergeViews(off, [
+      { serverId: "m", label: "MacBook", view: paused },
+      { serverId: "h", label: "home-mac", view: view([run("r1")], { errors: ["gh: rate limited"] }) },
+    ])!;
+    expect(merged.errors).toEqual(["home-mac: gh: rate limited"]);
+    expect(merged.idle).toBeUndefined();
+  });
+
+  it("is idle only when every host is, paused before unconfigured", () => {
+    expect(mergeViews(view([], { idle: "unconfigured" }), [{ serverId: "m", label: "MacBook", view: view([], { idle: "paused" }) }])!.idle).toBe("paused");
+    expect(mergeViews(view([], { idle: "unconfigured" }), [{ serverId: "m", label: "MacBook", view: view([], { idle: "unconfigured" }) }])!.idle).toBe("unconfigured");
+  });
+
+  it("reads an older host's not-configured and paused errors as idle", () => {
+    const merged = mergeViews(view([run("r1")]), [
+      { serverId: "w", label: "work-box", view: view([], { errors: ["Nothing configured yet: open Settings → Inbox to add sources and rules."] }) },
+      { serverId: "m", label: "MacBook", view: view([], { errors: ["Paused in Settings → Inbox."] }) },
+    ])!;
+    expect(merged.errors).toEqual([]);
+    expect(merged.idle).toBeUndefined();
+  });
+
   it("shows other hosts' runs when the rendering host's inbox hasn't answered yet", () => {
     const merged = mergeViews(null, [{ serverId: "w", label: "work-box", view: view([run("r1")]) }])!;
     expect(merged.runs.map((each) => each.id)).toEqual([tag("w", "r1")]);

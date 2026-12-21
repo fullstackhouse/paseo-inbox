@@ -60,14 +60,36 @@ const tagKeys = <Value>(serverId: string, record: Record<string, Value> | undefi
 
 export type HostView = { serverId: string; label: string; view: InboxView };
 
+// COMPAT(inboxIdle): hosts before `idle` report it as these errors; remove once every host runs a build with `idle`.
+const LEGACY_IDLE: Record<string, NonNullable<InboxView["idle"]>> = {
+  "Nothing configured yet: open Settings → Inbox to add sources and rules.": "unconfigured",
+  "Paused in Settings → Inbox.": "paused",
+};
+
+/** A host's view with an older host's idle errors read as `idle`. */
+function withIdle(view: InboxView): InboxView {
+  const legacy = view.errors.map((error) => LEGACY_IDLE[error]).find(Boolean);
+  if (!legacy) return view;
+  return { ...view, idle: view.idle ?? legacy, errors: view.errors.filter((error) => !LEGACY_IDLE[error]) };
+}
+
+/** Idle only when every host's inbox is; a paused one wins, since someone turned it off on purpose. */
+function mergedIdle(views: readonly InboxView[]): InboxView["idle"] {
+  if (views.some((view) => !view.idle)) return undefined;
+  return views.some((view) => view.idle === "paused") ? "paused" : "unconfigured";
+}
+
 /**
  * One view of the rendering host's inbox (`local`, ids as they are) and other hosts' (`remotes`, ids tagged).
  * Settings-like fields (`me`, `reviewLocation`, `lastPollAt`) are the rendering host's when it has an inbox.
- * Another host's errors name that host.
+ * Another host's errors name that host. A host with no inbox or a paused one isn't an error: `idle` is set only
+ * when no host's inbox runs.
  */
-export function mergeViews(local: InboxView | null, remotes: readonly HostView[]): InboxView | null {
-  if (!remotes.length) return local;
+export function mergeViews(local: InboxView | null, hosts: readonly HostView[]): InboxView | null {
+  if (!hosts.length) return local;
+  const remotes = hosts.map((remote) => ({ ...remote, view: withIdle(remote.view) }));
   const base = local ?? remotes[0]!.view;
+  const idle = mergedIdle([...(local ? [local] : []), ...remotes.map((remote) => remote.view)]);
   return {
     items: { ...local?.items, ...Object.assign({}, ...remotes.map((remote) => tagKeys(remote.serverId, remote.view.items))) },
     runs: [...(local?.runs ?? []), ...remotes.flatMap((remote) => remote.view.runs.map((run) => tagRun(remote.serverId, run)))],
@@ -76,6 +98,7 @@ export function mergeViews(local: InboxView | null, remotes: readonly HostView[]
     reviewRules: [...new Set([...(local?.reviewRules ?? []), ...remotes.flatMap((remote) => remote.view.reviewRules ?? [])])],
     drafts: [...(local?.drafts ?? []), ...remotes.flatMap((remote) => (remote.view.drafts ?? []).map((id) => tag(remote.serverId, id)))],
     postable: { ...local?.postable, ...Object.assign({}, ...remotes.map((remote) => tagKeys(remote.serverId, remote.view.postable))) },
+    ...(idle ? { idle } : {}),
     ...(base.me ? { me: base.me } : {}),
     ...(base.reviewLocation ? { reviewLocation: base.reviewLocation } : {}),
   };

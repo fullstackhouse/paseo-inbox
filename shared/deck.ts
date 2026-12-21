@@ -210,9 +210,10 @@ export type QueueNotice = { kind: "plain" | "search" | "filter" | "setup"; text:
  * with no match anywhere, a filter that hides every decision (`hiddenByFilter`: Everyone has some), or
  * plainly nothing. `matches` counts the search's hits across every tab; `posting`, its hits whose post waits or is on its way.
  */
-export function queueNotice(input: { tab: QueueTab; rows: number; query: string; matches: number; posting?: number; whose: Whose; hiddenByFilter: boolean; unconfigured: boolean }): QueueNotice | null {
+export function queueNotice(input: { tab: QueueTab; rows: number; query: string; matches: number; posting?: number; whose: Whose; hiddenByFilter: boolean; unconfigured: boolean; paused?: boolean }): QueueNotice | null {
   if (input.rows) return null;
   const query = input.query.trim();
+  if (input.paused && !query) return { kind: "setup", text: "Inbox is paused. Turn it on in Settings." };
   if (input.unconfigured && !query) return { kind: "setup", text: "Inbox has nothing to watch yet. Add a GitHub search in Settings." };
   if (query && !input.matches) {
     const ref = parsePrRef(query);

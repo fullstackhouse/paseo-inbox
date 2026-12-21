@@ -178,7 +178,7 @@ export function InboxSplit(props: PluginScreenProps) {
               <ActivityIndicator color={theme.colors.foregroundMuted} accessibilityLabel="Loading" />
             </View>
           )
-        ) : tab === "decide" && !q.search && !q.unconfigured && view ? (
+        ) : tab === "decide" && !q.search && !q.unconfigured && view?.idle !== "paused" ? (
           <View style={styles.empty}>
             <Icon name="CircleCheck" size={30} color={theme.colors.statusSuccess} />
             <Text style={styles.emptyTitle}>Nothing to decide</Text>
