@@ -27,8 +27,9 @@ export function Deployments({ theme, entries, onOpen }: { theme: PluginTheme; en
     state === "ready" ? theme.colors.statusSuccess : state === "deploying" ? theme.colors.statusWarning : state === "failed" ? theme.colors.statusDanger : theme.colors.foregroundMuted;
   const open = (entry: DeployEntry) => entry.link && onOpen({ ...entry, link: entry.link });
   const from = (entry: DeployEntry) => (entry.earlier ? ` · ${earlierText(entry.earlier)}` : "");
+  // Inside the status row, itself a wrapping row, a View grows to its content; without the cap the chips never wrap.
   return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, maxWidth: "100%" }}>
       {deployChips(entries).map((chip) => {
         if (chip.kind === "group") {
           return (
