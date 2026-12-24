@@ -19,7 +19,7 @@ import { Inbox, type StartRequest, type TurnOrigin } from "./server/inbox";
 import { listen } from "./server/listener";
 import { handoffDraft, postDraft, previewDraft } from "./server/post";
 import { ReviewStore } from "./server/reviews";
-import { addToConfigFile, findClone } from "./server/checkouts";
+import { addToConfigFile, clones, findClone } from "./server/checkouts";
 import { configPath, dataDir, expandCheckouts, loadConfig, StateStore } from "./server/store";
 import { callTool, permissionAnswer, withInboxTools } from "./server/tools";
 import { toolGrantSupport } from "./server/tool-grants";
@@ -207,6 +207,10 @@ export default function contribute(server: PluginServerContext) {
       return draft ? { posted: Boolean(draft.postedUrl), verdict: effectiveVerdict(draft) } : null;
     },
     hasDraft: (runId) => reviews.has(runId),
+    projectClone: async (repo) => {
+      const { projects } = (await paseo?.projects.list()) ?? { projects: [] };
+      return projects.find((project) => clones(project.projectRootPath, repo))?.projectRootPath ?? null;
+    },
     trust: (pr, config) => decideTrust(pr.author, config.trust, membership),
     archive: async (workspaceId) => {
       await paseo?.workspaces.archive(workspaceId);

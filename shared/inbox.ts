@@ -71,6 +71,26 @@ export type Config = z.infer<typeof ConfigSchema>;
 /** True when nothing is configured yet (the defaults), so a legacy inbox.json may apply instead. */
 export const isUnconfigured = (config: Config) => !Object.keys(config.sources).length && !config.rules.length;
 
+/**
+ * What an explicitly requested review (Start review, a pasted link) runs when no rule is configured. Kept out
+ * of `plan` and `reopenable`, so it never starts a review by itself.
+ */
+export const BUILT_IN_REVIEW: Rule = {
+  name: "built-in-review",
+  source: "manual",
+  rerun: "manual",
+  prompt: "Review {{pr.url}} following the paseo-inbox review instructions, and save it with inbox_review_draft.",
+};
+
+/** The config that runs start with: the defaults when there is none, and the built-in review after the user's own rules. */
+export function runnable(config: Config | null): Config {
+  const base = config ?? ConfigSchema.parse({});
+  return base.rules.some((rule) => rule.name === BUILT_IN_REVIEW.name) ? base : { ...base, rules: [...base.rules, BUILT_IN_REVIEW] };
+}
+
+/** The configured path of `repo`'s clone. */
+export const checkoutOf = (config: Config, repo: string): string | undefined => Object.entries(config.checkouts).find(([name]) => name.toLowerCase() === repo.toLowerCase())?.[1];
+
 // ---------- Items and runs ----------
 
 export const ChecksSchema = z.enum(["passing", "failing", "pending", "none"]);
@@ -124,6 +144,8 @@ export const RunSchema = z.object({
   /** When the run was planned; runs saved before this field have none. */
   createdAt: z.string().optional(),
   updatedAt: z.string(),
+  /** Where an explicitly started run's repo is cloned, from the host's Paseo projects; used while `checkouts` doesn't name the repo. */
+  clone: z.string().optional(),
   /** A second (third…) run at the same head, after the review was requested again. */
   round: z.number().int().min(2).optional(),
   /** The human started a turn in the run's chat, so its workspace is theirs: never archived for being superseded. */
@@ -429,7 +451,7 @@ export function latestRound(state: State, itemKey: string, rule: string, version
  * `round` to start another round instead, when the latest one's review was already posted. A repo
  * with no clone on this machine waits as no-checkout: dispatch would fail it.
  */
-export function requeue(state: State, config: Config, itemKey: string, rule: string, now: string, options: { round?: number; reason?: string; source?: string } = {}): State {
+export function requeue(state: State, config: Config, itemKey: string, rule: string, now: string, options: { round?: number; reason?: string; source?: string; clone?: string } = {}): State {
   const item = state.items[itemKey];
   if (!item) throw new Error(`Unknown item ${itemKey}`);
   if (!config.rules.some((candidate) => candidate.name === rule)) throw new Error(`Unknown rule ${rule}`);
@@ -438,9 +460,10 @@ export function requeue(state: State, config: Config, itemKey: string, rule: str
   const current = state.runs.find((run) => run.id === id);
   if (current?.state === "running") throw new Error("Already running");
   const source = options.source ?? current?.source ?? config.rules.find((candidate) => candidate.name === rule)!.source;
-  const checkout = Object.keys(config.checkouts).some((repo) => repo.toLowerCase() === item.pr.repo.toLowerCase());
+  const clone = options.clone ?? latestRuns(state.runs).get(`${itemKey}|${rule}`)?.clone;
+  const checkout = checkoutOf(config, item.pr.repo) ?? clone;
   const reason = checkout ? options.reason : noCheckoutReason(item.pr.repo);
-  const queued: Run = { id, itemKey, source, rule, version: item.pr.headSha, state: checkout ? "queued" : "no-checkout", createdAt: now, updatedAt: now, ...(round > 1 ? { round } : {}), ...(reason ? { reason } : {}), ...keepChats(current) };
+  const queued: Run = { id, itemKey, source, rule, version: item.pr.headSha, state: checkout ? "queued" : "no-checkout", createdAt: now, updatedAt: now, ...(clone ? { clone } : {}), ...(round > 1 ? { round } : {}), ...(reason ? { reason } : {}), ...keepChats(current) };
   return { ...state, runs: [...state.runs.filter((run) => run.id !== id), queued] };
 }
 
