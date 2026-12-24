@@ -1,4 +1,4 @@
-import { CANCELED, DISMISSED, START_FAILED, draftsReviews, followsPushes, isMine, explainedReason, unexplained, type PrOutcome, latestRound, latestRuns, modeFor, moveRun, noCheckoutReason, plan, renderPrompt, providerFor, reopen, reopenable, requeue, runId, setRun, startable, superseded, type Config, type InboxView, type Pr, type Run, type State } from "../shared/inbox";
+import { BUILT_IN_REVIEW, CANCELED, checkoutOf, ConfigSchema, DISMISSED, isUnconfigured, runnable, START_FAILED, draftsReviews, followsPushes, isMine, explainedReason, unexplained, type PrOutcome, latestRound, latestRuns, modeFor, moveRun, noCheckoutReason, plan, renderPrompt, providerFor, reopen, reopenable, requeue, runId, setRun, startable, superseded, type Config, type InboxView, type Pr, type Run, type State } from "../shared/inbox";
 import { askedAgain, RetryLater, type ReviewRequest } from "../shared/rereview";
 import type { Verdict } from "../shared/review";
 
@@ -35,6 +35,8 @@ export interface InboxDeps {
   start: (request: StartRequest) => Promise<{ agentId: string; workspaceId?: string | null }>;
   load: () => State;
   save: (state: State) => void;
+  /** The clone of a repo among the host's Paseo projects, for a run the human starts on a repo `checkouts` doesn't name. */
+  projectClone?: (repo: string) => Promise<string | null>;
   /** Whether the PR's author is on the trust list; untrusted when absent. */
   trust?: (pr: Pr, config: Config) => Promise<{ trusted: boolean; because: string }>;
   /** Archives an inbox agent's workspace (and its worktree) once the human is done with it. */
@@ -120,7 +122,10 @@ export class Inbox {
   /** An invalid config already shows in `errors`; it just means no row opens the review screen early. */
   private reviewRules(): string[] {
     try {
-      return this.deps.loadConfig()?.rules.filter(draftsReviews).map((rule) => rule.name) ?? [];
+      const names = this.deps.loadConfig()?.rules.filter(draftsReviews).map((rule) => rule.name) ?? [];
+      // Listed only once used: the client reads an empty list as "nothing configured".
+      const builtIn = !names.includes(BUILT_IN_REVIEW.name) && this.state.runs.some((run) => run.rule === BUILT_IN_REVIEW.name);
+      return builtIn ? [...names, BUILT_IN_REVIEW.name] : names;
     } catch {
       return [];
     }
@@ -149,10 +154,19 @@ export class Inbox {
       this.errors = [`inbox.json is invalid: ${message(error)}`];
       return;
     }
-    if (!config || !config.enabled) {
-      this.idle = config ? "paused" : "unconfigured";
+    if (config && !config.enabled) {
+      this.idle = "paused";
       this.errors = [];
       return;
+    }
+    if (!config || isUnconfigured(config)) {
+      this.idle = "unconfigured";
+      // Reviews the human started still need polls: a rate-limited one retries, one held for a clone starts.
+      if (!this.state.runs.length) {
+        this.errors = [];
+        return;
+      }
+      config ??= ConfigSchema.parse({});
     }
     const results: Record<string, Pr[]> = {};
     await Promise.all(
@@ -195,7 +209,7 @@ export class Inbox {
         const head = this.state.items[run.itemKey]!.pr.headSha;
         if (this.deps.follow) console.error(`inbox: couldn't move ${run.id} to ${head}; a fresh reviewer takes it`, message(error));
         this.commit(setRun(this.state, run.id, { state: "stale", reason: `new push ${head.slice(0, 7)}` }, this.now()));
-        this.commit(requeue(this.state, config, run.itemKey, run.rule, this.now(), { source: run.source }));
+        this.commit(requeue(this.state, runnable(config), run.itemKey, run.rule, this.now(), { source: run.source }));
       }
     }
   }
@@ -249,7 +263,8 @@ export class Inbox {
     }
   }
 
-  private async dispatch(config: Config): Promise<void> {
+  private async dispatch(configured: Config): Promise<void> {
+    const config = runnable(configured);
     if (this.deps.ready && !this.deps.ready()) return;
     // Re-pick after each start: a run that fails to start frees its slot for the next queued one.
     const tried = new Set<string>();
@@ -260,7 +275,7 @@ export class Inbox {
       if (this.state.runs.filter((candidate) => candidate.state === "running").length >= config.maxConcurrent) break;
       const pr = this.state.items[run.itemKey]?.pr;
       const rule = config.rules.find((candidate) => candidate.name === run.rule);
-      const cwd = pr && Object.entries(config.checkouts).find(([repo]) => repo.toLowerCase() === pr.repo.toLowerCase())?.[1];
+      const cwd = pr && (checkoutOf(config, pr.repo) ?? run.clone);
       if (!pr || !rule || !cwd) {
         // The clone can go between queueing and dispatch; it waits for one again, like a fresh run.
         const patch: Partial<Run> = !rule ? { state: "failed", reason: "rule removed from inbox.json" } : !pr ? { state: "failed", reason: "PR no longer in the inbox" } : { state: "no-checkout", reason: noCheckoutReason(pr.repo) };
@@ -353,13 +368,14 @@ export class Inbox {
   }
 
   async runNow(itemKey: string, rule: string): Promise<void> {
-    const config = this.deps.loadConfig();
-    if (!config) throw new Error("No inbox.json");
+    const config = runnable(this.deps.loadConfig());
+    const repo = this.state.items[itemKey]?.pr.repo;
+    const clone = repo ? await this.cloneFor(repo, config) : undefined;
     // A review already posted at this head can't be replaced: drafting again starts another round.
     const head = this.state.items[itemKey]?.pr.headSha;
     const round = head ? latestRound(this.state, itemKey, rule, head) : 1;
     const posted = head ? this.deps.draftOf?.(runId(itemKey, rule, head, round))?.posted : false;
-    this.commit(requeue(this.state, config, itemKey, rule, this.now(), posted ? { round: round + 1 } : {}));
+    this.commit(requeue(this.state, config, itemKey, rule, this.now(), { clone, ...(posted ? { round: round + 1 } : {}) }));
     await this.dispatch(config);
   }
 
@@ -504,16 +520,21 @@ export class Inbox {
     this.commit(setRun(this.state, runId, { state: "done", reason: `handed off to @${to}: ${url}` }, this.now()));
   }
 
-  /** A PR pasted by URL: tracked under the "manual" source and queued with the manual rule now. */
+  /** Where a run the human starts finds a repo `checkouts` doesn't name; a failed lookup holds the run as no-checkout. */
+  private async cloneFor(repo: string, config: Config): Promise<string | null> {
+    if (checkoutOf(config, repo)) return null;
+    return (await this.deps.projectClone?.(repo).catch((error) => (console.error("project lookup failed", repo, message(error)), null))) ?? null;
+  }
+
+  /** A PR pasted by URL, or Start review: tracked under the "manual" source and queued now with the manual rule, or the built-in review without one. */
   async addManual(pr: Pr): Promise<Run> {
-    const config = this.deps.loadConfig();
-    if (!config) throw new Error("Nothing configured yet: add a rule in Settings → Inbox first");
-    const rule = config.rules.find((candidate) => candidate.name === config.manualRule) ?? config.rules[0];
-    if (!rule) throw new Error("No rule to run: add one in Settings → Inbox");
+    const config = runnable(this.deps.loadConfig());
+    const rule = config.rules.find((candidate) => candidate.name === config.manualRule) ?? config.rules[0]!;
+    const clone = await this.cloneFor(pr.repo, config);
     const now = this.now();
     const prior = this.state.items[pr.key];
     this.commit({ ...this.state, items: { ...this.state.items, [pr.key]: { pr, sources: [...new Set([...(prior?.sources ?? []), "manual"])], lastSeenAt: now } } });
-    this.commit(requeue(this.state, config, pr.key, rule.name, now));
+    this.commit(requeue(this.state, config, pr.key, rule.name, now, { clone }));
     const id = this.state.runs.find((run) => run.itemKey === pr.key && run.rule === rule.name && run.version === pr.headSha)!.id;
     // Under "manual", so a poll of the rule's own source never closes it for being absent there.
     this.commit(setRun(this.state, id, { source: "manual" }, now));
@@ -527,7 +548,7 @@ export class Inbox {
 
   /** A slot freed up: start whatever is queued. */
   private async afterChange(): Promise<void> {
-    const config = safe(() => this.deps.loadConfig());
+    const config = safe(() => runnable(this.deps.loadConfig()));
     if (config) await this.dispatch(config);
   }
 

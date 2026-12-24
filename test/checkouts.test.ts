@@ -49,6 +49,14 @@ describe("addToConfigFile", () => {
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ pollSeconds: 300, checkouts: { "acme/shop": "~/src/shop", "acme/api": "~/src/api" }, rules: [] });
   });
 
+  it("creates the file when nothing is configured yet", () => {
+    const home = mkdtempSync(join(tmpdir(), "inbox-home-"));
+    clone(join(home, "src", "api"), "git@github.com:acme/api.git");
+    const file = join(home, "inbox.json");
+    addToConfigFile(file, "acme/api", "~/src/api", home);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ checkouts: { "acme/api": "~/src/api" } });
+  });
+
   it("refuses a path that isn't a clone", () => {
     const home = mkdtempSync(join(tmpdir(), "inbox-home-"));
     const file = join(home, "inbox.json");

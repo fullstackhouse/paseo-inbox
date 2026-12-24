@@ -8,7 +8,7 @@ const expandHome = (path: string, home: string) => (path === "~" || path.startsW
 const contractHome = (path: string, home: string) => (path === home || path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path);
 
 /** True when the clone at `dir` has a remote pointing at github.com/`repo`. Reads .git/config, no git process. */
-function clones(dir: string, repo: string): boolean {
+export function clones(dir: string, repo: string): boolean {
   const config = join(dir, ".git", "config");
   if (!existsSync(config)) return false;
   const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -47,7 +47,8 @@ export function findClone(repo: string, configured: string[], home = homedir()):
 /** Adds `repo → path` to the checkouts of the JSON config at `file`, keeping everything else. */
 export function addToConfigFile(file: string, repo: string, path: string, home = homedir()): void {
   if (!existsSync(join(expandHome(path, home), ".git"))) throw new Error(`${path} isn't a git clone`);
-  const config = JSON.parse(readFileSync(file, "utf8")) as { checkouts?: Record<string, string> };
+  // A review can start with nothing configured, so the first checkout may be what creates the file.
+  const config = (existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {}) as { checkouts?: Record<string, string> };
   config.checkouts = { ...config.checkouts, [repo]: path };
   writeFileSync(`${file}.tmp`, `${JSON.stringify(config, null, 2)}\n`);
   renameSync(`${file}.tmp`, file);

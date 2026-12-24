@@ -552,3 +552,82 @@ describe("Inbox", () => {
     expect(saved().runs[0]!.state).toBe("done");
   });
 });
+
+describe("a review the human starts with nothing configured", () => {
+  const bare = (overrides: Partial<InboxDeps> = {}) => harness({}, { loadConfig: () => null, projectClone: async () => "/work/shop", ...overrides });
+
+  it("runs the built-in review in the Paseo project's clone", async () => {
+    const { inbox, started } = bare();
+    const run = await inbox.addManual(pr());
+    expect(run).toMatchObject({ state: "running", rule: "built-in-review", source: "manual" });
+    expect(started[0]).toMatchObject({ cwd: "/work/shop", provider: "claude/claude-opus-5-5", mode: "auto", trusted: false });
+    expect(started[0]!.prompt).toContain("Review https://github.com/acme/shop/pull/7");
+    expect(inbox.view().reviewRules).toEqual(["built-in-review"]);
+  });
+
+  it("starts nothing by itself: polls search nothing and stay unconfigured", async () => {
+    const search = vi.fn(async () => [pr({ number: 8 })]);
+    const { inbox, started } = bare({ search });
+    await inbox.poll();
+    expect(inbox.view()).toMatchObject({ idle: "unconfigured", reviewRules: [] });
+    await inbox.addManual(pr());
+    await inbox.poll();
+    expect(search).not.toHaveBeenCalled();
+    expect(started).toHaveLength(1);
+  });
+
+  it("never matches the built-in review to a source, even one named manual", async () => {
+    const { inbox, started, saved } = bare({ loadConfig: () => config({ sources: { manual: { github: "is:open" } }, rules: [] }), search: async () => [pr({ number: 8 })] });
+    await inbox.poll();
+    expect(started).toEqual([]);
+    expect(saved().runs).toEqual([]);
+  });
+
+  it("retries a rate-limited start on the next poll", async () => {
+    let limited = true;
+    const start = vi.fn(async () => {
+      if (limited) throw new Error("API rate limit exceeded");
+      return { agentId: "a", workspaceId: "ws" };
+    });
+    const { inbox } = bare({ start });
+    expect((await inbox.addManual(pr())).state).toBe("queued");
+    limited = false;
+    await inbox.poll();
+    expect(inbox.view().runs[0]!.state).toBe("running");
+  });
+
+  it("holds the run when no project clones the repo, and Run now looks again", async () => {
+    let clone: string | null = null;
+    const { inbox, started } = bare({ projectClone: async () => clone });
+    expect((await inbox.addManual(pr())).state).toBe("no-checkout");
+    clone = "/work/shop";
+    await inbox.runNow("acme/shop#7", "built-in-review");
+    expect(started[0]).toMatchObject({ cwd: "/work/shop" });
+  });
+
+  it("forgets a clone that is gone when Run now looks again", async () => {
+    let clone: string | null = "/work/shop";
+    const { inbox, started } = bare({ projectClone: async () => clone });
+    await inbox.addManual(pr());
+    inbox.agentGone("agent-1");
+    clone = null;
+    await inbox.runNow("acme/shop#7", "built-in-review");
+    expect(inbox.view().runs[0]!.state).toBe("no-checkout");
+    expect(started).toHaveLength(1);
+  });
+
+  it("prefers the user's own rule and configured checkout", async () => {
+    const projectClone = vi.fn(async () => "/work/shop");
+    const { inbox, started } = harness({}, { projectClone });
+    expect((await inbox.addManual(pr())).rule).toBe("draft-review");
+    expect(started[0]!.cwd).toBe("/src/shop");
+    expect(projectClone).not.toHaveBeenCalled();
+  });
+
+  it("doesn't use a project's clone for a run a rule starts", async () => {
+    const { inbox, started, saved } = harness({ review: [pr({ repo: "other/repo" })] }, { projectClone: async () => "/work/repo" });
+    await inbox.poll();
+    expect(started).toEqual([]);
+    expect(saved().runs[0]!.state).toBe("no-checkout");
+  });
+});
