@@ -1,6 +1,6 @@
 #!/bin/bash
 # A throwaway Paseo daemon on :6790 with this plugin and a copy of the live inbox data (no inbox.json,
-# so it never starts agents). Open http://127.0.0.1:6767 and use Direct connection to 127.0.0.1:6790.
+# so it starts no agents unless you press Start review). Open http://127.0.0.1:6767 and use Direct connection to 127.0.0.1:6790.
 # Usage: scripts/ui-sandbox.sh start|stop
 set -euo pipefail
 H=/tmp/inbox-ui

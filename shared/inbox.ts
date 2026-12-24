@@ -451,7 +451,7 @@ export function latestRound(state: State, itemKey: string, rule: string, version
  * `round` to start another round instead, when the latest one's review was already posted. A repo
  * with no clone on this machine waits as no-checkout: dispatch would fail it.
  */
-export function requeue(state: State, config: Config, itemKey: string, rule: string, now: string, options: { round?: number; reason?: string; source?: string; clone?: string } = {}): State {
+export function requeue(state: State, config: Config, itemKey: string, rule: string, now: string, options: { round?: number; reason?: string; source?: string; clone?: string | null } = {}): State {
   const item = state.items[itemKey];
   if (!item) throw new Error(`Unknown item ${itemKey}`);
   if (!config.rules.some((candidate) => candidate.name === rule)) throw new Error(`Unknown rule ${rule}`);
@@ -460,7 +460,8 @@ export function requeue(state: State, config: Config, itemKey: string, rule: str
   const current = state.runs.find((run) => run.id === id);
   if (current?.state === "running") throw new Error("Already running");
   const source = options.source ?? current?.source ?? config.rules.find((candidate) => candidate.name === rule)!.source;
-  const clone = options.clone ?? latestRuns(state.runs).get(`${itemKey}|${rule}`)?.clone;
+  // null: just looked up and not found, so a path saved earlier is gone too.
+  const clone = options.clone === undefined ? latestRuns(state.runs).get(`${itemKey}|${rule}`)?.clone : options.clone;
   const checkout = checkoutOf(config, item.pr.repo) ?? clone;
   const reason = checkout ? options.reason : noCheckoutReason(item.pr.repo);
   const queued: Run = { id, itemKey, source, rule, version: item.pr.headSha, state: checkout ? "queued" : "no-checkout", createdAt: now, updatedAt: now, ...(clone ? { clone } : {}), ...(round > 1 ? { round } : {}), ...(reason ? { reason } : {}), ...keepChats(current) };

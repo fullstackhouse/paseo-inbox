@@ -605,6 +605,17 @@ describe("a review the human starts with nothing configured", () => {
     expect(started[0]).toMatchObject({ cwd: "/work/shop" });
   });
 
+  it("forgets a clone that is gone when Run now looks again", async () => {
+    let clone: string | null = "/work/shop";
+    const { inbox, started } = bare({ projectClone: async () => clone });
+    await inbox.addManual(pr());
+    inbox.agentGone("agent-1");
+    clone = null;
+    await inbox.runNow("acme/shop#7", "built-in-review");
+    expect(inbox.view().runs[0]!.state).toBe("no-checkout");
+    expect(started).toHaveLength(1);
+  });
+
   it("prefers the user's own rule and configured checkout", async () => {
     const projectClone = vi.fn(async () => "/work/shop");
     const { inbox, started } = harness({}, { projectClone });

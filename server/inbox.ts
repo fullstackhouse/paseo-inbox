@@ -521,10 +521,9 @@ export class Inbox {
   }
 
   /** Where a run the human starts finds a repo `checkouts` doesn't name; a failed lookup holds the run as no-checkout. */
-  private async cloneFor(repo: string, config: Config): Promise<string | undefined> {
-    if (checkoutOf(config, repo)) return undefined;
-    const clone = await this.deps.projectClone?.(repo).catch((error) => (console.error("project lookup failed", repo, message(error)), null));
-    return clone ?? undefined;
+  private async cloneFor(repo: string, config: Config): Promise<string | null> {
+    if (checkoutOf(config, repo)) return null;
+    return (await this.deps.projectClone?.(repo).catch((error) => (console.error("project lookup failed", repo, message(error)), null))) ?? null;
   }
 
   /** A PR pasted by URL, or Start review: tracked under the "manual" source and queued now with the manual rule, or the built-in review without one. */
