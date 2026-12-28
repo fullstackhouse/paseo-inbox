@@ -1,4 +1,5 @@
 import { useSettings, type PluginSurfaceProps, type SettingsState } from "@getpaseo/plugin/client";
+import { ProfileSelect } from "./ProfileSelect";
 import { useRpc } from "./rpc";
 import { SettingsAction, SettingsCard, SettingsInput, SettingsRow, SettingsSection, SettingsSelect, SettingsSwitch } from "@getpaseo/plugin/client/ui";
 import { useEffect, useMemo, useState } from "react";
@@ -77,8 +78,14 @@ function Form({ settings, theme }: { settings: Ready; theme: PluginSurfaceProps[
           <SettingsSwitch label="Running" hint="Off pauses polling and new runs. Drafts stay readable and postable." value={values.enabled} disabled={settings.saving} onValueChange={(enabled) => save({ enabled })} />
           <SettingsSelect label="Check GitHub" value={String(values.pollSeconds) as (typeof POLL)[number]["value"]} options={POLL} disabled={settings.saving} onValueChange={(value) => save({ pollSeconds: Number(value) })} />
           <SettingsSelect label="Reviewers at once" value={String(Math.min(values.maxConcurrent, 4))} options={AGENTS} disabled={settings.saving} onValueChange={(value) => save({ maxConcurrent: Number(value) })} />
-          <Field label="Model" hint="provider/model; `paseo provider models claude` lists them" value={values.provider} onSave={(provider) => save({ provider })} error={settings.saveError} />
-          <Field label="Mode" hint="For trusted runs. Claude: auto. Untrusted runs always ask, and the inbox answers." value={values.mode} onSave={(mode) => save({ mode })} />
+          <ProfileSelect
+            value={values.profile}
+            hint="Runs start with what the profile holds at that moment, so a new model is changed there, once. A rule can name its own."
+            disabled={settings.saving}
+            onSave={(profile) => save({ profile })}
+          />
+          {values.profile ? null : <Field label="Model" hint="provider/model; `paseo provider models claude` lists them" value={values.provider} onSave={(provider) => save({ provider })} error={settings.saveError} />}
+          <Field label="Mode" hint={`For trusted runs${values.profile ? ", when the profile sets no mode" : ""}. Claude: auto. Untrusted runs always ask, and the inbox answers.`} value={values.mode} onSave={(mode) => save({ mode })} />
           {canOpenReviewsInExplorer() ? (
             <SettingsSelect
               label="Open reviews in"

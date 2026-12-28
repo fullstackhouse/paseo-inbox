@@ -70,10 +70,40 @@ describe("Inbox", () => {
     const { inbox, started, saved } = harness({ review: [pr()] });
     await inbox.poll();
     expect(started).toHaveLength(1);
-    expect(started[0]).toMatchObject({ cwd: "/src/shop", provider: "claude/claude-opus-5-5", mode: "auto" });
+    expect(started[0]).toMatchObject({ cwd: "/src/shop", launch: { provider: "claude/claude-opus-5-5", mode: "auto" } });
     expect(started[0]!.prompt).toContain("Review https://github.com/acme/shop/pull/7");
     expect(saved().runs[0]).toMatchObject({ state: "running", agentId: "agent-1", workspaceId: "ws" });
     expect(inbox.isInboxAgent("agent-1")).toBe(true);
+  });
+
+  it("reads the profile again at every start, so an edited profile changes the next run", async () => {
+    const reviewer = { id: "p1", name: "Reviewer", provider: "claude", model: "opus", modeId: "plan" };
+    const profiles = vi.fn(async () => [reviewer]);
+    const { inbox, started } = harness({ review: [pr({ number: 1 }), pr({ number: 2 })] }, { loadConfig: () => config({ maxConcurrent: 1, profile: "Reviewer" }), profiles });
+    await inbox.poll();
+    reviewer.model = "opus-next";
+    inbox.turnEnded("agent-1", { kind: "completed" });
+    await vi.waitFor(() => expect(started).toHaveLength(2));
+    expect(started.map((request) => request.launch)).toEqual([
+      { provider: "claude/opus", mode: "plan" },
+      { provider: "claude/opus-next", mode: "plan" },
+    ]);
+  });
+
+  it("fails a run whose profile is gone and says which one, starting nothing", async () => {
+    const { inbox, started, saved } = harness({ review: [pr()] }, { loadConfig: () => config({ profile: "Reviewer" }), profiles: async () => [] });
+    await inbox.poll();
+    expect(started).toEqual([]);
+    expect(saved().runs[0]!.state).toBe("failed");
+    expect(saved().runs[0]!.reason).toContain('No agent profile "Reviewer" on this host');
+  });
+
+  it("doesn't read profiles when no run follows one", async () => {
+    const profiles = vi.fn(async () => []);
+    const { inbox, started } = harness({ review: [pr()] }, { profiles });
+    await inbox.poll();
+    expect(started).toHaveLength(1);
+    expect(profiles).not.toHaveBeenCalled();
   });
 
   it("respects maxConcurrent and starts the next one when a turn ends", async () => {
@@ -560,7 +590,7 @@ describe("a review the human starts with nothing configured", () => {
     const { inbox, started } = bare();
     const run = await inbox.addManual(pr());
     expect(run).toMatchObject({ state: "running", rule: "built-in-review", source: "manual" });
-    expect(started[0]).toMatchObject({ cwd: "/work/shop", provider: "claude/claude-opus-5-5", mode: "auto", trusted: false });
+    expect(started[0]).toMatchObject({ cwd: "/work/shop", launch: { provider: "claude/claude-opus-5-5", mode: "auto" }, trusted: false });
     expect(started[0]!.prompt).toContain("Review https://github.com/acme/shop/pull/7");
     expect(inbox.view().reviewRules).toEqual(["built-in-review"]);
   });

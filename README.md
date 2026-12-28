@@ -21,6 +21,7 @@ Paseo shows an **Inbox** row in the sidebar, with the number of runs waiting on 
 
 **Settings → Plugins → paseo-inbox → Settings** (or "Inbox settings" in the Command Center). The settings live in Paseo's own store on the host:
 - **Running**, how often to check GitHub, how many reviewers run at once, the model, and the mode.
+- **Agent profile**: use one of the host's agent profiles (Settings → Host → Agent profiles) instead of a model. Each run starts with the profile's current model, mode, thinking level, options and system prompt, so a new model is changed in the profile only. If the profile is deleted, runs fail and say so; they never fall back to another model. Read-only runs still need a Claude profile, always use the asking mode, and ignore the profile's provider options.
 - **Open reviews in**: the main view (default; a sheet on phones) or the workspace's Explorer sidebar, beside the chat. Shown on Paseo builds that support Explorer tabs. Set it here only; a `reviewLocation` in `inbox.json` is ignored.
 - **Trust** rules.
 - Local checkouts, one per line.
@@ -34,6 +35,7 @@ Until settings hold any sources or rules, a legacy `~/.paseo/inbox.json` applies
   "maxConcurrent": 2,          // agents running at once
   "provider": "claude/claude-opus-5-5", // provider/model; `paseo provider models claude`
   "mode": "auto",              // provider mode for unattended runs (Claude: auto)
+  // "profile": "Reviewer",    // an agent profile's name or id, used instead of "provider"
   "checkouts": { "acme/shop": "~/src/shop" },
   "sources": {
     "review-requested": { "github": "is:open review-requested:@me" },
@@ -56,6 +58,7 @@ Until settings hold any sources or rules, a legacy `~/.paseo/inbox.json` applies
 - **Sources** are `gh search prs` queries.
 - **Rules**: per source, the first rule whose filters match wins. Filters are `paths` (globs over changed files), `labels` (all required), `draft`, `when.checks` (`passing`, `failing`, `pending`, `none`), and `when.requested`: `me` when your review is requested by name, `team` when some team is requested and you aren't by name. `team` doesn't check membership: on a `review-requested:@me` source it means a team you're on, on a broader one any team. `review-requested:@me` returns both kinds. In the example, requests by name start a review on their own; team-only ones wait under **Waiting for Run now**, and move to `draft-review` if someone then asks you by name. A PR gets one review per commit: once either rule has started on a commit, the other doesn't add a run for it.
 - **`rerun`**: `on-push` runs again for each new head SHA, `once` runs once per PR, and `manual` only runs from **Run now**: its matches wait under **Waiting for Run now**.
+- **Model per rule**: a rule can set its own `provider` or `profile` (not both), and `mode`. They win over the inbox-wide ones.
 - **Placeholders**: `{{pr.url}}`, `{{pr.number}}`, `{{pr.repo}}`, `{{pr.title}}`, `{{pr.headSha}}`.
 - **Checkouts**: each run gets a fresh worktree of the PR, made from the local checkout listed in `checkouts`. A PR in a repo without one shows as **No clone** under History. If a clone of it sits next to your other checkouts or in `~/src`, `~/code` and similar folders (directly or one owner folder down), its run detail offers **Use clone**, which adds the clone and starts the run.
 - **Workspaces**: runs start hidden from the sidebar. Once you take one over (send its agent a message, press an ask's button, or "Ask about this"), its workspace moves into the sidebar. That needs a Paseo host with `workspaceBackgroundSet` (the FSH build); elsewhere runs stay hidden, and the sidebar's **Show background** lists them.

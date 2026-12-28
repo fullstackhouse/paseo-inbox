@@ -1,4 +1,5 @@
-import { BUILT_IN_REVIEW, CANCELED, checkoutOf, ConfigSchema, DISMISSED, isUnconfigured, runnable, START_FAILED, draftsReviews, followsPushes, isMine, explainedReason, unexplained, type PrOutcome, latestRound, latestRuns, modeFor, moveRun, noCheckoutReason, plan, renderPrompt, providerFor, reopen, reopenable, requeue, runId, setRun, startable, superseded, type Config, type InboxView, type Pr, type Run, type State } from "../shared/inbox";
+import { BUILT_IN_REVIEW, CANCELED, checkoutOf, ConfigSchema, DISMISSED, isUnconfigured, runnable, START_FAILED, draftsReviews, followsPushes, isMine, explainedReason, unexplained, type PrOutcome, latestRound, latestRuns, launchFor, moveRun, noCheckoutReason, plan, renderPrompt, profileFor, reopen, reopenable, requeue, runId, setRun, startable, superseded, type Config, type InboxView, type Launch, type Pr, type Run, type State } from "../shared/inbox";
+import type { AgentProfile } from "../shared/profile";
 import { askedAgain, RetryLater, type ReviewRequest } from "../shared/rereview";
 import type { Verdict } from "../shared/review";
 
@@ -22,8 +23,8 @@ export interface StartRequest {
   run: Run;
   pr: Pr;
   cwd: string;
-  provider: string;
-  mode: string;
+  /** Model, mode and the rest, from the rule's or the inbox's profile when one is set. */
+  launch: Launch;
   prompt: string;
   /** Untrusted runs only read: no commands, no edits, no GitHub or git credentials. */
   trusted: boolean;
@@ -33,6 +34,8 @@ export interface InboxDeps {
   loadConfig: () => Config | null;
   search: (query: string) => Promise<Pr[]>;
   start: (request: StartRequest) => Promise<{ agentId: string; workspaceId?: string | null }>;
+  /** The host's agent profiles as they are now. Read only when a run follows one. */
+  profiles?: () => Promise<readonly AgentProfile[]>;
   load: () => State;
   save: (state: State) => void;
   /** The clone of a repo among the host's Paseo projects, for a run the human starts on a repo `checkouts` doesn't name. */
@@ -285,7 +288,8 @@ export class Inbox {
       this.commit(setRun(this.state, run.id, { state: "running", reason: undefined }, this.now()));
       try {
         const trust = this.deps.trust ? await this.deps.trust(pr, config) : { trusted: false, because: "no trust check" };
-        const started = await this.deps.start({ run, pr, cwd, provider: providerFor(rule, config), mode: modeFor(rule, config), prompt: renderPrompt(rule, pr, this.login ?? undefined), trusted: trust.trusted });
+        const profiles = profileFor(rule, config) ? ((await this.deps.profiles?.()) ?? []) : [];
+        const started = await this.deps.start({ run, pr, cwd, launch: launchFor(rule, config, profiles), prompt: renderPrompt(rule, pr, this.login ?? undefined), trusted: trust.trusted });
         this.commit(setRun(this.state, run.id, { agentId: started.agentId, workspaceId: started.workspaceId ?? undefined, trusted: trust.trusted, reason: trust.trusted ? undefined : `read-only run: ${trust.because}` }, this.now()));
       } catch (error) {
         // A rate limit passes on its own: keep the run queued for the next poll instead of failing it.
