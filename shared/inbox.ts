@@ -1,5 +1,6 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
+import { findProfile, profileExtras, type AgentProfile } from "./profile";
 import { REVIEW_TOOL, VerdictSchema, type Verdict } from "./review";
 import { untag } from "./hosts";
 import { MergeStateSchema } from "./upstream";
@@ -29,9 +30,11 @@ export const RuleSchema = z.object({
     .optional(),
   /** `claude/claude-opus-5-5`, `codex/gpt-5.5`… Defaults to the config's `provider`. */
   provider: z.lazy(() => ProviderSchema).optional(),
-  /** The provider's mode id. Defaults to the config's `mode`. */
+  /** The provider's mode id. Defaults to the profile's mode, then the config's `mode`. */
   mode: z.string().optional(),
-});
+  /** An agent profile's name or id, instead of `provider`. Defaults to the config's `profile`. */
+  profile: z.string().min(1).optional(),
+}).refine((rule) => !(rule.profile && rule.provider), { message: "set profile or provider, not both", path: ["profile"] });
 export type Rule = z.infer<typeof RuleSchema>;
 
 /** A rule whose prompt asks for a review: its runs open the review screen while they're still drafting. */
@@ -53,6 +56,11 @@ export const ConfigSchema = z.object({
    * `auto` is Claude's; set Codex's own id.
    */
   mode: z.string().default("auto"),
+  /**
+   * An agent profile's name or id. Wins over `provider`, and is read again at every start, so
+   * editing the profile changes the next run. A rule's own `provider` or `profile` wins over it.
+   */
+  profile: z.string().min(1).optional(),
   checkouts: z.record(z.string(), z.string()).default({}),
   sources: z.record(z.string(), z.object({ github: z.string().min(1) })).default({}),
   rules: z.array(RuleSchema).default([]),
@@ -576,9 +584,34 @@ export function renderPrompt(rule: Rule, pr: Pr, me?: string): string {
   return `${preamble(pr, me)}\n\n${body}`;
 }
 
-/** `claude/claude-opus-5-5` passes through; `claude` stays the bare provider. */
-export const providerFor = (rule: Rule, config: Config) => rule.provider ?? config.provider;
-export const modeFor = (rule: Rule, config: Config) => rule.mode ?? config.mode;
+/** The model, mode and other launch settings one run starts with. */
+export interface Launch extends ReturnType<typeof profileExtras> {
+  /** `provider/model` */
+  provider: string;
+  mode: string;
+}
+
+/** The profile a rule's runs follow, or undefined when they use `provider`. */
+export const profileFor = (rule: Rule, config: Config) => rule.profile ?? (rule.provider ? undefined : config.profile);
+
+/** What a run starts with now. Throws when its profile is missing: a run never falls back to another model by itself. */
+export function launchFor(rule: Rule, config: Config, profiles: readonly AgentProfile[]): Launch {
+  const reference = profileFor(rule, config);
+  if (!reference) return { provider: rule.provider ?? config.provider, mode: rule.mode ?? config.mode };
+  const profile = findProfile(profiles, reference);
+  return { ...profileExtras(profile), provider: `${profile.provider}/${profile.model}`, mode: rule.mode ?? (profile.modeId || config.mode) };
+}
+
+/**
+ * The agent config for a launch. An untrusted run asks before every tool and the inbox answers
+ * (reads yes, everything else no); Claude's "default" mode is the one that asks. A profile's
+ * provider options could loosen that (allowed tools, extra settings), so those runs don't get them.
+ */
+export function agentConfig({ mode, options, ...launch }: Launch, trusted: boolean) {
+  if (trusted) return { ...launch, ...(options ? { options } : {}), modeId: mode };
+  if (!launch.provider.startsWith("claude")) throw new Error("Untrusted runs need a Claude provider (they rely on its asking mode); trust the author or switch the model");
+  return { ...launch, modeId: "default" };
+}
 
 // ---------- RPCs ----------
 

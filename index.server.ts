@@ -23,7 +23,8 @@ import { addToConfigFile, clones, findClone } from "./server/checkouts";
 import { configPath, dataDir, expandCheckouts, loadConfig, StateStore } from "./server/store";
 import { callTool, permissionAnswer, withInboxTools } from "./server/tools";
 import { toolGrantSupport } from "./server/tool-grants";
-import { addCheckout, addPr, findCheckout, forkUpstreams, isUnconfigured, listInbox, parsePrRef, pollNow, putOffRun, restoreRun, runNow, SETTLED_STATES, skipRun, type Config } from "./shared/inbox";
+import { addCheckout, addPr, agentConfig, findCheckout, forkUpstreams, isUnconfigured, listInbox, parsePrRef, pollNow, putOffRun, restoreRun, runNow, SETTLED_STATES, skipRun, type Config } from "./shared/inbox";
+import { listProfiles, type AgentProfile } from "./shared/profile";
 import { inboxSettings, readLegacyConfig } from "./shared/settings";
 import { decideTrust } from "./shared/trust";
 import {
@@ -106,6 +107,8 @@ export async function markReviewWorkspace(
   }
 }
 
+const hostProfiles = async (api: PaseoApi): Promise<readonly AgentProfile[]> => (await api.config.get()).config.agentProfiles ?? [];
+
 export default function contribute(server: PluginServerContext) {
   const dir = dataDir();
   const store = new StateStore(dir);
@@ -168,11 +171,9 @@ export default function contribute(server: PluginServerContext) {
 
   /** Decisions of the starts in flight, by token, until their session opens. */
   const starting = new Map<string, boolean>();
-  const start = async ({ run, pr, cwd, provider, mode, prompt, trusted }: StartRequest) => {
+  const start = async ({ run, pr, cwd, launch, prompt, trusted }: StartRequest) => {
     if (!paseo) throw new Error("No Paseo session yet");
-    // An untrusted run asks before every tool, and the permission hook below answers: reads yes,
-    // everything else no. Claude's "default" mode is the one that asks.
-    if (!trusted && !provider.startsWith("claude")) throw new Error("Untrusted runs need a Claude provider (they rely on its asking mode); trust the author or switch the model");
+    const config = agentConfig(launch, trusted);
     const token = randomUUID();
     starting.set(token, trusted);
     const created = await paseo.agents.create({
@@ -180,7 +181,7 @@ export default function contribute(server: PluginServerContext) {
       worktree: prWorktree(pr),
       background: true,
       title: pr.title,
-      config: { provider, modeId: trusted ? mode : "default" },
+      config,
       labels: { [RUN_LABEL]: run.id, [PR_LABEL]: pr.url },
       env: { [RUN_ENV]: run.id, [START_ENV]: token, ...(trusted ? {} : { [UNTRUSTED_ENV]: "1" }) },
       prompt: trusted ? prompt : `${prompt}\n\nThis run is read-only: ${pr.author ? `@${pr.author}` : "the author"} isn't on your trust list, so you can read files and use the inbox tools but can't run commands.`,
@@ -198,6 +199,7 @@ export default function contribute(server: PluginServerContext) {
     loadConfig: currentConfig,
     search: (query) => github.search(query),
     start,
+    profiles: async () => (paseo ? hostProfiles(paseo) : []),
     ready: () => paseo !== null,
     requests: (pr) => reviewRequests(pr.repo, pr.number),
     me,
@@ -566,6 +568,10 @@ export default function contribute(server: PluginServerContext) {
     addToConfigFile(configPath(), repo, path);
     await inbox.poll();
     return { ok: true as const };
+  });
+  server.handle(listProfiles, async (_input, { paseo: api }) => {
+    capture(api);
+    return { profiles: (await hostProfiles(api)).map(({ id, name }) => ({ id, name })) };
   });
   server.handle(readLegacyConfig, (_input, { paseo: api }) => {
     capture(api);
