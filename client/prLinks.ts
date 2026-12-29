@@ -16,14 +16,15 @@ export function contributePrLinks(client: PluginClientContext): () => void {
     title: "Open in Inbox",
     icon: "Inbox",
     match: (url) => prLink(url) !== null,
-    async open({ url, workspaceId, rpc }) {
+    async open({ url, workspaceId, sourceWorkspace, rpc }) {
       const link = prLink(url);
       if (!link) return void (await openExternalUrl(url));
       if (link.maybeIssue) {
         const isPr = await rpc(previewPr, { ref: link.ref }).then(() => true, () => false);
         if (!isPr) return void (await openExternalUrl(url));
       }
-      openPrReview(link.ref, workspaceId, link.comment);
+      // COMPAT(crossHostScreenTabs): older hosts send only `workspaceId`, null for a chat on another host.
+      openPrReview(link.ref, sourceWorkspace ?? (workspaceId ? { workspaceId } : null), link.comment);
     },
   });
 }

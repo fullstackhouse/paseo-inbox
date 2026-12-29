@@ -6,6 +6,8 @@ declare module "@getpaseo/plugin/client" {
   interface PluginLinkHandlerContext extends PluginCommandCapabilities {
     url: string;
     workspaceId: string | null;
+    /** Where the link was clicked, also when that is another host. Missing on hosts that can't open a tab there. */
+    sourceWorkspace?: { serverId: string; workspaceId: string } | null;
   }
   interface PluginLinkHandlerContribution {
     id: string;
