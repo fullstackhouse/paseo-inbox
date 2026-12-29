@@ -290,6 +290,20 @@ const EVENTS: Record<Verdict, "APPROVE" | "COMMENT" | "REQUEST_CHANGES"> = {
   "request-changes": "REQUEST_CHANGES",
 };
 
+const fold = (title: string, content: string) => `<details><summary>${title}</summary>\n\n${content}\n</details>`;
+
+/**
+ * The PR already carries its own description, so the reviewer's sections about it post folded. The
+ * closing ⚠️ section stays open: it holds what the author has to act on. A summary without sections is
+ * a note, and stays open too.
+ */
+function splitSummary(summary: string): { open: string; folded: string } {
+  const text = summary.trim();
+  if (!/^### /m.test(text)) return { open: text, folded: "" };
+  const warning = text.search(/^### ⚠/m);
+  return warning < 0 ? { open: "", folded: text } : { open: text.slice(warning).trim(), folded: text.slice(0, warning).trim() };
+}
+
 /**
  * GitHub's create-review payload. Comments on a diff line go inline; file-level comments and lines
  * outside the diff are folded into the body, because GitHub rejects the whole review over one of them.
@@ -302,14 +316,14 @@ export function composeReview(draft: ReviewDraft, files: readonly { path: string
   const inline = live.filter((comment) => placement(comment, files) === "inline");
   const folded = live.filter((comment) => placement(comment, files) !== "inline");
   const chapters = walkthrough(draft, files).filter((chapter) => !chapter.other);
-  const sections = [draft.summary.trim()];
-  if (chapters.length) {
-    sections.push(
-      ["<details><summary>Code tour</summary>", "", ...chapters.map((chapter, index) => `${index + 1}. **${chapter.title}** — ${chapter.files.map((path) => `\`${path}\``).join(", ")}`), "</details>"].join("\n"),
-    );
-  }
+  const summary = splitSummary(draft.summary);
+  const sections = summary.open ? [summary.open] : [];
   if (folded.length) {
     sections.push(["### Additional notes", "", ...folded.map((comment) => `- ${where(comment)} — ${withGrade(comment.body, comment.severity).replace(/\n+/g, " ")}`)].join("\n"));
+  }
+  if (summary.folded) sections.push(fold("What this PR does", summary.folded));
+  if (chapters.length) {
+    sections.push(fold("Code tour", chapters.map((chapter, index) => `${index + 1}. **${chapter.title}** — ${chapter.files.map((path) => `\`${path}\``).join(", ")}`).join("\n")));
   }
   const carried = draft.reviewedVersion && draft.reviewedVersion !== draft.version ? ` Reviewed at ${draft.reviewedVersion.slice(0, 7)}; the comments were moved to ${draft.version.slice(0, 7)} without a new review.` : "";
   sections.push(`<sub>Drafted with an AI reviewer; read, edited and sent by a human.${carried}</sub>`);
