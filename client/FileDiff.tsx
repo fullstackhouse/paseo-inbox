@@ -1,12 +1,14 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { anchors, parsePatch, type DiffLine } from "../shared/diff";
+import { chunkLines, estimateHeight } from "../shared/diffWindow";
 import { highlightLine, languageFor, type Token } from "../shared/highlight";
 import { addedText, isMarkdownPath } from "../shared/markdown";
 import type { Placement, PrFile, PrThread, Severity, StoredComment } from "../shared/review";
 import { CommentCard, Composer, type CommentChange } from "./CommentCard";
 import { Avatar } from "./Avatar";
+import { LazyPart } from "./DiffWindow";
 import { Markdown } from "./Markdown";
 import { hasTextSelection } from "./SelectionAsk";
 import { Chip, MONO, STICKY, tint } from "./ui";
@@ -26,14 +28,48 @@ export interface DiffActions {
   onAsk: (question: string, about: string) => Promise<boolean>;
 }
 
+const NO_THREADS: readonly PrThread[] = [];
+/** Room for a comment or thread card in a part not drawn yet. */
+const CARD_HEIGHT = 140;
+
 type Target = { line: number | null; side: "LEFT" | "RIGHT"; text?: string };
 
 /**
  * One file: a tappable header, and when open its hunks with the comments under their lines. Comments
  * on the whole file sit at the top, comments off the diff at the bottom. Tapping a line opens a
  * composer under it.
+ *
+ * Memoized: the review screen re-renders on every scroll past a file and every change in the inbox, and a PR has
+ * dozens of these. Its callbacks take the file, so the screen can pass every card the same ones; the comment lists
+ * are compared item by item, since the screen filters them on each render.
  */
-export function FileDiff({
+export const FileDiff = memo(FileDiffCard, (before, after) =>
+  (Object.keys({ ...before, ...after }) as (keyof FileDiffProps)[]).every((key) =>
+    key === "comments" || key === "threads" ? sameItems(before[key], after[key]) : Object.is(before[key], after[key]),
+  ),
+);
+
+function sameItems(before: readonly unknown[] = [], after: readonly unknown[] = []): boolean {
+  return before === after || (before.length === after.length && before.every((item, index) => item === after[index]));
+}
+
+interface FileDiffProps {
+  file: PrFile;
+  /** Other reviewers' comments on this file, shown where they sit. */
+  threads?: readonly PrThread[];
+  comments: readonly StoredComment[];
+  theme: PluginTheme;
+  compact: boolean;
+  open: boolean;
+  onToggle: (path: string) => void;
+  actions: DiffActions;
+  viewed?: boolean;
+  onViewed?: (file: PrFile, viewed: boolean) => void;
+  /** On web, the open file's header stays pinned this far below the top of the scroll view. */
+  stickyTop?: number;
+}
+
+function FileDiffCard({
   file,
   comments,
   theme,
@@ -43,38 +79,29 @@ export function FileDiff({
   actions,
   viewed,
   onViewed,
-  threads = [],
+  threads = NO_THREADS,
   stickyTop,
-}: {
-  file: PrFile;
-  /** Other reviewers' comments on this file, shown where they sit. */
-  threads?: PrThread[];
-  comments: StoredComment[];
-  theme: PluginTheme;
-  compact: boolean;
-  open: boolean;
-  onToggle: () => void;
-  actions: DiffActions;
-  viewed?: boolean;
-  onViewed?: (viewed: boolean) => void;
-  /** On web, the open file's header stays pinned this far below the top of the scroll view. */
-  stickyTop?: number;
-}) {
+}: FileDiffProps) {
   const hunks = useMemo(() => (open ? parsePatch(file.patch) : []), [open, file.patch]);
   // A markdown file the PR adds reads better as the document it is; the diff stays one tap away.
   const docText = useMemo(() => (isMarkdownPath(file.path) ? addedText(file.patch) : null), [file.path, file.patch]);
   const [asDoc, setAsDoc] = useState(true);
   const showDoc = docText !== null && asDoc;
+  // Worked out when a part of the diff is first drawn: tokenizing every file up front holds up the whole tab.
   const highlighted = useMemo(() => {
-    const language = languageFor(file.path);
-    let inBlock = false;
-    return hunks.map((hunk) =>
-      hunk.lines.map((line) => {
-        const result = highlightLine(line.text, language, inBlock);
-        inBlock = result.inBlock;
-        return result.tokens;
-      }),
-    );
+    let tokens: Token[][][] | null = null;
+    return () => {
+      if (tokens) return tokens;
+      const language = languageFor(file.path);
+      let inBlock = false;
+      return (tokens = hunks.map((hunk) =>
+        hunk.lines.map((line) => {
+          const result = highlightLine(line.text, language, inBlock);
+          inBlock = result.inBlock;
+          return result.tokens;
+        }),
+      ));
+    };
   }, [hunks, file.path]);
   const total = hunks.reduce((sum, hunk) => sum + hunk.lines.length, 0);
   const [showBig, setShowBig] = useState(false);
@@ -94,6 +121,15 @@ export function FileDiff({
   const threadAt = (line: DiffLine) => threads.filter((thread) => thread.line !== null && anchors(line, { line: thread.line, side: thread.side }));
   const shownThreads = new Set(hunks.flatMap((hunk) => hunk.lines.flatMap((line) => threadAt(line).map((thread) => thread.id))));
   const otherThreads = open && !showDoc ? threads.filter((thread) => !shownThreads.has(thread.id)) : [];
+  const place = (line: DiffLine) => {
+    const side = line.kind === "del" ? ("LEFT" as const) : ("RIGHT" as const);
+    return { side, number: (side === "LEFT" ? line.old : line.new) ?? null };
+  };
+  /** The line the composer is open on. */
+  const isTarget = (line: DiffLine) => {
+    const { side, number } = place(line);
+    return Boolean(target && target.line !== null && target.line === number && target.side === side);
+  };
   const threadCard = (thread: PrThread) => (
     <View key={thread.id} style={{ borderLeftWidth: 3, borderLeftColor: theme.colors.foregroundMuted, backgroundColor: theme.colors.surface1, borderRadius: 6, padding: 10, gap: 4 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -141,7 +177,7 @@ export function FileDiff({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${open ? "Collapse" : "Expand"} ${file.path}`}
-        onPress={onToggle}
+        onPress={() => onToggle(file.path)}
         style={[
           { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: theme.colors.surface1, borderTopLeftRadius: 10, borderTopRightRadius: 10, borderBottomLeftRadius: open ? 0 : 10, borderBottomRightRadius: open ? 0 : 10 },
           open && stickyTop !== undefined && Platform.OS === "web" ? STICKY(stickyTop) : null,
@@ -154,7 +190,7 @@ export function FileDiff({
         </Text>
         {live ? <Text style={{ color: theme.colors.accentForeground, backgroundColor: theme.colors.accent, borderRadius: 999, paddingHorizontal: 7, fontSize: 12, overflow: "hidden" }}>{live}</Text> : null}
         {onViewed ? (
-          <Text accessibilityRole="checkbox" accessibilityState={{ checked: Boolean(viewed) }} accessibilityLabel={`Viewed ${file.path}`} onPress={() => onViewed(!viewed)} style={{ fontSize: 16, color: viewed ? theme.colors.statusSuccess : theme.colors.foregroundMuted, paddingHorizontal: 2 }}>
+          <Text accessibilityRole="checkbox" accessibilityState={{ checked: Boolean(viewed) }} accessibilityLabel={`Viewed ${file.path}`} onPress={() => onViewed(file, !viewed)} style={{ fontSize: 16, color: viewed ? theme.colors.statusSuccess : theme.colors.foregroundMuted, paddingHorizontal: 2 }}>
             {viewed ? "☑" : "☐"}
           </Text>
         ) : null}
@@ -183,18 +219,22 @@ export function FileDiff({
             </View>
           ) : null}
           {showDoc ? (
-            <View style={{ padding: 12 }}>
-              <Markdown
-                text={docText!}
-                theme={theme}
-                size={14}
-                empty="Empty file."
-                afterBlock={({ startLine, endLine }) => {
-                  const here = comments.filter((comment) => comment.line !== null && !comment.drifted && comment.line >= startLine && comment.line <= endLine);
-                  return here.length ? <View style={{ gap: 8 }}>{here.map((comment) => card(comment, "inline"))}</View> : null;
-                }}
-              />
-            </View>
+            <LazyPart keep={comments.length > 0} estimate={(width) => estimateHeight(docText!.split("\n").map((text) => ({ text })), width)}>
+              {() => (
+                <View style={{ padding: 12 }}>
+                  <Markdown
+                    text={docText!}
+                    theme={theme}
+                    size={14}
+                    empty="Empty file."
+                    afterBlock={({ startLine, endLine }) => {
+                      const here = comments.filter((comment) => comment.line !== null && !comment.drifted && comment.line >= startLine && comment.line <= endLine);
+                      return here.length ? <View style={{ gap: 8 }}>{here.map((comment) => card(comment, "inline"))}</View> : null;
+                    }}
+                  />
+                </View>
+              )}
+            </LazyPart>
           ) : !file.patch ? (
             <Text style={{ color: theme.colors.foregroundMuted, padding: 12, fontSize: 13 }}>No diff to show (binary, or too large).</Text>
           ) : !diffShown ? (
@@ -207,23 +247,34 @@ export function FileDiff({
                 <Text style={{ fontFamily: MONO, fontSize: 11, color: theme.colors.foregroundMuted, backgroundColor: tint(theme.colors.accent, 0.08), paddingHorizontal: 8, paddingVertical: 4 }} numberOfLines={1}>
                   {hunk.header}
                 </Text>
-                {hunk.lines.map((line, lineIndex) => {
-                  const side = line.kind === "del" ? ("LEFT" as const) : ("RIGHT" as const);
-                  const number = (side === "LEFT" ? line.old : line.new) ?? null;
-                  const here = Boolean(target && target.line !== null && target.line === number && target.side === side);
+                {chunkLines(hunk.lines).map((chunk) => {
+                  const cards = chunk.lines.reduce((sum, line) => sum + comments.filter((comment) => on(line, comment)).length, 0);
+                  const threadCards = chunk.lines.reduce((sum, line) => sum + threadAt(line).length, 0);
+                  const composing = Boolean(target && target.line !== null && chunk.lines.some((line) => isTarget(line)));
                   return (
-                    <View key={lineIndex}>
-                      <Line line={line} tokens={highlighted[hunkIndex]?.[lineIndex]} theme={theme} compact={compact} active={here} onPress={actions.editable && number ? () => !hasTextSelection() && setTarget(here ? null : { line: number, side, text: line.text }) : undefined} />
-                      {threadAt(line).length ? <View style={{ padding: 8, gap: 6, backgroundColor: theme.colors.surface0 }}>{threadAt(line).map(threadCard)}</View> : null}
-                      {comments
-                        .filter((comment) => on(line, comment))
-                        .map((comment) => (
-                          <View key={comment.id} style={{ padding: 8, backgroundColor: theme.colors.surface0 }}>
-                            {card(comment, "inline")}
-                          </View>
-                        ))}
-                      {here && target ? <View style={{ padding: 8, backgroundColor: theme.colors.surface0 }}>{composer(target)}</View> : null}
-                    </View>
+                    <LazyPart key={chunk.start} keep={composing || cards > 0} estimate={(width) => estimateHeight(chunk.lines, width) + (cards + threadCards) * CARD_HEIGHT}>
+                      {() =>
+                        chunk.lines.map((line, offset) => {
+                          const lineIndex = chunk.start + offset;
+                          const { side, number } = place(line);
+                          const here = isTarget(line);
+                          return (
+                            <View key={lineIndex}>
+                              <Line line={line} tokens={highlighted()[hunkIndex]?.[lineIndex]} theme={theme} compact={compact} active={here} onPress={actions.editable && number ? () => !hasTextSelection() && setTarget(here ? null : { line: number, side, text: line.text }) : undefined} />
+                              {threadAt(line).length ? <View style={{ padding: 8, gap: 6, backgroundColor: theme.colors.surface0 }}>{threadAt(line).map(threadCard)}</View> : null}
+                              {comments
+                                .filter((comment) => on(line, comment))
+                                .map((comment) => (
+                                  <View key={comment.id} style={{ padding: 8, backgroundColor: theme.colors.surface0 }}>
+                                    {card(comment, "inline")}
+                                  </View>
+                                ))}
+                              {here && target ? <View style={{ padding: 8, backgroundColor: theme.colors.surface0 }}>{composer(target)}</View> : null}
+                            </View>
+                          );
+                        })
+                      }
+                    </LazyPart>
                   );
                 })}
               </View>

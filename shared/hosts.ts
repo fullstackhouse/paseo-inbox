@@ -143,3 +143,20 @@ export class AnswerOrder {
     return (asked ?? this.ask(key))() ? answer : undefined;
   }
 }
+
+/** Repeated work several timers ask for, per key (a host): a timer's turn is skipped when another one ran it recently. */
+export class SharedTimer {
+  private readonly last = new Map<string, number>();
+
+  constructor(private readonly now: () => number = Date.now) {}
+
+  ran(key: string): void {
+    this.last.set(key, this.now());
+  }
+
+  /** Whether a timer with this period should run now: not within half a period of the last run, so none goes stale. */
+  due(key: string, everyMs: number): boolean {
+    const last = this.last.get(key);
+    return last === undefined || this.now() - last >= everyMs / 2;
+  }
+}

@@ -4,7 +4,7 @@ import { getPrDetails, getReview, postReview, type PrFile, type Verdict } from "
 import { openReview } from "./nav";
 import { forgetReview } from "./reviewCache";
 import { makePostPopover, type PostStore, type PostTarget } from "./PostReviewPopover";
-import { loadAndPublish, snapshot, subscribe } from "./useInbox";
+import { listTimer, loadAndPublish, snapshot, subscribe } from "./useInbox";
 
 const POLL_MS = 15_000;
 
@@ -113,7 +113,7 @@ export function contributeReviewPills(client: PluginClientContext): () => void {
   const unsubscribe = subscribe(sync);
   const poll = () => void refresh().catch(() => undefined);
   poll();
-  const timer = setInterval(poll, POLL_MS);
+  const timer = setInterval(() => listTimer.due("", POLL_MS) && poll(), POLL_MS);
 
   return () => {
     clearInterval(timer);

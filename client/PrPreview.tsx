@@ -4,7 +4,7 @@ import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { ScrollView } from "@getpaseo/plugin/client/ui";
 import { useRpc } from "./rpc";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, Text, View } from "react-native";
 import { previewPr, previewPrHead, prState, type PrDetails } from "../shared/review";
 import { deployRefetch, previewPrDeployments, previewPrUpstream } from "../shared/upstream";
@@ -13,6 +13,7 @@ import { Avatar } from "./Avatar";
 import { Deployments, type OpenLink } from "./Deployments";
 import { LinkedPage, type LinkedTarget } from "./LinkedPage";
 import { BranchLine, COLUMN_MIN_WIDTH, PeopleColumn, PeopleLine, PrStateIcon, type StatusProps, PeopleRow, StatusRow } from "./PrFacts";
+import { DiffWindowProvider, useDiffWindow } from "./DiffWindow";
 import { FileDiff, type DiffActions } from "./FileDiff";
 import { GitHubTab } from "./GitHubTab";
 import { Markdown } from "./Markdown";
@@ -59,6 +60,17 @@ export function PrPreview(props: {
     if (props.comment) setTab("github");
   }, [props.comment]);
   const [openFiles, setOpenFiles] = useState<Set<string>>(new Set());
+  const toggle = useCallback(
+    (path: string) =>
+      setOpenFiles((current) => {
+        const next = new Set(current);
+        if (next.has(path)) next.delete(path);
+        else next.add(path);
+        return next;
+      }),
+    [],
+  );
+  const diffWindow = useDiffWindow();
   const [paneWidth, setPaneWidth] = useState(0);
   // A link chip's page from the PR's own repo, shown over the preview until Back (SPEC-060 A2).
   const [linked, setLinked] = useState<LinkedTarget | null>(null);
@@ -128,18 +140,18 @@ export function PrPreview(props: {
     onRetry: () => void upstream.refetch(),
   };
   const people = { theme, facts: upstream.data?.facts, reviewers, stale: Boolean(failedAt), onOpenUrl: openUrl };
-  const toggle = (path: string) =>
-    setOpenFiles((current) => {
-      const next = new Set(current);
-      if (next.has(path)) next.delete(path);
-      else next.add(path);
-      return next;
-    });
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.surface0 }} onLayout={(event) => setPaneWidth(Math.round(event.nativeEvent.layout.width))}>
       <View style={{ flex: 1, flexDirection: "row" }}>
-      <ScrollView stickyHeaderIndices={[1]} contentContainerStyle={{ paddingBottom: 24 }}>
+      <ScrollView
+        stickyHeaderIndices={[1]}
+        contentContainerStyle={{ paddingBottom: 24 }}
+        scrollEventThrottle={64}
+        onScroll={(event) => diffWindow?.scrolled(event.nativeEvent.contentOffset.y)}
+        onLayout={(event) => diffWindow?.resized(event.nativeEvent.layout.width - 2 * pad, event.nativeEvent.layout.height)}
+        onContentSizeChange={() => diffWindow?.checkSoon()}
+      >
         <View style={{ paddingHorizontal: pad, paddingTop: pad, paddingBottom: 10, gap: 8, ...width }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             {lifecycle ? <PrStateIcon theme={theme} state={upstream.data?.state ?? lifecycle.state} /> : null}
@@ -180,7 +192,15 @@ export function PrPreview(props: {
           maxWidth={width.maxWidth}
         />
 
-        <View style={{ paddingHorizontal: pad, paddingTop: 14, gap: 12, ...width }}>
+        <DiffWindowProvider value={diffWindow}>
+        <View
+          ref={diffWindow?.content}
+          collapsable={false}
+          onLayout={(event) => {
+            if (diffWindow) diffWindow.contentY = event.nativeEvent.layout.y;
+          }}
+          style={{ paddingHorizontal: pad, paddingTop: 14, gap: 12, ...width }}
+        >
           {loadError ? <Text style={{ color: theme.colors.statusDanger, fontSize: 13 }}>{loadError}</Text> : null}
           {!details && !loadError ? <ActivityIndicator color={theme.colors.foregroundMuted} /> : null}
           {details && tab === "description" ? <Markdown text={details.body} theme={theme} /> : null}
@@ -214,13 +234,14 @@ export function PrPreview(props: {
                   theme={theme}
                   compact={compact}
                   open={openFiles.has(file.path)}
-                  onToggle={() => toggle(file.path)}
+                  onToggle={toggle}
                   actions={READ_ONLY}
                 />
               ))}
             </>
           ) : null}
         </View>
+        </DiffWindowProvider>
       </ScrollView>
       {column ? <PeopleColumn {...people} status={status} /> : null}
       </View>

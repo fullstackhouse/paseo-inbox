@@ -1,5 +1,6 @@
+import { replaceEqualDeep } from "@tanstack/react-query";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { AnswerOrder } from "../shared/hosts";
+import { AnswerOrder, SharedTimer } from "../shared/hosts";
 import { listInbox, pollNow, type InboxView } from "../shared/inbox";
 import { useHostScope, useRpc } from "./rpc";
 
@@ -7,8 +8,12 @@ import { useHostScope, useRpc } from "./rpc";
 // The rendering host's is under "" (`snapshot`, `publish`); a `HostScopeProvider` host's under its server id.
 const views = new Map<string, InboxView>();
 const listeners = new Set<() => void>();
+/** Keeps what didn't change as the same objects, so a poll with no news re-renders nothing and one with news only its rows. */
 export const publish = (view: InboxView, host = "") => {
-  views.set(host, view);
+  const before = views.get(host);
+  const next = before ? replaceEqualDeep(before, view) : view;
+  if (next === before) return;
+  views.set(host, next);
   for (const listener of listeners) listener();
 };
 export const subscribe = (listener: () => void) => {
@@ -18,8 +23,11 @@ export const subscribe = (listener: () => void) => {
 export const snapshot = (host = "") => views.get(host) ?? null;
 
 const order = new AnswerOrder();
+/** The sidebar, the pills and every mounted screen poll on their own timers; one that just polled covers the others. */
+export const listTimer = new SharedTimer();
 /** Lists `host`'s inbox with `load` and publishes it, unless a list asked for later already came back (a poll always publishes). */
 export async function loadAndPublish(load: () => Promise<InboxView>, host = "", poll = false): Promise<void> {
+  listTimer.ran(host);
   const view = await order.load(host, load, poll);
   if (view) publish(view, host);
 }
@@ -56,9 +64,9 @@ export function useInbox(everyMs = 15_000) {
 
   useEffect(() => {
     void refresh();
-    const timer = setInterval(() => void refresh(), everyMs);
+    const timer = setInterval(() => listTimer.due(host, everyMs) && void refresh(), everyMs);
     return () => clearInterval(timer);
-  }, [refresh, everyMs]);
+  }, [refresh, host, everyMs]);
 
   return { view, error, polling, refresh, pollNow: pollNowAndRefresh };
 }

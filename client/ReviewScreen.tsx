@@ -57,6 +57,7 @@ import { RecapStatus, RecapView, SINCE_FROM } from "./Recap";
 import { askMessage } from "../shared/selection";
 import { AskBox, CommentCard } from "./CommentCard";
 import { HandoffPanel, PreviewPane } from "./Decide";
+import { DiffWindowProvider, useDiffWindow } from "./DiffWindow";
 import { FileDiff, type DiffActions } from "./FileDiff";
 import { FileIndex } from "./FileIndex";
 import { Markdown } from "./Markdown";
@@ -68,6 +69,7 @@ import { agoText, Chip, MONO, Pill, PrStatePill, STICKY, tint, verdictColor } fr
 import { useInbox } from "./useInbox";
 import { useReloadWhenPrMoves } from "./useReloadWhenPrMoves";
 import { useScreenKeys } from "./useScreenKeys";
+import { useStable } from "./useStable";
 
 export { REVIEW_SCREEN } from "./nav";
 
@@ -215,6 +217,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
   // Every rendered file card, any tab: where a text selection sits, for "Ask about this".
   const diffNode = useRef(new Map<unknown, string>());
   const content = useRef<View>(null);
+  const diffWindow = useDiffWindow();
   // The file on screen in the Files tab, for the index highlight and j/k/v.
   const [current, setCurrentState] = useState<string | null>(null);
   // Mirrors `current` so key repeats faster than a render step from the newest file.
@@ -411,34 +414,35 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
   const keepDraft = (id: string, value: ReviewDraft) => {
     if (shown.current === id) setDraft(value);
   };
-  const actions: DiffActions = {
-    editable,
-    onChange: async (commentId, change) => {
-      const id = runId;
-      try {
-        keepDraft(id, await changeComment({ runId: id, commentId, ...rpcChange(change) }));
-      } catch (caught) {
-        if (shown.current === id) fail(caught);
-      }
-    },
-    onDelete: async (commentId) => {
-      const id = runId;
-      try {
-        keepDraft(id, await deleteComment({ runId: id, commentId }));
-      } catch (caught) {
-        if (shown.current === id) fail(caught);
-      }
-    },
-    onAdd: async (comment) => {
-      const id = runId;
-      try {
-        keepDraft(id, await addComment({ runId: id, ...comment, severity: rpcSeverity(comment.severity) }));
-      } catch (caught) {
-        if (shown.current === id) fail(caught);
-      }
-    },
-    onAsk: ask,
-  };
+  // The same functions on every render, so a file's memoized card doesn't redraw because the screen did.
+  const onChange = useStable<DiffActions["onChange"]>(async (commentId, change) => {
+    const id = runId;
+    try {
+      keepDraft(id, await changeComment({ runId: id, commentId, ...rpcChange(change) }));
+    } catch (caught) {
+      if (shown.current === id) fail(caught);
+    }
+  });
+  const onDelete = useStable<DiffActions["onDelete"]>(async (commentId) => {
+    const id = runId;
+    try {
+      keepDraft(id, await deleteComment({ runId: id, commentId }));
+    } catch (caught) {
+      if (shown.current === id) fail(caught);
+    }
+  });
+  const onAdd = useStable<DiffActions["onAdd"]>(async (comment) => {
+    const id = runId;
+    try {
+      keepDraft(id, await addComment({ runId: id, ...comment, severity: rpcSeverity(comment.severity) }));
+    } catch (caught) {
+      if (shown.current === id) fail(caught);
+    }
+  });
+  const onAsk = useStable(ask);
+  const actions = useMemo<DiffActions>(() => ({ editable, onChange, onDelete, onAdd, onAsk }), [editable, onChange, onDelete, onAdd, onAsk]);
+  // The diff since your review is read there and commented in Files.
+  const sinceActions = useMemo<DiffActions>(() => ({ ...actions, editable: false }), [actions]);
 
   /**
    * Runs an action for the run on screen. It's busy (and labelled) for that run only, and its result
@@ -504,6 +508,21 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
       return nextOpen;
     });
 
+  const onToggleFile = useCallback((path: string) => toggleFile(path), []);
+  const onToggleSince = useCallback(
+    (path: string) =>
+      setSinceOpen((current) => {
+        const nextOpen = new Set(current);
+        if (nextOpen.has(path)) nextOpen.delete(path);
+        else nextOpen.add(path);
+        return nextOpen;
+      }),
+    [],
+  );
+  // Set further down, once the draft and files it needs are known to be there.
+  const viewedHandler = useRef<(file: PrFile, value: boolean) => void>(() => {});
+  const onViewedFile = useCallback((file: PrFile, value: boolean) => viewedHandler.current(file, value), []);
+
   const toggleChapter = (index: number) =>
     setClosedChapters((current) => {
       const nextClosed = new Set(current);
@@ -523,11 +542,20 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
     const y = fileY.current.get(path);
     return y === undefined ? undefined : contentY.current + rowY.current + listY.current + y;
   };
+  const scrollToTop = (top: number) => {
+    const y = Math.max(0, top - tabsHeight - 8);
+    // A far jump lands at once: animating it would mount every diff it passes.
+    scroll.current?.scrollTo({ y, animated: !diffWindow || Math.abs(y - diffWindow.y) < 2 * diffWindow.height });
+  };
   const scrollToFile = (path: string) => {
+    const card = fileNode.current.get(path) as View | undefined;
+    if (diffWindow && card && content.current) {
+      // Measured now: diffs mounting above the card move it, and its last onLayout may be from before that.
+      card.measureLayout(content.current, (_x, top) => scrollToTop(contentY.current + top));
+      return;
+    }
     const top = fileTop(path);
-    if (top === undefined) return false;
-    scroll.current?.scrollTo({ y: Math.max(0, top - tabsHeight - 8), animated: true });
-    return true;
+    if (top !== undefined) scrollToTop(top);
   };
   /** Opens a file and brings its card under the tabs. */
   const jumpTo = (path: string | null) => {
@@ -686,6 +714,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
         if (tab === "files") jumpTo(nextUnviewed(paths, file.path, (path) => chapterViewed(next, files, path)));
       })
       .catch(fail);
+  viewedHandler.current = setViewed;
   keys.current = (key) => {
     if (linked) return false;
     // Beside the split view's queue, j/k move through the queue instead.
@@ -780,11 +809,11 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
           theme={theme}
           compact={layout.compact}
           open={openFiles.has(path)}
-          onToggle={() => toggleFile(path)}
+          onToggle={onToggleFile}
           actions={actions}
           viewed={isViewed(draft, file)}
           threads={threadsFor(path)}
-          onViewed={canMarkViewed ? (value) => setViewed(file, value) : undefined}
+          onViewed={canMarkViewed ? onViewedFile : undefined}
           stickyTop={tabsHeight}
         />
       </View>
@@ -806,9 +835,15 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
         onLayout={(event) => {
           const { width, height } = event.nativeEvent.layout;
           if (width !== box.width || height !== box.height) setBox({ width, height });
+          diffWindow?.resized(width - 2 * pad, height);
+        }}
+        onContentSizeChange={() => {
+          diffWindow?.checkSoon();
+          if (diffWindow && jumping()) scrollToFile(jump.current!.path);
         }}
         scrollEventThrottle={64}
         onScroll={(event) => {
+          diffWindow?.scrolled(event.nativeEvent.contentOffset.y);
           if (tab !== "files" || jumping()) return;
           const tops = new Map(paths.flatMap((path) => (fileTop(path) === undefined ? [] : [[path, fileTop(path)!] as const])));
           const at = fileAt(tops, paths, event.nativeEvent.contentOffset.y + tabsHeight + 12);
@@ -874,7 +909,19 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
         <PaneTabs<Tab> theme={theme} tabs={tabs} selected={tab} onSelect={setTab} pad={pad} maxWidth={maxWidth} onHeight={setTabsHeight} />
 
         {/* Content */}
-        <View ref={content} onLayout={(event) => (contentY.current = event.nativeEvent.layout.y)} style={{ paddingHorizontal: pad, paddingTop: 14, gap: 12, width: "100%", maxWidth, alignSelf: "center" }}>
+        <DiffWindowProvider value={diffWindow}>
+        <View
+          ref={(node) => {
+            content.current = node;
+            if (diffWindow) diffWindow.content.current = node;
+          }}
+          collapsable={false}
+          onLayout={(event) => {
+            contentY.current = event.nativeEvent.layout.y;
+            if (diffWindow) diffWindow.contentY = event.nativeEvent.layout.y;
+          }}
+          style={{ paddingHorizontal: pad, paddingTop: 14, gap: 12, width: "100%", maxWidth, alignSelf: "center" }}
+        >
           {tab === "summary" && draft && verdict ? (
             <BriefBand
               theme={theme}
@@ -976,17 +1023,10 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
               compact={layout.compact}
               muted={muted}
               open={sinceOpen}
-              onToggle={(path) =>
-                setSinceOpen((current) => {
-                  const nextOpen = new Set(current);
-                  if (nextOpen.has(path)) nextOpen.delete(path);
-                  else nextOpen.add(path);
-                  return nextOpen;
-                })
-              }
+              onToggle={onToggleSince}
               // Only a draft at the head has comments on these lines; the old side here is the old commit, not the base.
               comments={(path) => (stale ? [] : (commentsByFile.get(path) ?? []).filter((comment) => comment.side === "RIGHT" && !comment.drifted))}
-              actions={{ ...actions, editable: false }}
+              actions={sinceActions}
               onFiles={() => setTab("files")}
             />
           ) : null}
@@ -1084,6 +1124,7 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
           ) : null}
           {editable ? <SelectionAsk theme={theme} container={content} about={selectionAbout} onAsk={ask} resetKey={`${runId} ${tab}`} /> : null}
         </View>
+        </DiffWindowProvider>
       </HostScrollView>
       {column ? <PeopleColumn theme={theme} facts={upstream.data?.facts} reviewers={reviewers} me={view?.me} stale={Boolean(upstreamFailedAt)} onOpenUrl={openUrl} status={status} /> : null}
       </View>
@@ -1257,7 +1298,7 @@ function SinceView({
         </View>
       ) : null}
       {since.files.length ? (
-        since.files.map((file) => <FileDiff key={file.path} file={file} comments={comments(file.path)} theme={theme} compact={compact} open={open.has(file.path)} onToggle={() => onToggle(file.path)} actions={actions} />)
+        since.files.map((file) => <FileDiff key={file.path} file={file} comments={comments(file.path)} theme={theme} compact={compact} open={open.has(file.path)} onToggle={onToggle} actions={actions} />)
       ) : (
         <Text style={muted}>None of the PR's files changed.</Text>
       )}
