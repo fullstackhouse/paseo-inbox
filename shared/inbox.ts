@@ -565,7 +565,7 @@ export function preamble(pr: Pr, me?: string): string {
     ...(byAnotherPerson(pr, me)
       ? [
           `@${pr.author} wrote this PR and owns what is left on it: QA and its evidence, fixes, and follow-up work.`,
-          `Put each of those in the draft as a request to @${pr.author}. The human only reviews: never ask them to run or sign off QA, and don't start that work or offer it as an ask yourself.`,
+          `Put each of those in the draft for @${pr.author}: what is wrong or missing, not how to solve it. The human only reviews: never ask them to run or sign off QA, and don't start that work or offer it as an ask yourself.`,
         ]
       : []),
   ].join(" ");
