@@ -314,6 +314,7 @@ describe("renderPrompt", () => {
     const prompt = renderPrompt(config().rules[1]!, { ...pr(), author: "konrad" }, "jacek");
     expect(prompt).toContain("@konrad wrote this PR and owns what is left on it");
     expect(prompt).toContain("never ask them to run or sign off QA");
+    expect(prompt).toContain("what is wrong or missing, not how to solve it");
   });
   it("leaves the author lines out for the human's own PR, a bot's, or an unknown login", () => {
     const owns = "owns what is left on it";
