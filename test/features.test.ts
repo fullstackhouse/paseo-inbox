@@ -101,6 +101,8 @@ describe("already raised", () => {
     expect(bodyOf(`Run the backfill first.\n\n${sections}`).startsWith(`Run the backfill first.\n\n${notes}\n\n${folded}`)).toBe(true);
     const quoted = "Adds a section:\n\n```md\n### Usage\n### ⚠️ Risks\n```\n\nNothing else.";
     expect(bodyOf(quoted).startsWith(`${quoted}\n\n${notes}`)).toBe(true);
+    const risk = "### ⚠️ Worth knowing\nResolve the conflicts first.";
+    expect(bodyOf(`${sections}\n\n\`\`\`md\n\`\`\`js\nx\n\`\`\`\n\n${risk}`).startsWith(`${risk}\n\n${notes}`)).toBe(true);
   });
   it("the reviewer sees others' comments with ids in inbox_pr", () => {
     const text = prContext({ url: "https://github.com/acme/shop/pull/7", title: "Basket" }, details());
