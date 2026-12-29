@@ -98,6 +98,9 @@ describe("already raised", () => {
     expect(bodyOf(sections).startsWith(`${notes}\n\n${folded}`)).toBe(true);
     expect(bodyOf("Fine, one question.").startsWith(`Fine, one question.\n\n${notes}`)).toBe(true);
     expect(bodyOf("Fine, one question.")).not.toContain("What this PR does");
+    expect(bodyOf(`Run the backfill first.\n\n${sections}`).startsWith(`Run the backfill first.\n\n${notes}\n\n${folded}`)).toBe(true);
+    const quoted = "Adds a section:\n\n```md\n### Usage\n### ⚠️ Risks\n```\n\nNothing else.";
+    expect(bodyOf(quoted).startsWith(`${quoted}\n\n${notes}`)).toBe(true);
   });
   it("the reviewer sees others' comments with ids in inbox_pr", () => {
     const text = prContext({ url: "https://github.com/acme/shop/pull/7", title: "Basket" }, details());

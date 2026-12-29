@@ -294,14 +294,18 @@ const fold = (title: string, content: string) => `<details><summary>${title}</su
 
 /**
  * The PR already carries its own description, so the reviewer's sections about it post folded. The
- * closing ⚠️ section stays open: it holds what the author has to act on. A summary without sections is
- * a note, and stays open too.
+ * closing ⚠️ section stays open: it holds what the author has to act on. Text above the first section,
+ * or a summary without sections, is a note and stays open too.
  */
 function splitSummary(summary: string): { open: string; folded: string } {
   const text = summary.trim();
-  if (!/^### /m.test(text)) return { open: text, folded: "" };
-  const warning = text.search(/^### ⚠/m);
-  return warning < 0 ? { open: "", folded: text } : { open: text.slice(warning).trim(), folded: text.slice(0, warning).trim() };
+  // A `### ` quoted in a code block is no section; blanked at equal length, so offsets still fit.
+  const headings = text.replace(/^ {0,3}(`{3,}|~{3,})[\s\S]*?(?:^ {0,3}\1.*$|$(?![\s\S]))/gm, (block) => " ".repeat(block.length));
+  const first = headings.search(/^### /m);
+  if (first < 0) return { open: text, folded: "" };
+  const warning = headings.search(/^### ⚠/m);
+  const end = warning < 0 ? text.length : warning;
+  return { open: [text.slice(0, first).trim(), text.slice(end)].filter(Boolean).join("\n\n"), folded: text.slice(first, end).trim() };
 }
 
 /**
