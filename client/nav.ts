@@ -9,7 +9,12 @@ export const REVIEW_SCREEN = "review";
 // type for it yet, and older hosts ignore it and open the screen over the app. Drop once the SDK ships it.
 // COMPAT(screenTabLocation): `location: "explorer"` puts that tab in the Explorer sidebar on FSH hosts that list
 // it in `screenTabLocations`; older ones ignore it. Drop the field from this type once the SDK ships it.
-type OpenScreenInput = PluginOpenScreenInput & { workspaceId?: string; location?: PluginPanelLocation };
+// COMPAT(crossHostScreenTabs): `workspaceServerId` is the host of `workspaceId` when that isn't this plugin's own.
+// Only hosts that send `sourceWorkspace` to link handlers give us one. Drop the field once the SDK ships it.
+type OpenScreenInput = PluginOpenScreenInput & { workspaceId?: string; workspaceServerId?: string; location?: PluginPanelLocation };
+
+/** A workspace to open a screen in; without `serverId` it is on this plugin's host. */
+export type WorkspaceTarget = { workspaceId: string; serverId?: string };
 
 type NavOptions = {
   /** The host can put a workspace tab in Explorer. */
@@ -72,10 +77,21 @@ export const openReview = (runId: string, workspaceId?: string | null) =>
 
 /**
  * Opens the review screen of a PR by link (`owner/repo#N` or URL): its newest review, or a preview to start one.
- * With a `comment` URL it opens on the GitHub tab at that comment.
+ * With a `comment` URL it opens on the GitHub tab at that comment. With a workspace it is a tab there, even when
+ * that workspace is on another host.
  */
-export const openPrReview = (pr: string, workspaceId?: string | null, comment?: string) =>
-  openScreen({ screenId: REVIEW_SCREEN, params: { pr, ...(comment ? { tab: "github", comment } : {}) }, ...(workspaceId ? { workspaceId, ...(reviewsInExplorer() ? { location: "explorer" as const } : {}) } : {}) });
+export const openPrReview = (pr: string, workspace?: WorkspaceTarget | null, comment?: string) =>
+  openScreen({
+    screenId: REVIEW_SCREEN,
+    params: { pr, ...(comment ? { tab: "github", comment } : {}) },
+    ...(workspace
+      ? {
+          workspaceId: workspace.workspaceId,
+          ...(workspace.serverId ? { workspaceServerId: workspace.serverId } : {}),
+          ...(reviewsInExplorer() ? { location: "explorer" as const } : {}),
+        }
+      : {}),
+  });
 
 /**
  * Opens the reviewer chat in the main pane. With reviews in the Explorer sidebar it keeps the review beside
