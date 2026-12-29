@@ -84,7 +84,7 @@ function Form({ settings, theme }: { settings: Ready; theme: PluginSurfaceProps[
             disabled={settings.saving}
             onSave={(profile) => save({ profile })}
           />
-          {values.profile ? null : <Field label="Model" hint="provider/model; `paseo provider models claude` lists them" value={values.provider} onSave={(provider) => save({ provider })} error={settings.saveError} />}
+          {values.profile ? null : <Field label="Model" hint="claude/opus follows the newest Opus; a full id like claude/claude-opus-5-6 stays on that version. `paseo provider models claude` lists them." value={values.provider} onSave={(provider) => save({ provider })} error={settings.saveError} />}
           <Field label="Mode" hint={`For trusted runs${values.profile ? ", when the profile sets no mode" : ""}. Claude: auto. Untrusted runs always ask, and the inbox answers.`} value={values.mode} onSave={(mode) => save({ mode })} />
           {canOpenReviewsInExplorer() ? (
             <SettingsSelect
