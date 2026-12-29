@@ -32,6 +32,9 @@ function waitingDecisions(runs: readonly Run[], { snoozed = new Set(), hidden = 
   );
 }
 
+/** Matches of a manual rule: nothing happens until you press Run now, so To decide holds them. Oldest arrival first. */
+export const waitingForRunNow = (runs: readonly Run[]): Run[] => groupRuns(runs).find((group) => group.state === "manual")?.runs ?? [];
+
 /** The deck's queue: the waiting decisions with put-off runs at the back. */
 export function decisionQueue(runs: readonly Run[], options: QueueOptions = {}): Run[] {
   return laterLast(waitingDecisions(runs, options), (run) => isPutOff(run, options.overrides));
@@ -93,14 +96,14 @@ export const QUEUE_TABS: readonly { id: QueueTab; label: string }[] = [
   { id: "dismissed", label: "Dismissed" },
 ];
 
-const HISTORY_STATES: readonly RunState[] = ["manual", "no-checkout", "failed", "stale", "done"];
+const HISTORY_STATES: readonly RunState[] = ["no-checkout", "failed", "stale", "done"];
 const isDismissed = (run: Run) => run.state === "done" && run.reason === DISMISSED;
 /** When a settled run last moved: how it ended, or what it waits for since. */
 const newestFirst = (a: Run, b: Run) => b.updatedAt.localeCompare(a.updatedAt);
 
 /**
- * The queue's tabs (split view and phone): To decide (as the badge counts it, oldest first), In progress
- * (running, queued), History (waiting for a start, failed, stale, settled) and Dismissed, both newest first.
+ * The queue's tabs (split view and phone): To decide (the decisions the badge counts, then runs waiting for Run now, each
+ * oldest first), In progress (running, queued), History (no clone, failed, stale, settled) and Dismissed, both newest first.
  * Skipped runs (no rule matched) stay out, except while `searching`, when they count as History.
  */
 export function queueTabs(runs: readonly Run[], options: QueueOptions & { searching?: boolean } = {}): Record<QueueTab, Run[]> {
@@ -109,7 +112,7 @@ export function queueTabs(runs: readonly Run[], options: QueueOptions & { search
   return {
     // Later is the cards' skip: the queue keeps a put-off row in its place, oldest first.
     // A search finds a decision in a snoozed workspace: it is in no other tab. A post on its way stays out.
-    decide: waitingDecisions(runs, options.searching ? { ...options, snoozed: undefined } : options),
+    decide: [...waitingDecisions(runs, options.searching ? { ...options, snoozed: undefined } : options), ...waitingForRunNow(runs)],
     progress: groupRuns(runs)
       .filter((group) => group.state === "running" || group.state === "queued")
       .flatMap((group) => group.runs),
@@ -120,7 +123,7 @@ export function queueTabs(runs: readonly Run[], options: QueueOptions & { search
 
 /** The tab a run shows on (skipped runs only while searching, under History). */
 export function tabOf(run: Run): QueueTab {
-  if (run.state === "needs-decision") return "decide";
+  if (run.state === "needs-decision" || run.state === "manual") return "decide";
   if (run.state === "running" || run.state === "queued") return "progress";
   return isDismissed(run) ? "dismissed" : "history";
 }
@@ -182,8 +185,8 @@ export const ROWS_PAGE = 100;
 /** How many of a tab's `total` rows render: `limit`, stretched to reach the selected row (`selected`, -1 for none). */
 export const renderedRows = (total: number, limit: number, selected: number) => Math.min(total, Math.max(limit, selected + 1));
 
-/** The tab the caught-up card's Open list opens: To decide while put-off or in-review drafts wait there, else History. */
-export const caughtUpTab = (putOff: number, inReview: number): QueueTab => (putOff || inReview ? "decide" : "history");
+/** The tab the caught-up card's Open list opens: To decide while put-off or in-review drafts or runs to start (`toStart`) wait there, else History. */
+export const caughtUpTab = (putOff: number, inReview: number, toStart: number): QueueTab => (putOff || inReview || toStart ? "decide" : "history");
 
 /**
  * The tabs the queue shows: To decide always, another one while it has runs or you are on it. History and
@@ -286,12 +289,13 @@ export function runDetailText(
   }
 }
 
-/** "1 in review · 2 running · 1 queued · 3 put off" under an empty deck; empty when nothing moves. */
+/** "1 in review · 1 waiting for Run now · 2 running · 1 queued · 3 put off" under an empty deck; empty when nothing moves. */
 export function caughtUpLine(runs: readonly Run[], putOff: number, inReview = 0): string {
   const groups = groupRuns(runs);
   const count = (state: Run["state"]) => groups.find((group) => group.state === state)?.runs.length ?? 0;
   return [
     [inReview, "in review"],
+    [count("manual"), "waiting for Run now"],
     [count("running"), "running"],
     [count("queued"), "queued"],
     [putOff, "put off"],

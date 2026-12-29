@@ -722,6 +722,7 @@ describe("the cards and the split view", () => {
 
   it("says what still moves under an empty deck", () => {
     expect(caughtUpLine([run("1", { state: "running" }), run("2", { state: "running" }), run("3", { state: "queued" })], 3)).toBe("2 running · 1 queued · 3 put off");
+    expect(caughtUpLine([run("1", { state: "manual" })], 0)).toBe("1 waiting for Run now");
     expect(caughtUpLine([], 0)).toBe("");
   });
 
@@ -802,10 +803,16 @@ describe("the queue", () => {
 
   it("splits runs into To decide, In progress, History and Dismissed, settled tabs newest first", () => {
     const tabs = queueTabs(runs);
-    expect(ids(tabs.decide)).toEqual(["1"]);
+    expect(ids(tabs.decide)).toEqual(["1", "9"]);
     expect(ids(tabs.progress)).toEqual(["6", "11"]);
-    expect(ids(tabs.history)).toEqual(["3", "2", "9", "10", "8"]);
+    expect(ids(tabs.history)).toEqual(["3", "2", "10", "8"]);
     expect(ids(tabs.dismissed)).toEqual(["5", "4"]);
+  });
+
+  it("lists runs waiting for Run now in To decide after the drafts, and leaves them out of the cards", () => {
+    const waiting = [run("1", { state: "manual" }), run("2"), run("3", { state: "manual" })];
+    expect(ids(queueTabs(waiting).decide)).toEqual(["2", "1", "3"]);
+    expect(ids(deckQueue(waiting))).toEqual(["2"]);
   });
 
   it("keeps a decision in a snoozed workspace out of To decide except while searching; a post on its way stays out", () => {
@@ -831,6 +838,7 @@ describe("the queue", () => {
 
   it("names the tab a run shows on", () => {
     expect(tabOf(run("1"))).toBe("decide");
+    expect(tabOf(run("1", { state: "manual" }))).toBe("decide");
     expect(tabOf(run("1", { state: "queued" }))).toBe("progress");
     expect(tabOf(run("1", { state: "running" }))).toBe("progress");
     expect(tabOf(run("1", { state: "no-checkout" }))).toBe("history");
@@ -860,9 +868,9 @@ describe("the queue", () => {
       items: { "o/r#1": { pr: pr({ author: "ana" }) }, "o/r#2": { pr: pr({ author: "bo" }) }, "o/r#3": { pr: pr({ author: "bo" }) }, "o/r#4": { pr: pr({ author: "bo", repo: "o/other" }) } } as never,
       runs: [run("1"), run("2", { state: "running" }), run("3", { state: "failed" }), run("4"), run("5", { state: "manual" })],
     };
-    expect(whoseTabCounts(view, () => true)).toEqual({ all: 3, review: 2, mine: 1 });
-    expect(whoseTabCounts(view, (each) => each?.repo !== "o/other")).toEqual({ all: 2, review: 1, mine: 1 });
-    expect(whoseTabCounts(view, () => true, { hidden: new Set(["1"]) })).toEqual({ all: 2, review: 2, mine: 0 });
+    expect(whoseTabCounts(view, () => true)).toEqual({ all: 4, review: 3, mine: 1 });
+    expect(whoseTabCounts(view, (each) => each?.repo !== "o/other")).toEqual({ all: 3, review: 2, mine: 1 });
+    expect(whoseTabCounts(view, () => true, { hidden: new Set(["1"]) })).toEqual({ all: 3, review: 3, mine: 0 });
   });
 
   it("gives a To decide row its verdict, without a confidence when the draft has none", () => {
@@ -879,14 +887,15 @@ describe("the queue", () => {
     expect(renderedRows(500, 100, 140)).toBe(141);
   });
 
-  it("opens the caught-up card's list on To decide while put-off or in-review drafts wait there", () => {
-    expect(caughtUpTab(0, 0)).toBe("history");
-    expect(caughtUpTab(2, 0)).toBe("decide");
-    expect(caughtUpTab(0, 1)).toBe("decide");
+  it("opens the caught-up card's list on To decide while put-off or in-review drafts or runs to start wait there", () => {
+    expect(caughtUpTab(0, 0, 0)).toBe("history");
+    expect(caughtUpTab(2, 0, 0)).toBe("decide");
+    expect(caughtUpTab(0, 1, 0)).toBe("decide");
+    expect(caughtUpTab(0, 0, 1)).toBe("decide");
   });
 
   it("leaves skipped runs out, except while searching, under History", () => {
-    expect(ids(queueTabs(runs, { searching: true }).history)).toEqual(["3", "2", "9", "10", "8", "7"]);
+    expect(ids(queueTabs(runs, { searching: true }).history)).toEqual(["3", "2", "10", "8", "7"]);
   });
 
   it("shows To decide always, other tabs only with runs or while you are on them; counts History and Dismissed only while searching", () => {
@@ -898,7 +907,7 @@ describe("the queue", () => {
     expect(shownTabs(tabs, "history", false).map((tab) => tab.id)).toEqual(["decide", "history", "dismissed"]);
     expect(shownTabs(tabs, "decide", true).map((tab) => tab.count)).toEqual([1, 1]);
     expect(shownTabs(queueTabs(runs), "decide", false).map((tab) => [tab.id, tab.count])).toEqual([
-      ["decide", 1],
+      ["decide", 2],
       ["progress", 2],
       ["history", null],
       ["dismissed", null],
