@@ -59,12 +59,13 @@ function setOverride(runId: string, putOff: boolean | null) {
  * `runs`, Later not yet saved, a failed post.
  */
 export function useDeckState(runs: readonly Run[] | undefined) {
-  useSyncExternalStore(subscribe, () => version);
+  const at = useSyncExternalStore(subscribe, () => version);
   useEffect(() => {
     if (!runs) return;
     const waiting = new Set(runs.filter((run) => run.state === "needs-decision").map((run) => run.id));
     posts.settle((runId) => waiting.has(runId));
-  }, [runs]);
+    // `at` too: `runs` stays the same object while nothing changes, and a post can finish after the list showed it settled.
+  }, [runs, at]);
   const hidden = posts.hidden();
   const canUndo = lastMove?.kind === "later" || (lastMove?.kind === "post" && posts.isWaiting(lastMove.runId));
   return { hidden, overrides, front, cursor, canUndo };
