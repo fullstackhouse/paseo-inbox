@@ -70,7 +70,7 @@ describe("Inbox", () => {
     const { inbox, started, saved } = harness({ review: [pr()] });
     await inbox.poll();
     expect(started).toHaveLength(1);
-    expect(started[0]).toMatchObject({ cwd: "/src/shop", launch: { provider: "claude/claude-opus-5-5", mode: "auto" } });
+    expect(started[0]).toMatchObject({ cwd: "/src/shop", launch: { provider: "claude/opus", mode: "auto" } });
     expect(started[0]!.prompt).toContain("Review https://github.com/acme/shop/pull/7");
     expect(saved().runs[0]).toMatchObject({ state: "running", agentId: "agent-1", workspaceId: "ws" });
     expect(inbox.isInboxAgent("agent-1")).toBe(true);
@@ -590,7 +590,7 @@ describe("a review the human starts with nothing configured", () => {
     const { inbox, started } = bare();
     const run = await inbox.addManual(pr());
     expect(run).toMatchObject({ state: "running", rule: "built-in-review", source: "manual" });
-    expect(started[0]).toMatchObject({ cwd: "/work/shop", launch: { provider: "claude/claude-opus-5-5", mode: "auto" }, trusted: false });
+    expect(started[0]).toMatchObject({ cwd: "/work/shop", launch: { provider: "claude/opus", mode: "auto" }, trusted: false });
     expect(started[0]!.prompt).toContain("Review https://github.com/acme/shop/pull/7");
     expect(inbox.view().reviewRules).toEqual(["built-in-review"]);
   });

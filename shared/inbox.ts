@@ -28,7 +28,7 @@ export const RuleSchema = z.object({
       requested: z.enum(["me", "team"]).optional(),
     })
     .optional(),
-  /** `claude/claude-opus-5-5`, `codex/gpt-5.5`… Defaults to the config's `provider`. */
+  /** `claude/opus`, `codex/gpt-5.5`… Defaults to the config's `provider`. */
   provider: z.lazy(() => ProviderSchema).optional(),
   /** The provider's mode id. Defaults to the profile's mode, then the config's `mode`. */
   mode: z.string().optional(),
@@ -41,7 +41,7 @@ export type Rule = z.infer<typeof RuleSchema>;
 export const draftsReviews = (rule: Rule) => /review/i.test(rule.prompt) || rule.prompt.includes(REVIEW_TOOL);
 
 /** Paseo needs `provider/model`; `paseo provider models <provider>` lists the model ids. */
-const ProviderSchema = z.string().regex(/^[\w-]+\/\S+$/, 'use "provider/model", e.g. "claude/claude-opus-5-5" (see `paseo provider models claude`)');
+const ProviderSchema = z.string().regex(/^[\w-]+\/\S+$/, 'use "provider/model", e.g. "claude/opus" (see `paseo provider models claude`)');
 
 /** Where a review opens from its chat: a tab in the main view (a sheet on phones), or the workspace's Explorer sidebar. */
 export const ReviewLocationSchema = z.enum(["main", "explorer"]);
@@ -50,7 +50,7 @@ export type ReviewLocation = z.infer<typeof ReviewLocationSchema>;
 export const ConfigSchema = z.object({
   pollSeconds: z.number().int().min(60).default(300),
   maxConcurrent: z.number().int().min(1).default(2),
-  provider: ProviderSchema.default("claude/claude-opus-5-5"),
+  provider: ProviderSchema.default("claude/opus"),
   /**
    * Inbox agents run unattended, so they need a mode that doesn't stop on permission prompts.
    * `auto` is Claude's; set Codex's own id.

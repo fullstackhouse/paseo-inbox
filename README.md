@@ -33,7 +33,7 @@ Until settings hold any sources or rules, a legacy `~/.paseo/inbox.json` applies
 {
   "pollSeconds": 300,          // min 60
   "maxConcurrent": 2,          // agents running at once
-  "provider": "claude/claude-opus-5-5", // provider/model; `paseo provider models claude`
+  "provider": "claude/opus",   // follows the newest Opus; a full id (claude/claude-opus-5-6) stays on that version. `paseo provider models claude` lists them
   "mode": "auto",              // provider mode for unattended runs (Claude: auto)
   // "profile": "Reviewer",    // an agent profile's name or id, used instead of "provider"
   "checkouts": { "acme/shop": "~/src/shop" },
