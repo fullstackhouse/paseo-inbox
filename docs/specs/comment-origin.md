@@ -22,12 +22,12 @@ flowchart LR
   R2 -->|Post| R4
 ```
 
+## Decisions
+
+1. **On GitHub, only the human's points are marked** (Q1 → a, A2). Raised and confirmed comments get a small line and the footer explains the rest, so no AI finding is played down as "not checked".
+
 ## Open questions
 
-- **Q1. What the PR author sees on GitHub.** Tomek opens a review with three comments: an AI finding nobody checked, a point the reviewer raised, and an AI finding the reviewer confirmed.
-  - **(a) Mark only the human's points (recommended).** Raised and confirmed comments get a small line; the review's footer explains the rest. *Trade-off:* an author who skips the footer won't know why some comments have no line.
-  - **(b) Mark every comment.** AI findings nobody checked say so too. *Trade-off:* invites the author to skip a real bug because it says "not checked".
-  - **(c) Only a count in the footer.** Comments look as they do today. *Trade-off:* the author can't tell which comments the count means.
 - **Q2. The order of the Comments tab.** Mira has five comments to go through before posting, two of them not checked yet.
   - **(a) Keep today's order, with labels (recommended).** Cards stay where they are after Keep. *Trade-off:* in a long review Mira scrolls to find the unchecked ones.
   - **(b) Unchecked ones first, in their own group.** What still needs checking is on top. *Trade-off:* a card jumps to the other group after Keep.

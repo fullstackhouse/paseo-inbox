@@ -59,12 +59,12 @@ function build({ ic, esc, change }) {
   const tool = (title, rows) => `<div class="co-card"><div class="co-muted">${title}</div>${rows}<div class="co-row co-end"><span class="co-chip">Open review</span></div></div>`
   const added = (c) => `<div class="co-row"><b>+ Added</b><span class="co-muted">${c.id}</span><span class="co-path">${e(c.path)}:${c.line}</span>${grade(c.sev)}${c.by === 'asked' ? origin('asked') : ''}</div>${c.quote ? quote(c.quote) : ''}<div class="co-body">${e(c.body)}</div>`
 
-  // ── GitHub ── mode: 'human' marks raised and confirmed, 'every' marks all, 'count' marks none
-  const LINE = { asked: 'Raised by a human', yours: 'Raised by a human', confirmed: 'Found by AI, confirmed by a human', ai: 'Found by AI, not checked by a human' }
+  // ── GitHub ── only raised and confirmed comments carry a line
+  const LINE = { asked: 'Raised by a human', yours: 'Raised by a human', confirmed: 'Found by AI, confirmed by a human' }
   const badge = { blocker: '🚨', minor: '⚠️', nit: '🎨' }
-  const ghComment = (c, mode) => `<div class="co-ghc"><div class="co-ghp">${e(c.path)}:${c.line}</div><div class="co-ghb"><b>mira-k</b><p>${c.sev ? `${badge[c.sev]} <b>${c.sev}</b> — ` : ''}${e(c.body)}</p>${mode === 'every' || (mode === 'human' && c.by !== 'ai') ? `<small${change('new')}>${LINE[c.by]}</small>` : ''}</div></div>`
+  const ghComment = (c) => `<div class="co-ghc"><div class="co-ghp">${e(c.path)}:${c.line}</div><div class="co-ghb"><b>mira-k</b><p>${c.sev ? `${badge[c.sev]} <b>${c.sev}</b> — ` : ''}${e(c.body)}</p>${c.by !== 'ai' ? `<small${change('new')}>${LINE[c.by]}</small>` : ''}</div></div>`
   const OLD = 'Drafted with an AI reviewer; read, edited and sent by a human.'
-  const gh = (list, footer, mode = 'human') => `<div class="co-gh"><div class="co-ghr"><div class="co-ghh"><b>mira-k</b> requested changes</div><div class="co-ghb"><p>Totals change for carts with several currencies, and nothing tests it.</p><small${change('removed')}>${OLD}</small><small${change('changed')}>${footer}</small></div></div>${list.map((c) => ghComment(c, mode)).join('')}</div>`
+  const gh = (list, footer) => `<div class="co-gh"><div class="co-ghr"><div class="co-ghh"><b>mira-k</b> requested changes</div><div class="co-ghb"><p>Totals change for carts with several currencies, and nothing tests it.</p><small${change('removed')}>${OLD}</small><small${change('changed')}>${footer}</small></div></div>${list.map((c) => ghComment(c)).join('')}</div>`
   const MIXED = 'Drafted with an AI reviewer and sent by a human. Comments a human raised or confirmed say so; the others are AI findings.'
 
   return { e, twice, single, card, review, confirm, said, tool, added, gh, MIXED }
@@ -98,15 +98,9 @@ export function reviewStates(kit) {
 }
 
 export function reviewComparisons(kit) {
-  const { single, review, gh, MIXED } = build(kit.unmarked)
-  const three = [C.tax, C.round, C.zero]
+  const { single, review } = build(kit.unmarked)
   const kept = ALL.map((c) => (c.id === 'c1' ? { ...c, by: 'confirmed' } : c))
   return {
-    Q1: [{ id: 's1', step: 'Tomek opens the review.', cells: {
-      a: single(gh(three, MIXED)),
-      b: single(gh(three, 'Drafted with an AI reviewer and sent by a human.', 'every')),
-      c: single(gh(three, 'Drafted with an AI reviewer and sent by a human. A human raised or confirmed 2 of 3 comments.', 'count')),
-    } }],
     Q2: [
       { id: 's1', step: 'Mira opens the Comments tab.', cells: { a: single(review(ALL, true)), b: single(review(ALL, true, { grouped: true })) } },
       { id: 's2', step: 'Mira presses Keep on the first comment.', cells: { a: single(review(kept, true)), b: single(review(kept, true, { grouped: true })) } },
