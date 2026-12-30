@@ -290,6 +290,24 @@ const EVENTS: Record<Verdict, "APPROVE" | "COMMENT" | "REQUEST_CHANGES"> = {
   "request-changes": "REQUEST_CHANGES",
 };
 
+const fold = (title: string, content: string) => `<details><summary>${title}</summary>\n\n${content}\n</details>`;
+
+/**
+ * The PR already carries its own description, so the reviewer's sections about it post folded. The
+ * closing ⚠️ section stays open: it holds what the author has to act on. Text above the first section,
+ * or a summary without sections, is a note and stays open too.
+ */
+function splitSummary(summary: string): { open: string; folded: string } {
+  const text = summary.trim();
+  // A `### ` quoted in a code block is no section; blanked at equal length, so offsets still fit.
+  const headings = text.replace(/^ {0,3}(`{3,}|~{3,})[\s\S]*?(?:^ {0,3}\1[`~]*[ \t]*$|$(?![\s\S]))/gm, (block) => " ".repeat(block.length));
+  const first = headings.search(/^### /m);
+  if (first < 0) return { open: text, folded: "" };
+  const warning = headings.search(/^### ⚠/m);
+  const end = warning < 0 ? text.length : warning;
+  return { open: [text.slice(0, first).trim(), text.slice(end)].filter(Boolean).join("\n\n"), folded: text.slice(first, end).trim() };
+}
+
 /**
  * GitHub's create-review payload. Comments on a diff line go inline; file-level comments and lines
  * outside the diff are folded into the body, because GitHub rejects the whole review over one of them.
@@ -302,14 +320,14 @@ export function composeReview(draft: ReviewDraft, files: readonly { path: string
   const inline = live.filter((comment) => placement(comment, files) === "inline");
   const folded = live.filter((comment) => placement(comment, files) !== "inline");
   const chapters = walkthrough(draft, files).filter((chapter) => !chapter.other);
-  const sections = [draft.summary.trim()];
-  if (chapters.length) {
-    sections.push(
-      ["<details><summary>Code tour</summary>", "", ...chapters.map((chapter, index) => `${index + 1}. **${chapter.title}** — ${chapter.files.map((path) => `\`${path}\``).join(", ")}`), "</details>"].join("\n"),
-    );
-  }
+  const summary = splitSummary(draft.summary);
+  const sections = summary.open ? [summary.open] : [];
   if (folded.length) {
     sections.push(["### Additional notes", "", ...folded.map((comment) => `- ${where(comment)} — ${withGrade(comment.body, comment.severity).replace(/\n+/g, " ")}`)].join("\n"));
+  }
+  if (summary.folded) sections.push(fold("What this PR does", summary.folded));
+  if (chapters.length) {
+    sections.push(fold("Code tour", chapters.map((chapter, index) => `${index + 1}. **${chapter.title}** — ${chapter.files.map((path) => `\`${path}\``).join(", ")}`).join("\n")));
   }
   const carried = draft.reviewedVersion && draft.reviewedVersion !== draft.version ? ` Reviewed at ${draft.reviewedVersion.slice(0, 7)}; the comments were moved to ${draft.version.slice(0, 7)} without a new review.` : "";
   sections.push(`<sub>Drafted with an AI reviewer; read, edited and sent by a human.${carried}</sub>`);
@@ -419,7 +437,7 @@ Writing: plain words and short sentences that someone who hasn't read the diff c
 
 References: on GitHub a bare #N links to PR or issue N of the reviewed repository. Write a PR or issue in any other repository in full as owner/repo#N (or its full URL) every time you mention it, never shortened to #N, even right after you wrote it in full.
 
-summary (markdown): what the PR does and why, general to specific. Always use these ### sections in order, each opening with its emoji, and leave out any with nothing real in them: 🎯 the problem (no identifiers), 🔧 the fix, 📦 how it's used (when the PR changes what a person does or how a caller calls the code: a named, fictional person's numbered steps, each pointing at the diff, or the scenario plus the caller's minimal example), 🧭 the impact (what merging changes, for whom, and what stays the same), 🛠 how it's built, 🧩 how the pieces fit, 🔍 details, ✅ testing (what the author proved and what nobody verified, not what you checked: that goes in reasoning), ⚠️ worth knowing. Describe the PR, not your review of it.
+summary (markdown): what the PR does and why, general to specific. Always use these ### sections in order, each opening with its emoji, and leave out any with nothing real in them: 🎯 the problem (no identifiers), 🔧 the fix, 📦 how it's used (when the PR changes what a person does or how a caller calls the code: a named, fictional person's numbered steps, each pointing at the diff, or the scenario plus the caller's minimal example), 🧭 the impact (what merging changes, for whom, and what stays the same), 🛠 how it's built, 🧩 how the pieces fit, 🔍 details, ✅ testing (what the author proved and what nobody verified, not what you checked: that goes in reasoning), ⚠️ worth knowing (risks, follow-ups, and everything the author has to do, before the merge or after: never put a request under ✅ or another section, because the posted review folds those). Describe the PR, not your review of it.
 🛠 is required whenever the PR changes code, config or infrastructure; docs or specs alone skip it. It is for a developer deciding on the approach without opening the diff, so it is technical where the sections above stay plain. Write it from the diff, not from the PR description, naming files, functions, routes, events and tables as the code does, in backticks. Start with one line on size (how many production files, in which modules, what the rest are). Then at most six bullets, one per flow or part: for a flow, what starts it, which function calls which, what is read, locked or written, and what comes out; for a part, what the code did and does now. End each with its files. Last bullet, "**Tech impact:**": migrations, API or type contracts, shared code, new dependencies, transactions and locks, performance; say what changes, then name in one go what doesn't. About 60 to 200 words; for a small PR, one or two sentences naming the files and any impact.
 🧩 only when the PR adds a flow or changes how parts work together, even inside one module; small internal changes skip it. Draw one \`flowchart TD\` Mermaid diagram per level that changed (system, modules, inside a module), each with a sentence or two and about 12 nodes at most: plain labels in double quotes, every arrow labelled with what passes along it, and "today" and "after" subgraphs when an existing flow changes. When the PR description already has a fitting diagram, reuse it rather than drawing another.
 

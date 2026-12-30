@@ -89,6 +89,21 @@ describe("already raised", () => {
     const toured = toDraft(ReviewInputSchema.parse({ verdict: "approve", confidence: 80, summary: "s", chapters: [{ title: "Basket", body: "b", files: [PATH] }] }), { id: "r", itemKey: "acme/shop#7", version: "aaaaaaa111" }, NOW);
     expect(composeReview(toured, files).payload.body).toContain(`<details><summary>Code tour</summary>\n\n1. **Basket** — \`${PATH}\``);
   });
+  it("folds the sections about the PR and leaves what the author must act on open", () => {
+    const sections = "### 🎯 The problem\nThe basket empties.\n\n### ✅ Testing\nUnit tests.";
+    const bodyOf = (summary: string) => composeReview(toDraft(ReviewInputSchema.parse({ verdict: "approve", confidence: 80, summary, comments: [{ path: PATH, line: null, body: "Split this file." }] }), { id: "r", itemKey: "acme/shop#7", version: "aaaaaaa111" }, NOW), files).payload.body;
+    const notes = `### Additional notes\n\n- \`${PATH}\` — Split this file.`;
+    const folded = `<details><summary>What this PR does</summary>\n\n${sections}\n</details>`;
+    expect(bodyOf(`${sections}\n\n### ⚠️ Worth knowing\nResolve the conflicts first.`)).toContain(`### ⚠️ Worth knowing\nResolve the conflicts first.\n\n${notes}\n\n${folded}`);
+    expect(bodyOf(sections).startsWith(`${notes}\n\n${folded}`)).toBe(true);
+    expect(bodyOf("Fine, one question.").startsWith(`Fine, one question.\n\n${notes}`)).toBe(true);
+    expect(bodyOf("Fine, one question.")).not.toContain("What this PR does");
+    expect(bodyOf(`Run the backfill first.\n\n${sections}`).startsWith(`Run the backfill first.\n\n${notes}\n\n${folded}`)).toBe(true);
+    const quoted = "Adds a section:\n\n```md\n### Usage\n### ⚠️ Risks\n```\n\nNothing else.";
+    expect(bodyOf(quoted).startsWith(`${quoted}\n\n${notes}`)).toBe(true);
+    const risk = "### ⚠️ Worth knowing\nResolve the conflicts first.";
+    expect(bodyOf(`${sections}\n\n\`\`\`md\n\`\`\`js\nx\n\`\`\`\n\n${risk}`).startsWith(`${risk}\n\n${notes}`)).toBe(true);
+  });
   it("the reviewer sees others' comments with ids in inbox_pr", () => {
     const text = prContext({ url: "https://github.com/acme/shop/pull/7", title: "Basket" }, details());
     expect(text).toContain("- id 501 · @kuba · src/basket/BasketPage.tsx:11: State is lost on refresh.");
