@@ -34,7 +34,10 @@ function Recorder({ theme, runId, onSent, useRecorder }: Props & { useRecorder: 
       if (!recording) return;
       if (!recording.remarks.length) return toast.show("Nothing sent: no speech in the recording.", { variant: "warning" });
       await send({ runId, recording });
-      toast.show(recording.videoError ? "Sent to the reviewer without the full video." : "Recording sent to the reviewer.", { variant: recording.videoError ? "warning" : "success" });
+      const missing = recording.remarks.every((remark) => remark.text === null)
+        ? "Sent, but your words couldn't be transcribed: the reviewer has the pictures and the video."
+        : recording.videoError && "Sent to the reviewer without the full video.";
+      toast.show(missing || "Recording sent to the reviewer.", { variant: missing ? "warning" : "success" });
       onSent();
     } catch (error) {
       toast.show(`The recording wasn't sent: ${error instanceof Error ? error.message : String(error)}`, { variant: "error" });
