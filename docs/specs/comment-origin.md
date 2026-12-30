@@ -26,43 +26,40 @@ flowchart LR
 
 1. **On GitHub, only the human's points are marked** (Q1 → a, A2). Raised and confirmed comments get a small line and the footer explains the rest, so no AI finding is played down as "not checked".
 2. **The Comments tab keeps its order** (Q2 → a, A3). Labels show what isn't checked, and cards don't jump after Keep.
+3. **Only AI comments are marked, everywhere** (owner in chat, 2026-12-30; replaces 1). A comment the human typed, asked for, kept or edited is treated as if the human wrote it. One label instead of three, and no quotes.
 
 ## R — Review comments (desktop and phone)
 
-**The four labels in Paseo.** *You asked*: the AI wrote it because of something the human said in the chat, and quotes those words. *Confirmed*: the AI found it, and the human pressed Keep, edited or regraded it, or chose to reply with it. *AI only*: nobody touched it. *yours*: the human typed it, as today.
+**Two kinds of comment.** *AI*: the AI found it and the human hasn't touched it. *yours*: everything else. The human typed it, asked for it in the chat, pressed Keep, edited or regraded it, or chose to reply with it.
 
-**What counts as not checked:** only AI only comments that would post. Dropped and held-back comments don't count. Posting is never blocked by the count and asks nothing extra.
+**The count** covers AI comments that would post. Dropped and held-back comments don't count. Posting is never blocked by the count and asks nothing extra.
 
-**The quote stays private.** It shows in Paseo only and never reaches GitHub.
-
-**Protection.** The AI can't change or drop a You asked comment by itself, and a redraft keeps it. It can change one when the human asks for that in the chat; the new quote replaces the old one.
-
-**On GitHub** the words are "a human", as in today's footer: "the reviewer" already means the AI there.
+**Protection.** The AI can't change or drop a comment that is yours by itself, and a redraft keeps it. It can change one you asked for in the chat when you ask for that there.
 
 ### R1 Comments tab
 
-- **Change.** Changed — every comment has an origin label; a You asked comment quotes the human's words; "Confirmed" replaces the small "kept" and "edited"; the bottom bar counts the comments not checked. The same card shows under diff lines in Files.
-- **Edge cases.** A long quote → one line, a tap shows it all. A draft saved before this change → its untouched comments say AI only, even ones the human asked for. A dropped comment keeps its label and leaves the count. Everything checked → the count disappears.
+- **Change.** Changed — untouched AI comments say AI; comments the human asked for, kept or edited say "yours", which replaces the small "kept" and "edited"; the bottom bar counts the AI comments. The same card shows under diff lines in Files.
+- **Edge cases.** A draft saved before this change → its untouched comments say AI, even ones the human asked for; Keep fixes that. A dropped comment keeps its label and leaves the count. No AI comments left → the count disappears.
 - **Permission.** None; it's the reviewer's own draft.
 - **Get here.** Inbox → a drafted review → Comments.
 
 ### R2 Post confirm
 
-- **Change.** Changed — the comment line adds how many the human hasn't checked.
-- **Edge cases.** All checked → no count. No comments → "0 comments", as today.
+- **Change.** Changed — the comment line adds how many post as AI comments.
+- **Edge cases.** No AI comments → no count. No comments → "0 comments", as today.
 - **Permission.** None; it's the reviewer's own draft.
 - **Get here.** The reviewer's chat → Review pill → Post as.
 
 ### R3 Reviewer chat
 
-- **Change.** Changed — a comment added because of the human's words says You asked and quotes them; an attempt to change such a comment unasked is refused with the reason.
-- **Edge cases.** The AI tries to drop it on a re-review → "Refused c2: you asked for this comment". A wrong quote → the human drops the comment or tells the reviewer; there's no label editor.
+- **Change.** Changed — a comment added because of the human's words says "yours", one the AI found says AI; an attempt to change a "yours" comment unasked is refused with the reason.
+- **Edge cases.** The AI tries to drop one on a re-review → "Refused c2: you asked for this comment". The AI marks its own finding as yours by mistake → the chat shows "yours" right away; the human drops it or tells the reviewer.
 - **Permission.** None; it's the reviewer's own chat.
 - **Get here.** The review's Ask the reviewer button, or the agent's workspace.
 
 ### R4 Review on GitHub
 
-- **Change.** Changed — comments a human raised or confirmed end with a small line saying so; the footer says what the other comments are instead of claiming all were read.
-- **Edge cases.** Nothing checked → the footer says a human sent it without checking each comment. Everything checked → the footer says that. The human edited the review text → their text posts as is, so their footer may differ; comments keep their lines. Reviews already posted don't change.
+- **Change.** Changed — AI comments end with a small "AI comment" line; the others look like any comment a person wrote. The footer no longer claims a human read and edited everything.
+- **Edge cases.** No AI comments → no lines, and the footer doesn't mention them. The human edited the review text → their text posts as is, so their footer may differ; AI comments keep their line. Reviews already posted don't change.
 - **Permission.** Whoever can read the PR.
 - **Get here.** The PR on GitHub, after Post.

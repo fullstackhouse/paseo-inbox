@@ -511,13 +511,10 @@
 .co-blocker { background: var(--status-error-bg); color: var(--status-error-text); }
 .co-minor { background: var(--status-warning-bg); color: var(--status-warning-text); }
 .co-nit, .co-note { background: var(--secondary); color: var(--muted-foreground); }
-.co-yours, .co-o-asked { background: var(--status-success-bg); color: var(--status-success-text); }
-.co-o-confirmed { border-color: var(--status-success-border); color: var(--status-success-text); }
+.co-yours { background: var(--status-success-bg); color: var(--status-success-text); }
 .co-o-ai { border: 1px dashed var(--muted-foreground); color: var(--muted-foreground); }
 .co-path { color: var(--status-success-text); font-size: 12px; overflow-wrap: anywhere; }
 .co-muted { color: var(--muted-foreground); font-size: 12px; }
-.co-quote { border-left: 2px solid var(--status-success-border); padding-left: 8px; color: var(--muted-foreground); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.co-quote.is-open { white-space: normal; }
 .co-chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--input); border-radius: 8px; padding: 4px 10px; font-size: 12px; background: var(--secondary); }
 .co-bar { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--border); background: var(--card); }
 .co-bar u { color: var(--muted-foreground); font-size: 13px; }
