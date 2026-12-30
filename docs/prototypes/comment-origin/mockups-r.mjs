@@ -18,7 +18,6 @@ function build({ ic, esc, change }) {
   const e = esc
   const both = (desk, phone) => `<div class="frame ka-frame co-frame"><div class="co-pair"><div class="co-pane">${desk}</div><div class="co-pane co-phone">${phone}</div></div></div>`
   const twice = (draw) => both(draw(false), draw(true))
-  const single = (html) => `<div class="frame ka-frame co-frame"><div class="co-pair"><div class="co-pane co-cell">${html}</div></div></div>`
 
   // ── pieces ──
   const grade = (s) => `<span class="co-pill co-${s || 'note'}">${s || 'note'}</span>`
@@ -41,12 +40,7 @@ function build({ ic, esc, change }) {
     return `<div class="co-bar">${phone ? '' : '<span class="co-btn">Ask the reviewer</span>'}<u>${live.length} comment${live.length === 1 ? '' : 's'}${open ? `<span${change('new')}> · ${open} not checked</span>` : ''} · Preview</u><i></i><span class="co-btn co-post">Post request changes</span></div>`
   }
   const tabs = (n) => `<div class="co-tabs"><span>Summary</span><span>Code tour</span><span>Files 14</span><b>Comments ${n}</b><span>GitHub</span></div>`
-  const review = (list, phone, o = {}) => `${tabs(list.length)}<div class="co-list">${o.grouped ? group(list) : list.map((c) => card(c, o)).join('')}</div>${bar(list, phone)}`
-  const group = (list) => {
-    const open = list.filter((c) => c.by === 'ai')
-    const rest = list.filter((c) => c.by !== 'ai')
-    return `${open.length ? `<div class="co-h">Not checked by you · ${open.length}</div>${open.map((c) => card(c)).join('')}` : ''}<div class="co-h">Yours and confirmed · ${rest.length}</div>${rest.map((c) => card(c)).join('')}`
-  }
+  const review = (list, phone, o = {}) => `${tabs(list.length)}<div class="co-list">${list.map((c) => card(c, o)).join('')}</div>${bar(list, phone)}`
 
   const confirm = (open, n = 5) => `<div class="co-chatbg"><div class="co-pop">
     <div>Post the review as <b class="co-danger">request-changes</b>?</div>
@@ -67,7 +61,7 @@ function build({ ic, esc, change }) {
   const gh = (list, footer) => `<div class="co-gh"><div class="co-ghr"><div class="co-ghh"><b>mira-k</b> requested changes</div><div class="co-ghb"><p>Totals change for carts with several currencies, and nothing tests it.</p><small${change('removed')}>${OLD}</small><small${change('changed')}>${footer}</small></div></div>${list.map((c) => ghComment(c)).join('')}</div>`
   const MIXED = 'Drafted with an AI reviewer and sent by a human. Comments a human raised or confirmed say so; the others are AI findings.'
 
-  return { e, twice, single, card, review, confirm, said, tool, added, gh, MIXED }
+  return { twice, review, confirm, said, tool, added, gh, MIXED }
 }
 
 export function reviewStates(kit) {
@@ -94,16 +88,5 @@ export function reviewStates(kit) {
       { id: 's2', caption: 'Everything checked', html: twice(() => gh(CHECKED, 'Drafted with an AI reviewer. A human raised or confirmed every comment.')) },
       { id: 's3', caption: 'Nothing checked', html: twice(() => gh(nothing, 'Drafted with an AI reviewer and sent by a human, who didn’t check each comment.')) },
     ] },
-  }
-}
-
-export function reviewComparisons(kit) {
-  const { single, review } = build(kit.unmarked)
-  const kept = ALL.map((c) => (c.id === 'c1' ? { ...c, by: 'confirmed' } : c))
-  return {
-    Q2: [
-      { id: 's1', step: 'Mira opens the Comments tab.', cells: { a: single(review(ALL, true)), b: single(review(ALL, true, { grouped: true })) } },
-      { id: 's2', step: 'Mira presses Keep on the first comment.', cells: { a: single(review(kept, true)), b: single(review(kept, true, { grouped: true })) } },
-    ],
   }
 }

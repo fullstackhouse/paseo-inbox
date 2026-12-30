@@ -25,12 +25,7 @@ flowchart LR
 ## Decisions
 
 1. **On GitHub, only the human's points are marked** (Q1 → a, A2). Raised and confirmed comments get a small line and the footer explains the rest, so no AI finding is played down as "not checked".
-
-## Open questions
-
-- **Q2. The order of the Comments tab.** Mira has five comments to go through before posting, two of them not checked yet.
-  - **(a) Keep today's order, with labels (recommended).** Cards stay where they are after Keep. *Trade-off:* in a long review Mira scrolls to find the unchecked ones.
-  - **(b) Unchecked ones first, in their own group.** What still needs checking is on top. *Trade-off:* a card jumps to the other group after Keep.
+2. **The Comments tab keeps its order** (Q2 → a, A3). Labels show what isn't checked, and cards don't jump after Keep.
 
 ## R — Review comments (desktop and phone)
 

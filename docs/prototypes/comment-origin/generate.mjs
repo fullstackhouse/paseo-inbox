@@ -13,7 +13,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runAtlas } from './atlas.mjs'
-import { reviewComparisons, reviewStates } from './mockups-r.mjs'
+import { reviewStates } from './mockups-r.mjs'
 
 const OUT = path.dirname(fileURLToPath(import.meta.url))
 
@@ -31,5 +31,5 @@ runAtlas({
   // CSS variable → frame width it must fit; the atlas sets it to scale frames to the column.
   frameScales: { '--ka-scale': 1236, '--co-cell-scale': 500 },
   icons: {},
-  states: [reviewStates, reviewComparisons],
+  states: [reviewStates],
 })

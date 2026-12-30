@@ -16,7 +16,7 @@
 <div class="doc-toolbar">
   <button class="btn btn-outline btn-sm ka-menu" id="ka-menu" type="button" aria-controls="ka-side" aria-expanded="false" aria-label="Views" title="Views"><svg aria-hidden="true"><use href="#ic-menu"/></svg></button>
   <strong style="font-size:0.875rem">Comment origin: whose point each review comment is — UI atlas</strong>
-  <span class="muted" style="font-size:0.75rem">review comments · 4 views · 11 states · 1 open question · illustrative only</span>
+  <span class="muted" style="font-size:0.75rem">review comments · 4 views · 11 states · illustrative only</span>
   <span style="flex:1"></span>
   <button class="btn btn-outline btn-sm" id="changes-toggle" type="button" aria-pressed="true" title="Outline what is new, changed or removed against today’s app">Changes</button>
   <button class="btn btn-outline btn-sm" id="theme-toggle" type="button"><svg aria-hidden="true"><use href="#ic-sun"/></svg> Theme</button>
@@ -24,8 +24,7 @@
 <div class="ka-layout">
 <aside class="ka-side" id="ka-side"><nav class="ka-nav" aria-label="Views">
     <div class="ka-group"><a href="#overview" data-view="overview"><span class="ka-id">·</span><span class="ka-name">Overview: proposal and open questions</span></a></div>
-    <div class="ka-group"><h3>Open questions</h3><a href="#Q2" data-view="Q2"><span class="ka-id">Q2</span><span class="ka-name">The order of the Comments tab</span><span class="ka-change ka-change-open">open</span></a>
-      <div class="ka-states" data-view="Q2" hidden><a href="#Q2-s1" title="Mira opens the Comments tab."><code>s1</code> Mira opens the Comments tab.</a><a href="#Q2-s2" title="Mira presses Keep on the first comment."><code>s2</code> Mira presses Keep on the first comment.</a></div></div>
+    
     <div class="ka-group"><h3>Review comments</h3><a href="#area-r" data-view="area-r"><span class="ka-id">·</span><span class="ka-name">Area rules</span></a><a href="#R1" data-view="R1"><span class="ka-id">R1</span><span class="ka-name">Comments tab</span><span class="ka-change ka-change-changed">changed</span></a>
       <div class="ka-states" data-view="R1" hidden><a href="#R1-s1" title="Five comments, two not checked"><code>s1</code> Five comments, two not checked</a><a href="#R1-s2" title="Everything checked: the count is gone"><code>s2</code> Everything checked: the count is gone</a><a href="#R1-s3" title="A long quote, opened with a tap"><code>s3</code> A long quote, opened with a tap</a><a href="#R1-s4" title="An AI finding dropped: it leaves the count"><code>s4</code> An AI finding dropped: it leaves the count</a></div><a href="#R2" data-view="R2"><span class="ka-id">R2</span><span class="ka-name">Post confirm</span><span class="ka-change ka-change-changed">changed</span></a>
       <div class="ka-states" data-view="R2" hidden><a href="#R2-s1" title="Two comments not checked"><code>s1</code> Two comments not checked</a><a href="#R2-s2" title="Everything checked"><code>s2</code> Everything checked</a></div><a href="#R3" data-view="R3"><span class="ka-id">R3</span><span class="ka-name">Reviewer chat</span><span class="ka-change ka-change-changed">changed</span></a>
@@ -39,9 +38,9 @@
     <p>4 views with 11 states. Drawn: Review comments.</p></div>
   <div class="ka-proposal">
     <p><b>Everything in the views is the proposal:</b> the decided answers plus the recommended option of each open question. Each open question has one page comparing its options side by side, drawn when they look different on screen.</p>
-    <h3 class="ka-h3">Open questions (1)</h3>
-    <ul class="ka-open"><li><a href="#Q2"><code>Q2</code> The order of the Comments tab</a> <span class="ka-muted">Recommended: (a) Keep today's order, with labels. 2 options compared.</span></li></ul>
-    <h3 class="ka-h3">Decided (1)</h3><ol class="ka-decided ka-md ka-prose"><li>On GitHub, only the human's points are marked.</li></ol><p class="ka-muted">Full wording in <a href="../../specs/comment-origin.md"><code>comment-origin.md</code></a>.</p>
+    <h3 class="ka-h3">Open questions (0)</h3>
+    <p class="ka-muted">None: every question is decided.</p>
+    <h3 class="ka-h3">Decided (2)</h3><ol class="ka-decided ka-md ka-prose"><li>On GitHub, only the human's points are marked.</li><li>The Comments tab keeps its order.</li></ol><p class="ka-muted">Full wording in <a href="../../specs/comment-origin.md"><code>comment-origin.md</code></a>.</p>
   </div>
   <div class="ka-callout"><b>Illustrative only.</b> Low-fi wireframes on the app’s tokens: they decide anatomy, states and copy intent, not the final look. All names and data are fictional. The view bullets, decisions and questions come from <a href="../../specs/comment-origin.md"><code>comment-origin.md</code></a>; view names, state captions and frames from the mockup modules: change them and regenerate. Link to a view or a state by id: <code>#A1</code>, <code>#A1-s2</code>.</div>
   <h3 class="ka-h3">Compared with today’s app</h3>
@@ -65,105 +64,7 @@
     </div></div>
   
 </section>
-<section class="screen ka-view ka-decision" id="Q2">
-  <div class="screen-meta ka-view-head">
-    <h2><span class="ka-id">Q2</span> The order of the Comments tab</h2>
-    <div class="ka-tags"><span class="ka-change ka-change-open">open question</span><span class="ka-tag">2 options · 2 steps</span><a class="ka-tag" href="../../specs/comment-origin.md#open-questions">question: comment-origin.md</a></div>
-  </div>
-  <div class="ka-card ka-decision-card"><div class="ka-md"><p>Mira has five comments to go through before posting, two of them not checked yet.</p><p class="ka-muted">Every view draws <b>(a) Keep today's order, with labels</b>, the recommended option. The other options are drawn only here. Once answered, this page goes away and the views keep the winner.</p></div></div>
-  <div class="ka-cmp-grid ka-cmp-head" style="--ka-cols:2"><div class="ka-cmp-option is-recommended"><div class="ka-cmp-name"><b>(a)</b> Keep today's order, with labels <span class="ka-change ka-change-new">Recommended</span></div><div class="ka-md ka-prose"><p>Cards stay where they are after Keep.</p><p class="ka-muted"><b>Trade-off:</b> in a long review Mira scrolls to find the unchecked ones.</p></div></div><div class="ka-cmp-option"><div class="ka-cmp-name"><b>(b)</b> Unchecked ones first, in their own group</div><div class="ka-md ka-prose"><p>What still needs checking is on top.</p><p class="ka-muted"><b>Trade-off:</b> a card jumps to the other group after Keep.</p></div></div></div>
-  <nav class="ka-state-index" aria-label="Q2 steps"><a href="#Q2-s1"><code>Q2-s1</code> Mira opens the Comments tab.</a><a href="#Q2-s2"><code>Q2-s2</code> Mira presses Keep on the first comment.</a></nav>
-  <figure class="ka-state ka-cmp-row" id="Q2-s1">
-    <figcaption><a class="ka-sid" href="#Q2-s1">Q2-s1</a><span>Mira opens the Comments tab.</span></figcaption>
-    <div class="ka-cmp-grid" style="--ka-cols:2"><div class="ka-cmp-cell is-recommended"><div class="ka-cmp-label"><b>(a)</b> Keep today's order, with labels <span class="ka-change ka-change-new">Recommended</span><button class="btn btn-outline btn-sm ka-zoom" type="button" title="Open this frame full screen"><svg aria-hidden="true"><use href="#ic-zoom-in"/></svg> Zoom</button></div><div class="frame ka-cell"><div class="frame ka-frame co-frame"><div class="co-pair"><div class="co-pane co-cell"><div class="co-tabs"><span>Summary</span><span>Code tour</span><span>Files 14</span><b>Comments 5</b><span>GitHub</span></div><div class="co-list"><div class="co-card">
-    <div class="co-row"><span class="co-pill co-blocker">blocker</span><span class="co-pill co-o-ai">AI only</span><span class="co-path">src/checkout/totals.ts:88</span></div>
-    
-    <div class="co-body">Tax is applied after the discount here and before it in the cart, so totals differ by up to 1 cent.</div>
-    <div class="co-row"><span class="co-chip">Keep</span><span class="co-chip">Edit</span><span class="co-chip">Drop</span><span class="co-chip">Ask about this</span></div></div><div class="co-card">
-    <div class="co-row"><span class="co-pill co-minor">minor</span><span class="co-pill co-o-asked">You asked</span><span class="co-path">src/checkout/currency.ts:41</span></div>
-    <div class="co-quote">“why do we round every line and not the sum?”</div>
-    <div class="co-body">Each line is rounded, not the sum, so a refund may not match the charge.</div>
-    <div class="co-row"><span class="co-chip">Keep</span><span class="co-chip">Edit</span><span class="co-chip">Drop</span><span class="co-chip">Ask about this</span></div></div><div class="co-card">
-    <div class="co-row"><span class="co-pill co-minor">minor</span><span class="co-pill co-o-confirmed"><svg aria-hidden="true"><use href="#ic-check"/></svg>Confirmed</span><span class="co-path">tests/totals.test.ts:12</span></div>
-    
-    <div class="co-body">No test covers currencies without decimals, such as JPY.</div>
-    <div class="co-row"><span class="co-chip">Edit</span><span class="co-chip">Drop</span><span class="co-chip">Ask about this</span></div></div><div class="co-card">
-    <div class="co-row"><span class="co-pill co-nit">nit</span><span class="co-pill co-o-ai">AI only</span><span class="co-path">docs/checkout.md:30</span></div>
-    
-    <div class="co-body">The example still shows the old field name.</div>
-    <div class="co-row"><span class="co-chip">Keep</span><span class="co-chip">Edit</span><span class="co-chip">Drop</span><span class="co-chip">Ask about this</span></div></div><div class="co-card is-mine">
-    <div class="co-row"><span class="co-pill co-note">note</span><span class="co-pill co-yours">yours</span><span class="co-path">src/checkout/totals.ts:120</span></div>
-    
-    <div class="co-body">Nice cleanup, this was hard to follow before.</div>
-    <div class="co-row"><span class="co-chip">Edit</span><span class="co-chip">Delete</span></div></div></div><div class="co-bar"><u>5 comments<span> · 2 not checked</span> · Preview</u><i></i><span class="co-btn co-post">Post request changes</span></div></div></div></div></div></div><div class="ka-cmp-cell"><div class="ka-cmp-label"><b>(b)</b> Unchecked ones first, in their own group<button class="btn btn-outline btn-sm ka-zoom" type="button" title="Open this frame full screen"><svg aria-hidden="true"><use href="#ic-zoom-in"/></svg> Zoom</button></div><div class="frame ka-cell"><div class="frame ka-frame co-frame"><div class="co-pair"><div class="co-pane co-cell"><div class="co-tabs"><span>Summary</span><span>Code tour</span><span>Files 14</span><b>Comments 5</b><span>GitHub</span></div><div class="co-list"><div class="co-h">Not checked by you · 2</div><div class="co-card">
-    <div class="co-row"><span class="co-pill co-blocker">blocker</span><span class="co-pill co-o-ai">AI only</span><span class="co-path">src/checkout/totals.ts:88</span></div>
-    
-    <div class="co-body">Tax is applied after the discount here and before it in the cart, so totals differ by up to 1 cent.</div>
-    <div class="co-row"><span class="co-chip">Keep</span><span class="co-chip">Edit</span><span class="co-chip">Drop</span><span class="co-chip">Ask about this</span></div></div><div class="co-card">
-    <div class="co-row"><span class="co-pill co-nit">nit</span><span class="co-pill co-o-ai">AI only</span><span class="co-path">docs/checkout.md:30</span></div>
-    
-    <div class="co-body">The example still shows the old field name.</div>
-    <div class="co-row"><span class="co-chip">Keep</span><span class="co-chip">Edit</span><span class="co-chip">Drop</span><span class="co-chip">Ask about this</span></div></div><div class="co-h">Yours and confirmed · 3</div><div class="co-card">
-    <div class="co-row"><span class="co-pill co-minor">minor</span><span class="co-pill co-o-asked">You asked</span><span class="co-path">src/checkout/currency.ts:41</span></div>
-    <div class="co-quote">“why do we round every line and not the sum?”</div>
-    <div class="co-body">Each line is rounded, not the sum, so a refund may not match the charge.</div>
-    <div class="co-row"><span class="co-chip">Keep</span><span class="co-chip">Edit</span><span class="co-chip">Drop</span><span class="co-chip">Ask about this</span></div></div><div class="co-card">
-    <div class="co-row"><span class="co-pill co-minor">minor</span><span class="co-pill co-o-confirmed"><svg aria-hidden="true"><use href="#ic-check"/></svg>Confirmed</span><span class="co-path">tests/totals.test.ts:12</span></div>
-    
-    <div class="co-body">No test covers currencies without decimals, such as JPY.</div>
-    <div class="co-row"><span class="co-chip">Edit</span><span class="co-chip">Drop</span><span class="co-chip">Ask about this</span></div></div><div class="co-card is-mine">
-    <div class="co-row"><span class="co-pill co-note">note</span><span class="co-pill co-yours">yours</span><span class="co-path">src/checkout/totals.ts:120</span></div>
-    
-    <div class="co-body">Nice cleanup, this was hard to follow before.</div>
-    <div class="co-row"><span class="co-chip">Edit</span><span class="co-chip">Delete</span></div></div></div><div class="co-bar"><u>5 comments<span> · 2 not checked</span> · Preview</u><i></i><span class="co-btn co-post">Post request changes</span></div></div></div></div></div></div></div>
-    
-  </figure>
-<figure class="ka-state ka-cmp-row" id="Q2-s2">
-    <figcaption><a class="ka-sid" href="#Q2-s2">Q2-s2</a><span>Mira presses Keep on the first comment.</span></figcaption>
-    <div class="ka-cmp-grid" style="--ka-cols:2"><div class="ka-cmp-cell is-recommended"><div class="ka-cmp-label"><b>(a)</b> Keep today's order, with labels <span class="ka-change ka-change-new">Recommended</span><button class="btn btn-outline btn-sm ka-zoom" type="button" title="Open this frame full screen"><svg aria-hidden="true"><use href="#ic-zoom-in"/></svg> Zoom</button></div><div class="frame ka-cell"><div class="frame ka-frame co-frame"><div class="co-pair"><div class="co-pane co-cell"><div class="co-tabs"><span>Summary</span><span>Code tour</span><span>Files 14</span><b>Comments 5</b><span>GitHub</span></div><div class="co-list"><div class="co-card">
-    <div class="co-row"><span class="co-pill co-blocker">blocker</span><span class="co-pill co-o-confirmed"><svg aria-hidden="true"><use href="#ic-check"/></svg>Confirmed</span><span class="co-path">src/checkout/totals.ts:88</span></div>
-    
-    <div class="co-body">Tax is applied after the discount here and before it in the cart, so totals differ by up to 1 cent.</div>
-    <div class="co-row"><span class="co-chip">Edit</span><span class="co-chip">Drop</span><span class="co-chip">Ask about this</span></div></div><div class="co-card">
-    <div class="co-row"><span class="co-pill co-minor">minor</span><span class="co-pill co-o-asked">You asked</span><span class="co-path">src/checkout/currency.ts:41</span></div>
-    <div class="co-quote">“why do we round every line and not the sum?”</div>
-    <div class="co-body">Each line is rounded, not the sum, so a refund may not match the charge.</div>
-    <div class="co-row"><span class="co-chip">Keep</span><span class="co-chip">Edit</span><span class="co-chip">Drop</span><span class="co-chip">Ask about this</span></div></div><div class="co-card">
-    <div class="co-row"><span class="co-pill co-minor">minor</span><span class="co-pill co-o-confirmed"><svg aria-hidden="true"><use href="#ic-check"/></svg>Confirmed</span><span class="co-path">tests/totals.test.ts:12</span></div>
-    
-    <div class="co-body">No test covers currencies without decimals, such as JPY.</div>
-    <div class="co-row"><span class="co-chip">Edit</span><span class="co-chip">Drop</span><span class="co-chip">Ask about this</span></div></div><div class="co-card">
-    <div class="co-row"><span class="co-pill co-nit">nit</span><span class="co-pill co-o-ai">AI only</span><span class="co-path">docs/checkout.md:30</span></div>
-    
-    <div class="co-body">The example still shows the old field name.</div>
-    <div class="co-row"><span class="co-chip">Keep</span><span class="co-chip">Edit</span><span class="co-chip">Drop</span><span class="co-chip">Ask about this</span></div></div><div class="co-card is-mine">
-    <div class="co-row"><span class="co-pill co-note">note</span><span class="co-pill co-yours">yours</span><span class="co-path">src/checkout/totals.ts:120</span></div>
-    
-    <div class="co-body">Nice cleanup, this was hard to follow before.</div>
-    <div class="co-row"><span class="co-chip">Edit</span><span class="co-chip">Delete</span></div></div></div><div class="co-bar"><u>5 comments<span> · 1 not checked</span> · Preview</u><i></i><span class="co-btn co-post">Post request changes</span></div></div></div></div></div></div><div class="ka-cmp-cell"><div class="ka-cmp-label"><b>(b)</b> Unchecked ones first, in their own group<button class="btn btn-outline btn-sm ka-zoom" type="button" title="Open this frame full screen"><svg aria-hidden="true"><use href="#ic-zoom-in"/></svg> Zoom</button></div><div class="frame ka-cell"><div class="frame ka-frame co-frame"><div class="co-pair"><div class="co-pane co-cell"><div class="co-tabs"><span>Summary</span><span>Code tour</span><span>Files 14</span><b>Comments 5</b><span>GitHub</span></div><div class="co-list"><div class="co-h">Not checked by you · 1</div><div class="co-card">
-    <div class="co-row"><span class="co-pill co-nit">nit</span><span class="co-pill co-o-ai">AI only</span><span class="co-path">docs/checkout.md:30</span></div>
-    
-    <div class="co-body">The example still shows the old field name.</div>
-    <div class="co-row"><span class="co-chip">Keep</span><span class="co-chip">Edit</span><span class="co-chip">Drop</span><span class="co-chip">Ask about this</span></div></div><div class="co-h">Yours and confirmed · 4</div><div class="co-card">
-    <div class="co-row"><span class="co-pill co-blocker">blocker</span><span class="co-pill co-o-confirmed"><svg aria-hidden="true"><use href="#ic-check"/></svg>Confirmed</span><span class="co-path">src/checkout/totals.ts:88</span></div>
-    
-    <div class="co-body">Tax is applied after the discount here and before it in the cart, so totals differ by up to 1 cent.</div>
-    <div class="co-row"><span class="co-chip">Edit</span><span class="co-chip">Drop</span><span class="co-chip">Ask about this</span></div></div><div class="co-card">
-    <div class="co-row"><span class="co-pill co-minor">minor</span><span class="co-pill co-o-asked">You asked</span><span class="co-path">src/checkout/currency.ts:41</span></div>
-    <div class="co-quote">“why do we round every line and not the sum?”</div>
-    <div class="co-body">Each line is rounded, not the sum, so a refund may not match the charge.</div>
-    <div class="co-row"><span class="co-chip">Keep</span><span class="co-chip">Edit</span><span class="co-chip">Drop</span><span class="co-chip">Ask about this</span></div></div><div class="co-card">
-    <div class="co-row"><span class="co-pill co-minor">minor</span><span class="co-pill co-o-confirmed"><svg aria-hidden="true"><use href="#ic-check"/></svg>Confirmed</span><span class="co-path">tests/totals.test.ts:12</span></div>
-    
-    <div class="co-body">No test covers currencies without decimals, such as JPY.</div>
-    <div class="co-row"><span class="co-chip">Edit</span><span class="co-chip">Drop</span><span class="co-chip">Ask about this</span></div></div><div class="co-card is-mine">
-    <div class="co-row"><span class="co-pill co-note">note</span><span class="co-pill co-yours">yours</span><span class="co-path">src/checkout/totals.ts:120</span></div>
-    
-    <div class="co-body">Nice cleanup, this was hard to follow before.</div>
-    <div class="co-row"><span class="co-chip">Edit</span><span class="co-chip">Delete</span></div></div></div><div class="co-bar"><u>5 comments<span> · 1 not checked</span> · Preview</u><i></i><span class="co-btn co-post">Post request changes</span></div></div></div></div></div></div></div>
-    
-  </figure>
-</section>
+
 <section class="screen ka-view" id="area-r">
   <div class="screen-meta ka-view-head"><h2>Review comments — area rules</h2>
     <div class="ka-tags"><a class="ka-tag" href="../../specs/comment-origin.md#r--review-comments">spec: comment-origin.md</a></div></div>
