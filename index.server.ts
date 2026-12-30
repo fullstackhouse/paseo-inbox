@@ -25,6 +25,7 @@ import { callTool, permissionAnswer, withInboxTools } from "./server/tools";
 import { toolGrantSupport } from "./server/tool-grants";
 import { addCheckout, addPr, agentConfig, findCheckout, forkUpstreams, isUnconfigured, listInbox, parsePrRef, pollNow, putOffRun, restoreRun, runNow, SETTLED_STATES, skipRun, type Config } from "./shared/inbox";
 import { listProfiles, type AgentProfile } from "./shared/profile";
+import { recordingPrompt, sendReviewRecording } from "./shared/recording";
 import { inboxSettings, readLegacyConfig } from "./shared/settings";
 import { decideTrust } from "./shared/trust";
 import {
@@ -481,6 +482,15 @@ export default function contribute(server: PluginServerContext) {
     if (!agentId) throw new Error("This run has no reviewer agent");
     inbox.takeOver(runId);
     await api.agents.ref(agentId).send(message);
+    return { ok: true as const };
+  });
+  server.handle(sendReviewRecording, async ({ runId, recording }, { paseo: api }) => {
+    capture(api);
+    const agentId = inbox.run(runId)?.agentId;
+    if (!agentId) throw new Error("This run has no reviewer agent");
+    inbox.takeOver(runId);
+    const { message, pictures } = recordingPrompt(recording);
+    await api.agents.ref(agentId).send(message, { attachments: pictures });
     return { ok: true as const };
   });
   server.handle(restoreRun, ({ runId }, { paseo: api }) => {

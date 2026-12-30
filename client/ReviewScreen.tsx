@@ -1,6 +1,7 @@
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 // The host's ScrollView lets the GitHub tab scroll a linked comment into view; sticky tabs keep working on FSH Paseo.
 import { Icon, Modal, ScrollView as HostScrollView, useToast } from "@getpaseo/plugin/client/ui";
+import { RecordButton } from "./RecordButton";
 import { useHostScope, useRpc } from "./rpc";
 import { cachedDetails, cachedDraft, cachedRecap, hasCachedDraft, rememberDetails, rememberDraft, rememberRecap, useCacheKey, usePostReview, usePrefetchReview } from "./reviewCache";
 import { draftLoading as waitingForDraft } from "../shared/reviewCache";
@@ -1163,6 +1164,15 @@ export function ReviewScreen({ theme, layout, navigation, params, setTitle, spli
                 <Pressable accessibilityRole="button" {...tip(`Ask the reviewer${key("A")}`)} onPress={() => { setTab("summary"); setAskingSummary(true); }} style={{ borderWidth: 1, borderColor: theme.colors.border, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10 }}>
                   <Text style={{ color: theme.colors.foreground, fontWeight: "600", fontSize: 14 }}>Ask the reviewer</Text>
                 </Pressable>
+              ) : null}
+              {editable ? (
+                <RecordButton
+                  theme={theme}
+                  runId={runId}
+                  onSent={() => {
+                    if (shown.current === runId && run.agentId && navigation) openReviewerChat(navigation, onHost({ ...run, agentId: run.agentId }), layout.compact);
+                  }}
+                />
               ) : null}
               <Pressable accessibilityRole="button" accessibilityLabel="Preview what will post" onPress={() => setPreviewing(true)} hitSlop={6}>
                 <Text style={{ ...muted, textDecorationLine: "underline" }} numberOfLines={2}>
