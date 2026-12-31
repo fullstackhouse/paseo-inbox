@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { INSTRUCTIONS } from "../shared/review";
+import { INSTRUCTIONS, INSTRUCTIONS_LIMIT, REVIEW_TOOL, TOOLS } from "../shared/review";
 
 describe("reviewer instructions", () => {
-  const summary = INSTRUCTIONS.slice(INSTRUCTIONS.indexOf("summary (markdown)"), INSTRUCTIONS.indexOf("reasoning (markdown)"));
+  // Over the limit, Claude Code drops the end of the text silently. How to write a field goes on the field in TOOLS.
+  it("fit in what Claude Code passes on to the agent", () => {
+    expect(INSTRUCTIONS.length).toBeLessThanOrEqual(INSTRUCTIONS_LIMIT);
+  });
+});
+
+describe("the summary field's description", () => {
+  const properties = TOOLS.find((tool) => tool.name === REVIEW_TOOL)!.inputSchema.properties as Record<string, { description?: string }>;
+  const summary = properties.summary?.description ?? "";
 
   it("lists the house PR format's sections in order, 📦 usage, 🧭 impact, 🛠 how it's built and ✅ testing included", () => {
     const order = ["🎯", "🔧", "📦", "🧭", "🛠", "🧩", "🔍", "✅", "⚠️"].map((emoji) => summary.indexOf(emoji));

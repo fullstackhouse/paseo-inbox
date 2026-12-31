@@ -595,7 +595,7 @@ export default function contribute(server: PluginServerContext) {
   const listening = listen(dir, {
     "/instructions": async () => ({ instructions: INSTRUCTIONS }),
     "/tools": async () => ({ tools: TOOLS }),
-    "/call": async ({ agentId, name, arguments: args }) => callTool(inbox, reviews, agentId ?? null, name, args, undefined, details, async (runId) => priorSection(await recapRun(inbox, reviews, runId, recapDeps))),
+    "/call": async ({ agentId, name, arguments: args }) => callTool(inbox, reviews, agentId ?? null, name, args, undefined, details, async (runId) => priorSection(await recapRun(inbox, reviews, runId, recapDeps), reviews.hasPosted(inbox.run(runId)!.itemKey))),
   });
 
   // Poll on the configured interval; the config is re-read every tick, so edits apply without a reload.

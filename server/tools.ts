@@ -1,5 +1,5 @@
 import type { AgentPermissionRequest, McpToolRef } from "@getpaseo/protocol/agent-types";
-import { assertQualifiedRefs, draftHeadline, MCP_SERVER, PR_TOOL, prContext, replaceDraft, REVIEW_TOOL, type PrDetails, ReviewInputSchema, REVISE_TOOL, ReviseInputSchema, reviseDraft, TOOLS } from "../shared/review";
+import { assertQualifiedRefs, assertVerdictFollowsGrades, draftHeadline, MCP_SERVER, PR_TOOL, prContext, replaceDraft, REVIEW_TOOL, type PrDetails, ReviewInputSchema, REVISE_TOOL, ReviseInputSchema, reviseDraft, TOOLS } from "../shared/review";
 import { untrustedAllows } from "../shared/trust";
 import type { Inbox } from "./inbox";
 import type { ReviewStore } from "./reviews";
@@ -89,7 +89,10 @@ export async function callTool(
     // The row and the notification read this reason: on your own PR it says comment, as it posts.
     const own = pr ? inbox.ownPr(pr) : false;
     if (name === REVIEW_TOOL) {
-      const draft = replaceDraft(previous, ReviewInputSchema.parse(args), run, now);
+      const input = ReviewInputSchema.parse(args);
+      // Your own PR posts as a comment whatever the verdict, so there it costs nothing.
+      if (!own) assertVerdictFollowsGrades(input);
+      const draft = replaceDraft(previous, input, run, now);
       if (repo) assertQualifiedRefs(draft, repo);
       reviews.save(draft);
       inbox.markDrafted(run.id, `review drafted: ${draftHeadline(draft, own)}`);

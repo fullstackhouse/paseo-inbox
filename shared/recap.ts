@@ -196,12 +196,35 @@ const oneLine = (text: string, max: number) => {
 };
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
-/** The prior-review section of `inbox_pr`: the human's reviews, their threads by id with statuses, and the diff since. */
-export function priorSection(recap: Recap, maxDiff = 60_000): string[] {
+/**
+ * What a re-review may still raise. A fresh reviewer reads the whole PR and always finds something else,
+ * so without this every round brings new small remarks on code the last one already covered.
+ */
+function reReviewScope(since: Exclude<Since, { kind: "none" }>): string[] {
+  const minors = {
+    changes: `- a minor in code changed since ${since.base.slice(0, 7)}, such as a fix that brings a new problem.`,
+    rewritten: "- a minor in code that answers an earlier comment. The rest of what's new can't be told apart here.",
+    same: null,
+  }[since.kind];
+  return [
+    "",
+    "This is a re-review: the author already has a full review from you, so don't start over. A new finding goes in comments only if it is:",
+    `- a blocker, anywhere in the PR${minors ? ";" : "."}`,
+    ...(minors ? [minors] : []),
+    'No nits. An earlier comment that still stands goes in recap; raise it again, with raised, only if it is a blocker. If you left smaller findings out, end reasoning with how many: "Left out 3 smaller findings."',
+  ];
+}
+
+/**
+ * The prior-review section of `inbox_pr`: the human's reviews, their threads by id with statuses, and the
+ * diff since. `reviewedInFull`: the author already got a review from the Inbox, so this one is narrowed;
+ * after only a hand-written review, which may be one remark, nobody has read the whole PR yet.
+ */
+export function priorSection(recap: Recap, reviewedInFull: boolean, maxDiff = 60_000): string[] {
   const { since } = recap;
   if (since.kind === "none") return [];
   const base = since.base.slice(0, 7);
-  const lines = ["## Your previous review", `The human reviewed this PR before (from ${base}). Fill \`recap\` when you save the draft.`];
+  const lines = ["## Your previous review", `The human reviewed this PR before (from ${base}). Fill \`recap\` when you save the draft.`, ...(reviewedInFull ? reReviewScope(since) : [])];
   if (recap.reviews.length) {
     lines.push("", "Their reviews, newest first:");
     for (const review of recap.reviews)
