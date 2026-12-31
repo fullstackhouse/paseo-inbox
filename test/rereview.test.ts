@@ -572,7 +572,7 @@ describe("since your review: recap", () => {
     expect(status({ commit: A, originalLine: 9, line: 9, comments: [comment("jacek", "Why?", 1), comment("ola", "On purpose.", 5)] }, partial)).toMatchObject({ status: "unknown", reply: { author: "ola" } });
     expect(status({ commit: A, originalLine: 9, line: 9 }, partial)).toMatchObject({ status: "unknown" });
     expect(status({ resolved: true }, partial)).toMatchObject({ status: "fixed" });
-    expect(priorSection(buildRecap(partial, [thread("t", { commit: A, originalLine: 9, line: 9 })], [], me, null)).join("\n")).toContain("unknown (GitHub listed only part of the diff)");
+    expect(priorSection(buildRecap(partial, [thread("t", { commit: A, originalLine: 9, line: 9 })], [], me, null), true).join("\n")).toContain("unknown (GitHub listed only part of the diff)");
   });
 
   it("lists my past reviews with their comment counts, and only my threads, those needing me first", () => {
@@ -603,20 +603,44 @@ describe("since your review: recap", () => {
     const rewritten: Since = { kind: "rewritten", base: A, from: "posted", why: "unreachable" };
     const recap = buildRecap(rewritten, [thread("t", { commit: A, originalLine: 4 }), thread("r", { resolved: true })], [], me, null);
     expect(recap.comments.map((item) => item.status)).toEqual(["unanswered", "fixed"]);
-    const text = priorSection(recap).join("\n");
+    const text = priorSection(recap, true).join("\n");
     expect(text).toContain("No clean diff since aaaaaaa");
     expect(text).toContain('"full"');
   });
 
   it("gives the reviewer my earlier threads by id and the diff since my review", () => {
     const recap = buildRecap(changes, [thread("PRRT_1", { commit: A, originalLine: 4, comments: [comment("jacek", "Discounts are skipped.", 1, "r1"), comment("ola", "Fixed.", 3)] })], [{ id: "r1", state: "CHANGES_REQUESTED", commit: A, at: later(1), url: "r1" }], me, null);
-    const text = priorSection(recap).join("\n");
+    const text = priorSection(recap, true).join("\n");
     expect(text).toContain("## Your previous review");
     expect(text).toContain("thread PRRT_1 · src/basket/BasketPage.tsx:4 · fixed (code changed): Discounts are skipped.");
     expect(text).toContain('last reply @ola: "Fixed."');
     expect(text).toContain("changes requested on aaaaaaa (1 comment)");
     expect(text).toContain("+  return sum(items, discounts);");
-    expect(priorSection(buildRecap({ kind: "none" }, [], [], me, null))).toEqual([]);
+    expect(priorSection(buildRecap({ kind: "none" }, [], [], me, null), true)).toEqual([]);
+  });
+
+  describe("what a re-review may still raise", () => {
+    const section = (since: Since, reviewedInFull: boolean) => priorSection(buildRecap(since, [], [], me, null), reviewedInFull).join("\n");
+
+    it("is blockers anywhere, and minors only in code changed since the last review", () => {
+      const text = section(changes, true);
+      expect(text).toContain("- a blocker, anywhere in the PR;\n- a minor in code changed since aaaaaaa");
+      expect(text).toContain("No nits.");
+    });
+
+    it("is blockers alone when nothing was pushed since", () => {
+      const text = section({ kind: "same", base: A, from: "posted" }, true);
+      expect(text).toContain("- a blocker, anywhere in the PR.");
+      expect(text).not.toContain("- a minor");
+    });
+
+    it("after a force-push, is minors only where the code answers an earlier comment", () => {
+      expect(section({ kind: "rewritten", base: A, from: "posted", why: "diverged" }, true)).toContain("- a minor in code that answers an earlier comment.");
+    });
+
+    it("has no limit when the Inbox never posted a review of this PR", () => {
+      expect(section(changes, false)).not.toContain("This is a re-review");
+    });
   });
 
   it("says the recap is on its way, or that it failed, instead of showing nothing", () => {

@@ -28,6 +28,7 @@ import {
   walkthrough,
   withGrade,
   type PrDetails,
+  type ReviewDraft,
 } from "../shared/review";
 import { config, later, NOW, pr } from "./fixtures";
 
@@ -174,6 +175,25 @@ describe("reviewer revisions", () => {
   });
 });
 
+describe("ReviewStore.hasPosted", () => {
+  const store = (saved: Partial<ReviewDraft>) => {
+    const reviews = new ReviewStore(mkdtempSync(join(tmpdir(), "inbox-reviews-")));
+    reviews.save({ ...draft, ...saved });
+    return reviews;
+  };
+
+  it("is true for a PR with a posted review, at any head, and only for that PR", () => {
+    const reviews = store({ postedUrl: "https://x/1", postedVerdict: "approve" });
+    expect(reviews.hasPosted("acme/shop#7")).toBe(true);
+    expect(reviews.hasPosted("acme/shop#70")).toBe(false);
+  });
+
+  it("is false for a draft that never reached the author: unposted, or kept back in a handoff", () => {
+    expect(store({}).hasPosted("acme/shop#7")).toBe(false);
+    expect(store({ postedUrl: "https://x/1" }).hasPosted("acme/shop#7")).toBe(false);
+  });
+});
+
 /** An inbox with one running review run, agent `agent-1`, at PR head `aaaaaaa111`. */
 function setup(me?: string) {
   let state: State = emptyState();
@@ -207,6 +227,35 @@ describe("MCP tools", () => {
     expect((await callTool(inbox, reviews, "agent-1", "inbox_review_revise", { drop: ["c1"] })).text).toBe("Nothing changed. Refused: c1: the human wrote or decided on it. Those are the human's to change; say so in your reply.");
     expect((await callTool(inbox, reviews, "agent-1", "inbox_review_revise", { drop: ["c2"] })).text).toBe("Applied: removed c2.");
     expect((await callTool(inbox, reviews, "someone-else", "inbox_review_draft", raw)).text).toBe("Only agents started by paseo-inbox can use the inbox tools");
+  });
+
+  describe("a comment verdict", () => {
+    const minor = { path: PATH, line: 11, severity: "minor", body: "Rounds twice." };
+    const save = async (comments: object[], me?: string) => {
+      const { inbox, reviews, state } = setup(me);
+      await inbox.poll();
+      const result = await callTool(inbox, reviews, "agent-1", "inbox_review_draft", { verdict: "comment", confidence: 80, summary: "s", comments }, NOW);
+      return { ...result, saved: reviews.get(state().runs[0]!.id) };
+    };
+
+    it("is refused over findings without a blocker, naming approve", async () => {
+      const { isError, text, saved } = await save([minor]);
+      expect(isError).toBe(true);
+      expect(text).toContain('With no blocker the verdict is "approve"');
+      expect(saved).toBeNull();
+    });
+
+    it("is refused over a blocker, naming request-changes", async () => {
+      expect((await save([minor, { ...minor, severity: "blocker" }])).text).toContain('With a blocker the verdict is "request-changes"');
+    });
+
+    it("is saved when the review only asks questions", async () => {
+      expect((await save([{ path: PATH, line: 11, body: "Is this file still needed?" }])).saved).toMatchObject({ verdict: "comment" });
+    });
+
+    it("is saved over findings on your own PR, which posts as a comment anyway", async () => {
+      expect((await save([minor], "ola")).saved).toMatchObject({ verdict: "comment" });
+    });
   });
 
   describe("a replaced reviewer", () => {
