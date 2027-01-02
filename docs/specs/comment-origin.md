@@ -32,7 +32,7 @@ flowchart LR
 
 **Raised by a human** means the human typed the comment, or asked for it in the chat and the AI wrote it up. Everything else is the AI's finding, also after Keep or Edit, and carries no mark.
 
-**Protection.** The AI can't change or drop a comment the human asked for by itself, and a redraft keeps it. It can when the human asks for that in the chat.
+**Protection.** The AI can't change or drop a comment the human asked for by itself, and a redraft keeps it. It can when the human asks for that in the chat. Built as `asked` on a comment and `onRequest` on a revision (`shared/review.ts`).
 
 Retired: R2 (the Post confirm stays as it is, decision 4).
 

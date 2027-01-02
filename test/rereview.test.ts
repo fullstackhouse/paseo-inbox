@@ -648,6 +648,7 @@ describe("since your review: recap", () => {
     expect(lookLabel({ ...ai, look: "full" })).toBe("Full re-look");
     expect(preview("⚠️ **minor** — A role that calls `createParty`\n\nforgets **it**.")).toBe("A role that calls createParty forgets it.");
     expect(preview("🎨 **nit** — Rename.")).toBe("Rename.");
+    expect(preview("⚠️ **minor** — Rename.\n\n<sub>👤 Raised by a human</sub>")).toBe("Rename.");
     expect(splitPath("packages/core/write.ts")).toEqual({ dir: "packages/core/", name: "write.ts" });
     expect(splitPath("README.md")).toEqual({ dir: "", name: "README.md" });
   });

@@ -95,6 +95,7 @@ function ChangeRow({ change, styles, theme }: { change: DraftChange; styles: Sty
           </Text>
         )}
         {change.op !== "drop" && change.severity !== undefined && <Grade severity={change.severity} theme={theme} regraded={change.op === "edit"} />}
+        {change.op === "add" && change.asked && <Pill theme={theme} color={theme.colors.accent}>yours</Pill>}
       </View>
       {body && (
         <Text style={[styles.body, change.op === "edit" && styles.muted]} numberOfLines={open ? undefined : 3}>

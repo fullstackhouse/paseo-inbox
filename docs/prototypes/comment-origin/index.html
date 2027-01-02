@@ -65,7 +65,7 @@
   <div class="screen-meta ka-view-head"><h2>Review comments — area rules</h2>
     <div class="ka-tags"><a class="ka-tag" href="../../specs/comment-origin.md#r--review-comments">spec: comment-origin.md</a></div></div>
   <div class="ka-md ka-prose ka-narrow"><p><b>Raised by a human</b> means the human typed the comment, or asked for it in the chat and the AI wrote it up. Everything else is the AI's finding, also after Keep or Edit, and carries no mark.</p>
-<p><b>Protection.</b> The AI can't change or drop a comment the human asked for by itself, and a redraft keeps it. It can when the human asks for that in the chat.</p></div>
+<p><b>Protection.</b> The AI can't change or drop a comment the human asked for by itself, and a redraft keeps it. It can when the human asks for that in the chat. Built as <code>asked</code> on a comment and <code>onRequest</code> on a revision (<code>shared/review.ts</code>).</p></div>
 </section>
 <section class="screen ka-view" id="R1">
   <div class="screen-meta ka-view-head">
