@@ -31,12 +31,12 @@ describe("draftCardFor", () => {
         {
           verdict: "comment",
           summary: "New",
-          edit: [{ id: "c2", body: "Better words" }, { id: "c5", severity: "minor" }],
+          edit: [{ id: "c2", body: "Better words" }, { id: "c5", severity: "minor" }, { id: "c3", asked: false }],
           drop: ["c4"],
-          add: [{ path: "b.ts", line: null, body: "Whole file" }],
+          add: [{ path: "b.ts", line: null, body: "Whole file" }, { path: "c.ts", line: 2, body: "Your point", asked: true }],
         },
         // An MCP content array, as some providers report it.
-        [{ type: "text", text: "Applied: edited c2, removed c4, added c7, set verdict, set summary. Refused: c5: the human wrote or decided on it. Ask the human to change those." }],
+        [{ type: "text", text: "Applied: edited c2, edited c3, removed c4, added c7, added c8, set verdict, set summary. Refused: c5: the human wrote or decided on it. Ask the human to change those." }],
       ),
     );
     expect(card).toEqual({
@@ -47,12 +47,19 @@ describe("draftCardFor", () => {
       fields: ["summary"],
       changes: [
         { op: "edit", id: "c2", body: "Better words" },
+        { op: "edit", id: "c3", asked: false },
         { op: "drop", id: "c4" },
         { op: "add", id: "c7", path: "b.ts", line: null, severity: null, body: "Whole file" },
+        { op: "add", id: "c8", path: "c.ts", line: 2, severity: null, body: "Your point", asked: true },
       ],
-      refused: ["c5: the human wrote or decided on it"],
+      refused: ["c5: you wrote or decided on it"],
     });
     expect(DraftCardSchema.parse(card)).toEqual(card);
+  });
+
+  it("shows refusals worded as the revise tool words them", () => {
+    const text = "Nothing changed. Refused: c2: the human asked for this comment; c9: no such comment. Those are the human's to change; say so in your reply.";
+    expect(draftCardFor(call("mcp__inbox__inbox_review_revise", { drop: ["c2", "c9"] }, text))?.refused).toEqual(["c2: you asked for this comment", "c9: no such comment"]);
   });
 
   it("reads the output Paseo wraps in an object", () => {

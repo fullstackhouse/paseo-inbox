@@ -1,4 +1,4 @@
-import { composeReview, effectiveVerdict, type PrDetails, type PrFile, type ReviewDraft } from "../shared/review";
+import { composeReview, effectiveVerdict, placement, type PrDetails, type PrFile, type ReviewDraft } from "../shared/review";
 import type { Inbox } from "./inbox";
 import type { ReviewStore } from "./reviews";
 
@@ -102,10 +102,12 @@ export async function handoffDraft(
   let url: string;
   if (input.sendDraft && draft) {
     const live = await deps.details(repo, number);
-    const { payload } = composeReview({ ...draft, verdictOverride: "comment" }, live.files);
     const sameHead = live.headSha === draft.version;
+    // Only what this post carries: no thread replies, and no inline comments once the PR moved on.
+    const comments = draft.comments.filter((comment) => comment.raised === null && (sameHead || placement(comment, live.files) !== "inline"));
+    const { payload } = composeReview({ ...draft, comments, verdictOverride: "comment" }, live.files);
     url = await deps.post(repo, number, {
-      ...(sameHead ? payload : { ...payload, comments: [] }),
+      ...payload,
       event: "COMMENT",
       body: `${note}\n\nMy draft so far${sameHead ? "" : ` (written at ${draft.version.slice(0, 7)}; inline comments left out because the PR moved on)`}:\n\n${payload.body}`,
     });

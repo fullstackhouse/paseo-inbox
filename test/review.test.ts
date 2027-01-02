@@ -16,6 +16,7 @@ import {
   deleteHumanComment,
   draftHeadline,
   placement,
+  raisedByHuman,
   replaceDraft,
   ReviewInputSchema,
   reviseDraft,
@@ -29,6 +30,7 @@ import {
   withGrade,
   type PrDetails,
 } from "../shared/review";
+import { draftCardFor } from "../shared/timeline";
 import { config, later, NOW, pr } from "./fixtures";
 
 const PATH = "src/basket/BasketPage.tsx";
@@ -164,6 +166,54 @@ describe("reviewer revisions", () => {
     expect(revised.comments[0]!.severity).toBe("minor");
     expect(revised.verdict).toBe("approve");
   });
+  describe("a comment the human asked for", () => {
+    const added = reviseDraft(draft, ReviseInputSchema.parse({ add: [{ path: PATH, line: 11, severity: "minor", body: "Why round each line?", asked: true }] })).draft;
+    const revise = (revision: object, from = added) => reviseDraft(from, ReviseInputSchema.parse(revision));
+
+    it("is refused when the reviewer changes or drops it on its own", () => {
+      const { draft: same, applied, refused } = revise({ edit: [{ id: "c5", body: "x" }], drop: ["c5"] });
+      expect(applied).toEqual([]);
+      expect(refused).toEqual(["c5: the human asked for this comment", "c5: the human asked for this comment"]);
+      expect(same.comments).toEqual(added.comments);
+    });
+    it("changes when the human asks, and stays theirs", () => {
+      const { draft: revised, refused } = revise({ edit: [{ id: "c5", body: "Round the sum." }], onRequest: ["c5"] });
+      expect(refused).toEqual([]);
+      expect(revised.comments.at(-1)).toMatchObject({ body: "Round the sum.", asked: true });
+      expect(revise({ drop: ["c5"], onRequest: ["c5"] }).applied).toEqual(["removed c5"]);
+    });
+    it("onRequest doesn't open a comment the human typed or edited", () => {
+      const edited = addHumanComment(updateComment(added, "c5", { body: "My words." }), { path: PATH, line: 13, body: "Mine." });
+      expect(revise({ drop: ["c5", "h1"], onRequest: ["c5", "h1"] }, edited).refused).toEqual(["c5: the human wrote or decided on it", "h1: the human wrote or decided on it"]);
+    });
+    it("can be corrected: a wrong mark comes off when the human says so, a missing one goes on", () => {
+      expect(revise({ edit: [{ id: "c5", asked: false }] }).refused).toHaveLength(1);
+      const { draft: fixed } = revise({ edit: [{ id: "c5", asked: false }, { id: "c1", asked: true }], onRequest: ["c5"] });
+      expect(fixed.comments.filter(raisedByHuman).map((comment) => comment.id)).toEqual(["c1"]);
+    });
+    it("survives a redraft", () => {
+      const again = replaceDraft(added, ReviewInputSchema.parse({ verdict: "approve", confidence: 90, summary: "New." }), run, NOW);
+      expect(again.comments.map((comment) => comment.id)).toEqual(["c5"]);
+    });
+    it("posts marked, like one they typed; the reviewer's findings don't, even kept or edited", () => {
+      const all = addHumanComment(updateComment(updateComment(added, "c1", { status: "kept" }), "c4", { body: "Reworded." }), { path: PATH, line: null, body: "Nice." });
+      const { payload } = composeReview(all, files);
+      expect(payload.comments.map((comment) => comment.body)).toEqual([
+        "🚨 **blocker** — State is never persisted.",
+        "⚠️ **minor** — Reworded.",
+        "⚠️ **minor** — Why round each line?\n\n<sub>👤 Raised by a human</sub>",
+      ]);
+      expect(payload.body).toContain("Nice. <sub>👤 Raised by a human</sub>");
+      expect(payload.body).toContain("<sub>Drafted with an AI reviewer and sent by a human. Comments a human raised say so.</sub>");
+      expect(composeReview(draft, files).payload.body).toContain("<sub>Drafted with an AI reviewer and sent by a human.</sub>");
+      // Only comments that post count.
+      expect(composeReview(updateComment(added, "c5", { status: "dropped" }), files).payload.body).not.toContain("raised say so");
+    });
+    it("marks a reply in another reviewer's thread too", () => {
+      const replying = { ...added, comments: added.comments.map((comment) => (comment.id === "c5" ? { ...comment, raised: 7, reply: true } : comment)) };
+      expect(composeReview(replying, files).replies).toEqual([{ commentId: 7, body: "⚠️ **minor** — Why round each line?\n\n<sub>👤 Raised by a human</sub>" }]);
+    });
+  });
   it("saves and revises the re-review recap", () => {
     const recap = { look: "check", check: ["Rounding"], comments: [{ thread: "PRRT_1", addressed: "partly" }] };
     const saved = replaceDraft(null, ReviewInputSchema.parse({ ...input, recap }), run, NOW);
@@ -204,8 +254,16 @@ describe("MCP tools", () => {
     const runId = state().runs[0]!.id;
     expect(state().runs[0]).toMatchObject({ state: "needs-decision", reason: "review drafted: request-changes · 80% · 1 blocker, 1 note" });
     reviews.save(updateComment(reviews.get(runId)!, "c1", { status: "kept" }));
-    expect((await callTool(inbox, reviews, "agent-1", "inbox_review_revise", { drop: ["c1"] })).text).toBe("Nothing changed. Refused: c1: the human wrote or decided on it. Those are the human's to change; say so in your reply.");
+    expect((await callTool(inbox, reviews, "agent-1", "inbox_review_revise", { drop: ["c1"] })).text).toBe("Nothing changed. Refused: c1: the human wrote or decided on it. Those are the human's to change; say so in your reply. If they just told you to change one they asked for, send it again with its id in onRequest.");
     expect((await callTool(inbox, reviews, "agent-1", "inbox_review_revise", { drop: ["c2"] })).text).toBe("Applied: removed c2.");
+    // Fully refused is still a completed call, so the chat shows the card with the reason.
+    const point = { path: PATH, line: 11, body: "Why?", asked: true };
+    await callTool(inbox, reviews, "agent-1", "inbox_review_revise", { add: [point] });
+    const refused = await callTool(inbox, reviews, "agent-1", "inbox_review_revise", { drop: ["c2"] });
+    expect(refused.isError).toBeFalsy();
+    expect(draftCardFor({ name: "mcp__inbox__inbox_review_revise", status: "completed", detail: { type: "mcp", input: { drop: ["c2"] }, output: refused.text } })?.refused).toEqual(["c2: you asked for this comment"]);
+    // A redraft counts what it kept (c1, c2), not the new comment it marks itself.
+    expect((await callTool(inbox, reviews, "agent-1", "inbox_review_draft", { ...raw, comments: [point] })).text).toContain("Kept 2 comment(s)");
     expect((await callTool(inbox, reviews, "someone-else", "inbox_review_draft", raw)).text).toBe("Only agents started by paseo-inbox can use the inbox tools");
   });
 

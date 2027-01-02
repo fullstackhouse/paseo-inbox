@@ -1,7 +1,7 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useState } from "react";
 import { Text, TextInput, View } from "react-native";
-import { isHeld, SEVERITIES, type CommentChange, type Placement, type PrThread, type Severity, type StoredComment } from "../shared/review";
+import { isHeld, raisedByHuman, SEVERITIES, type CommentChange, type Placement, type PrThread, type Severity, type StoredComment } from "../shared/review";
 import { Avatar } from "./Avatar";
 import { useSendKeys } from "./hostUi";
 import { Markdown } from "./Markdown";
@@ -29,7 +29,8 @@ export function SeverityPicker({ theme, value, onChange }: { theme: PluginTheme;
 
 /**
  * One review comment: grade, place, body, and the human's controls. Reviewer comments can be kept,
- * edited, regraded, dropped and restored; the human's own can be edited and deleted.
+ * edited, regraded, dropped and restored; the human's own can be edited and deleted. One they asked for
+ * in the chat is marked as theirs, but the reviewer wrote it, so it can still be dropped or asked about.
  */
 export function CommentCard({
   comment,
@@ -60,6 +61,7 @@ export function CommentCard({
   const [busy, setBusy] = useState(false);
   const dropped = comment.status === "dropped";
   const mine = comment.author === "human";
+  const yours = raisedByHuman(comment);
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
     try {
@@ -75,10 +77,10 @@ export function CommentCard({
   const smallText = { fontSize: 12 };
   const note = PLACEMENT_NOTE[where];
   return (
-    <View style={{ backgroundColor: theme.colors.surface1, borderRadius: 10, borderWidth: 1, borderColor: mine ? theme.colors.accent : theme.colors.border, padding: 12, gap: 8, opacity: dropped ? 0.55 : 1 }}>
+    <View style={{ backgroundColor: theme.colors.surface1, borderRadius: 10, borderWidth: 1, borderColor: yours ? theme.colors.accent : theme.colors.border, padding: 12, gap: 8, opacity: dropped ? 0.55 : 1 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <Pill theme={theme} color={comment.severity ? severityColor(theme, comment.severity) : theme.colors.foregroundMuted}>{comment.severity ?? "note"}</Pill>
-        {mine ? <Pill theme={theme} color={theme.colors.accent}>yours</Pill> : null}
+        {yours ? <Pill theme={theme} color={theme.colors.accent}>yours</Pill> : null}
         <Text onPress={onOpenFile} style={{ color: onOpenFile ? theme.colors.accent : theme.colors.foregroundMuted, fontSize: 12, flexShrink: 1 }} numberOfLines={1} ellipsizeMode="head">
           {comment.path}
           {comment.line ? (comment.drifted ? ` (was line ${comment.originalLine ?? comment.line})` : `:${comment.line}`) : ""}
@@ -141,7 +143,7 @@ export function CommentCard({
                   <Chip theme={theme} label={comment.reply ? "Hold back" : "Reply in thread"} disabled={busy} style={small} textStyle={smallText} onPress={() => void run(() => onChange({ reply: !comment.reply }))} />
                   <Chip theme={theme} label="Post as new" disabled={busy} style={small} textStyle={smallText} onPress={() => void run(() => onChange({ unraise: true }))} />
                 </>
-              ) : !mine && comment.status === "draft" ? (
+              ) : !yours && comment.status === "draft" ? (
                 <Chip theme={theme} label="Keep" disabled={busy} style={small} textStyle={smallText} onPress={() => void run(() => onChange({ status: "kept" }))} />
               ) : null}
               <Chip

@@ -2,7 +2,7 @@ import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 import { parsePatch } from "./diff";
 import { SinceSchema, type MyReview, type Since } from "./rereview";
-import { RecapInputSchema, type PrFile, type RecapInput } from "./review";
+import { RAISED_LINE, RecapInputSchema, type PrFile, type RecapInput } from "./review";
 import type { PrUpstream } from "./upstream";
 
 // ---------- "Since your review": what happened to the human's last review ----------
@@ -171,10 +171,11 @@ export const STATUS_LABEL: Record<ThreadStatus, string> = { fixed: "Fixed", "pus
 export const REVIEW_STATE: Record<string, string> = { APPROVED: "approved", CHANGES_REQUESTED: "changes requested", COMMENTED: "commented", DISMISSED: "dismissed" };
 export const ADDRESSED_LABEL: Record<RecapInput["comments"][number]["addressed"], string> = { yes: "Addressed", partly: "Partly addressed", no: "Not addressed" };
 
-/** A comment as one plain line for a list: no grade badge (`⚠️ **minor** — `), emphasis or code ticks. */
+/** A comment as one plain line for a list: no grade badge (`⚠️ **minor** — `), "Raised by a human" line, emphasis or code ticks. */
 export const preview = (body: string) =>
   body
     .replace(/^\s*\S+ \*\*(blocker|minor|major|nit)\*\* — /u, "")
+    .replace(RAISED_LINE, "")
     .replace(/\*\*|__|`/g, "")
     .replace(/\s+/g, " ")
     .trim();

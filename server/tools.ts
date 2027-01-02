@@ -1,5 +1,5 @@
 import type { AgentPermissionRequest, McpToolRef } from "@getpaseo/protocol/agent-types";
-import { assertQualifiedRefs, draftHeadline, MCP_SERVER, PR_TOOL, prContext, replaceDraft, REVIEW_TOOL, type PrDetails, ReviewInputSchema, REVISE_TOOL, ReviseInputSchema, reviseDraft, TOOLS } from "../shared/review";
+import { assertQualifiedRefs, draftHeadline, MCP_SERVER, PR_TOOL, prContext, replaceDraft, REVIEW_TOOL, touchedByHuman, type PrDetails, ReviewInputSchema, REVISE_TOOL, ReviseInputSchema, reviseDraft, TOOLS } from "../shared/review";
 import { untrustedAllows } from "../shared/trust";
 import type { Inbox } from "./inbox";
 import type { ReviewStore } from "./reviews";
@@ -93,8 +93,8 @@ export async function callTool(
       if (repo) assertQualifiedRefs(draft, repo);
       reviews.save(draft);
       inbox.markDrafted(run.id, `review drafted: ${draftHeadline(draft, own)}`);
-      const kept = previous ? draft.comments.filter((comment) => comment.author === "human" || comment.status !== "draft").length : 0;
-      return { text: `Saved: ${draftHeadline(draft)}.${kept ? ` Kept ${kept} comment(s) the human wrote or decided on.` : ""} The human reads and posts it from the Inbox; don't post it yourself, and create no ask for it.` };
+      const kept = previous ? draft.comments.filter((comment) => previous.comments.includes(comment) && touchedByHuman(comment)).length : 0;
+      return { text: `Saved: ${draftHeadline(draft)}.${kept ? ` Kept ${kept} comment(s) the human wrote, asked for or decided on.` : ""} The human reads and posts it from the Inbox; don't post it yourself, and create no ask for it.` };
     }
     if (name === REVISE_TOOL) {
       if (!previous) throw new Error(`No draft yet: save one with ${REVIEW_TOOL} first`);
@@ -102,8 +102,9 @@ export async function callTool(
       if (repo) assertQualifiedRefs(draft, repo);
       reviews.save(draft);
       inbox.markDrafted(run.id, `review drafted: ${draftHeadline(draft, own)}`);
-      const lines = [applied.length ? `Applied: ${applied.join(", ")}.` : "Nothing changed.", ...(refused.length ? [`Refused: ${refused.join("; ")}. Those are the human's to change; say so in your reply.`] : [])];
-      return { text: lines.join(" "), isError: !applied.length && refused.length > 0 };
+      const lines = [applied.length ? `Applied: ${applied.join(", ")}.` : "Nothing changed.", ...(refused.length ? [`Refused: ${refused.join("; ")}. Those are the human's to change; say so in your reply. If they just told you to change one they asked for, send it again with its id in onRequest.`] : [])];
+      // A refusal is an answer, not a failed call: failed calls get no chat card, and the human should see what was refused.
+      return { text: lines.join(" ") };
     }
     throw new Error(`Unknown tool ${name}`);
   } catch (error) {

@@ -229,6 +229,16 @@ describe("posting with replies, preview, handoff", () => {
     const second = await drafted();
     await handoffDraft(second.inbox, second.reviews, second.runId, { to: "kasia", note: "", sendDraft: true }, { details: async () => details(), ghJson, me: async () => "me", post }, NOW);
     expect(post).toHaveBeenCalledWith("acme/shop", 7, expect.objectContaining({ event: "COMMENT", body: expect.stringContaining("My draft so far:") }));
+
+    // After a push the inline comments stay behind, so the footer mustn't speak of them.
+    const third = await drafted({ comments: [{ path: PATH, line: 11, side: "RIGHT", severity: null, raised: null, body: "Why?", asked: true }] });
+    for (const [head, raised] of [[undefined, true], ["fffffff999", false]] as const) {
+      const sent = vi.fn(async (_repo: string, _number: number, _payload: { body: string; comments: unknown[] }) => "https://x/r");
+      third.reviews.save({ ...third.reviews.get(third.runId)!, postedUrl: undefined });
+      await handoffDraft(third.inbox, third.reviews, third.runId, { to: "kasia", note: "", sendDraft: true }, { details: async () => (head ? { ...details(), headSha: head } : details()), ghJson, me: async () => "me", post: sent as never }, NOW);
+      const payload = sent.mock.calls[0]![2];
+      expect([payload.comments.length, payload.body.includes("a human raised say so")]).toEqual([raised ? 1 : 0, raised]);
+    }
   });
 });
 
