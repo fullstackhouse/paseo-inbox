@@ -16,6 +16,7 @@ import {
   deleteHumanComment,
   draftHeadline,
   placement,
+  raisedByHuman,
   replaceDraft,
   ReviewInputSchema,
   reviseDraft,
@@ -29,6 +30,7 @@ import {
   withGrade,
   type PrDetails,
 } from "../shared/review";
+import { draftCardFor } from "../shared/timeline";
 import { config, later, NOW, pr } from "./fixtures";
 
 const PATH = "src/basket/BasketPage.tsx";
@@ -184,6 +186,11 @@ describe("reviewer revisions", () => {
       const edited = addHumanComment(updateComment(added, "c5", { body: "My words." }), { path: PATH, line: 13, body: "Mine." });
       expect(revise({ drop: ["c5", "h1"], onRequest: ["c5", "h1"] }, edited).refused).toEqual(["c5: the human wrote or decided on it", "h1: the human wrote or decided on it"]);
     });
+    it("can be corrected: a wrong mark comes off when the human says so, a missing one goes on", () => {
+      expect(revise({ edit: [{ id: "c5", asked: false }] }).refused).toHaveLength(1);
+      const { draft: fixed } = revise({ edit: [{ id: "c5", asked: false }, { id: "c1", asked: true }], onRequest: ["c5"] });
+      expect(fixed.comments.filter(raisedByHuman).map((comment) => comment.id)).toEqual(["c1"]);
+    });
     it("survives a redraft", () => {
       const again = replaceDraft(added, ReviewInputSchema.parse({ verdict: "approve", confidence: 90, summary: "New." }), run, NOW);
       expect(again.comments.map((comment) => comment.id)).toEqual(["c5"]);
@@ -249,6 +256,14 @@ describe("MCP tools", () => {
     reviews.save(updateComment(reviews.get(runId)!, "c1", { status: "kept" }));
     expect((await callTool(inbox, reviews, "agent-1", "inbox_review_revise", { drop: ["c1"] })).text).toBe("Nothing changed. Refused: c1: the human wrote or decided on it. Those are the human's to change; say so in your reply. If they just told you to change one they asked for, send it again with its id in onRequest.");
     expect((await callTool(inbox, reviews, "agent-1", "inbox_review_revise", { drop: ["c2"] })).text).toBe("Applied: removed c2.");
+    // Fully refused is still a completed call, so the chat shows the card with the reason.
+    const point = { path: PATH, line: 11, body: "Why?", asked: true };
+    await callTool(inbox, reviews, "agent-1", "inbox_review_revise", { add: [point] });
+    const refused = await callTool(inbox, reviews, "agent-1", "inbox_review_revise", { drop: ["c2"] });
+    expect(refused.isError).toBeFalsy();
+    expect(draftCardFor({ name: "mcp__inbox__inbox_review_revise", status: "completed", detail: { type: "mcp", input: { drop: ["c2"] }, output: refused.text } })?.refused).toEqual(["c2: you asked for this comment"]);
+    // A redraft counts what it kept (c1, c2), not the new comment it marks itself.
+    expect((await callTool(inbox, reviews, "agent-1", "inbox_review_draft", { ...raw, comments: [point] })).text).toContain("Kept 2 comment(s)");
     expect((await callTool(inbox, reviews, "someone-else", "inbox_review_draft", raw)).text).toBe("Only agents started by paseo-inbox can use the inbox tools");
   });
 

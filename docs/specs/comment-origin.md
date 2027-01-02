@@ -46,7 +46,7 @@ Retired: R2 (the Post confirm stays as it is, decision 4).
 ### R3 Reviewer chat
 
 - **Change.** Changed — a comment added because of the human's words says "yours"; an attempt to change it unasked is refused with the reason.
-- **Edge cases.** The AI tries to drop one on a re-review → "Refused c2: you asked for this comment". The AI marks its own finding as yours by mistake → "yours" shows here right away; the human drops it or tells the reviewer.
+- **Edge cases.** The AI tries to drop one on a re-review → "Refused c2: you asked for this comment". The AI marks its own finding as yours by mistake → "yours" shows here right away; the human tells the reviewer, which corrects the mark, and the chat shows "not yours".
 - **Permission.** None; it's the reviewer's own chat.
 - **Get here.** The review's Ask the reviewer button, or the agent's workspace.
 

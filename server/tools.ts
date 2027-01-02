@@ -103,7 +103,8 @@ export async function callTool(
       reviews.save(draft);
       inbox.markDrafted(run.id, `review drafted: ${draftHeadline(draft, own)}`);
       const lines = [applied.length ? `Applied: ${applied.join(", ")}.` : "Nothing changed.", ...(refused.length ? [`Refused: ${refused.join("; ")}. Those are the human's to change; say so in your reply. If they just told you to change one they asked for, send it again with its id in onRequest.`] : [])];
-      return { text: lines.join(" "), isError: !applied.length && refused.length > 0 };
+      // A refusal is an answer, not a failed call: failed calls get no chat card, and the human should see what was refused.
+      return { text: lines.join(" ") };
     }
     throw new Error(`Unknown tool ${name}`);
   } catch (error) {

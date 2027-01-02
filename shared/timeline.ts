@@ -7,7 +7,7 @@ export const DRAFT_CARD = { kind: "inbox-draft-change", version: 1 } as const;
 const ChangeSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("add"), id: z.string().nullable(), path: z.string(), line: z.number().nullable(), severity: SeveritySchema, body: z.string(), /** The human's own point. */ asked: z.literal(true).optional() }),
   // severity absent = unchanged; null = regraded to a note.
-  z.object({ op: z.literal("edit"), id: z.string(), body: z.string().optional(), severity: SeveritySchema.optional() }),
+  z.object({ op: z.literal("edit"), id: z.string(), body: z.string().optional(), severity: SeveritySchema.optional(), /** Whose point it is, when corrected. */ asked: z.boolean().optional() }),
   z.object({ op: z.literal("drop"), id: z.string() }),
 ]);
 export type DraftChange = z.infer<typeof ChangeSchema>;
@@ -87,11 +87,11 @@ export function draftCardFor(item: ToolCallLike): DraftCard | undefined {
   const refused = refusedText ? refusedText.split("; ").map((reason) => reason.replace(": the human ", ": you ")) : [];
   const addedIds = [...applied].filter((entry) => entry.startsWith("added ")).map((entry) => entry.slice("added ".length));
   const changes: DraftChange[] = [];
-  for (const raw of list(input.edit) as { id?: unknown; body?: unknown; severity?: unknown }[]) {
+  for (const raw of list(input.edit) as { id?: unknown; body?: unknown; severity?: unknown; asked?: unknown }[]) {
     const id = str(raw?.id);
     if (!id || !applied.has(`edited ${id}`)) continue;
     const body = str(raw.body);
-    changes.push({ op: "edit", id, ...(body ? { body } : {}), ...(raw.severity !== undefined ? { severity: severity(raw.severity) } : {}) });
+    changes.push({ op: "edit", id, ...(body ? { body } : {}), ...(raw.severity !== undefined ? { severity: severity(raw.severity) } : {}), ...(typeof raw.asked === "boolean" ? { asked: raw.asked } : {}) });
   }
   for (const raw of list(input.drop)) {
     const id = str(raw);
