@@ -504,7 +504,6 @@
 .co-list, .co-chat { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 .co-card { background: var(--card); border: 1px solid var(--input); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .co-card.is-mine { border-color: var(--primary); }
-.co-card.is-dropped { opacity: 0.55; }
 .co-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .co-end { justify-content: flex-end; }
 .co-pill { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 600; border: 1px solid transparent; }
@@ -512,7 +511,6 @@
 .co-minor { background: var(--status-warning-bg); color: var(--status-warning-text); }
 .co-nit, .co-note { background: var(--secondary); color: var(--muted-foreground); }
 .co-yours { background: var(--status-success-bg); color: var(--status-success-text); }
-.co-o-ai { border: 1px dashed var(--muted-foreground); color: var(--muted-foreground); }
 .co-path { color: var(--status-success-text); font-size: 12px; overflow-wrap: anywhere; }
 .co-muted { color: var(--muted-foreground); font-size: 12px; }
 .co-chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--input); border-radius: 8px; padding: 4px 10px; font-size: 12px; background: var(--secondary); }
@@ -521,12 +519,7 @@
 .co-bar i { flex: 1; }
 .co-btn { border: 1px solid var(--input); border-radius: 10px; padding: 8px 14px; font-weight: 600; font-size: 13px; white-space: nowrap; }
 .co-post { background: var(--status-error-text); border-color: transparent; color: var(--background); }
-.co-h { color: var(--muted-foreground); font-size: 12px; font-weight: 600; }
-.co-danger { color: var(--status-error-text); }
 .co-warn { color: var(--status-warning-text); font-size: 13px; }
-.co-chatbg { padding: 24px 16px 16px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
-.co-pop { box-sizing: border-box; width: 350px; max-width: 100%; padding: 12px; display: flex; flex-direction: column; gap: 8px; background: var(--popover); border: 1px solid var(--input); border-radius: 10px; }
-.co-composer { box-sizing: border-box; width: 100%; border: 1px solid var(--input); border-radius: 12px; padding: 10px; }
 .co-said { align-self: flex-end; max-width: 85%; background: var(--secondary); border-radius: 12px; padding: 10px 12px; }
 /* GitHub, light, so it reads as another product */
 .co-gh { background: #fff; color: #1f2328; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
